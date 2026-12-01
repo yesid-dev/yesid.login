@@ -3,7 +3,7 @@
   import { SiteFooter, SiteHeader } from '@yesid/ui/layout';
   import { ConstructionProps, ProductBrand, createNavigationLifecycle } from '@yesid/ui/brand';
   import { theme } from '@yesid/ui/state';
-  import { legalLabels } from './legal/labels.ts';
+  import { legalLabels } from './legal/render.ts';
   import { copy, locales, type Locale } from './copy.ts';
   import { localeHref, savePreferences } from './preferences.ts';
   let { locale, center = false, children }: { locale: Locale; center?: boolean; children: Snippet } = $props();

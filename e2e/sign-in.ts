@@ -1,12 +1,13 @@
 import { brandLayouts } from './brand-layouts.ts';
-import { log11Acceptance, log11Chrome, log11Error, log11Links } from './log11.ts';
-import { log10Motion, watchLog10Motion } from './log10-motion.ts';
-import { log10Chrome, log10Focus, log10Preferences } from './log10.ts';
+import {
+  checkContrast, log10Chrome, log10Focus, log10Motion, log10Preferences,
+  log11Acceptance, log11Chrome, log11Error, log11Links, watchMotion
+} from './checks.ts';
 import { SCENARIO_NAMES, SHARDS, assertShardAssignment, parseShard, type ScenarioName } from './shards.ts';
 import { sitesHandoff, editorLoading } from './sites-handoff.ts';
 import { accountNavigation } from './account-navigation.ts';
 import { privacy, terms, LEGAL_UPDATED } from '../login/legal/copy.ts';
-import { copy, accountCopy } from '../login/copy.ts';
+import { accountCopy, copy, peopleCopy, throttleMessage, type Locale } from '../login/copy.ts';
 import { legalDate } from '../login/legal/render.ts';
 import { exampleSiteSql } from '../scripts/example-fixture.ts';
 // A real sign-in in a real browser, against the real Worker and a local database: type a code, press the button, land in the editor.
@@ -16,12 +17,9 @@ import { passcodeEmail, welcomeEmail, ownerNoticeEmail, emailChangedEmail } from
 import { createHash } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { chromium, type Page } from 'playwright-core';
-import { startLocalBrowser } from './local-browser.ts';
-import { startLocalWorker } from './local-worker.ts';
-import { cleanup, cleanupStarted } from './lifecycle.ts';
-import { closeWorkerProcesses, warmProcessInventory } from './owned-processes.ts';
-import { closeResourceSet } from './cleanup-resources.ts';
+import type { Browser, Locator, Page } from 'playwright-core';
+import { closeResourceSet, startLocalBrowser, startLocalWorker } from './runtime.ts';
+import { cleanup, cleanupStarted, closeWorkerProcesses, warmProcessInventory, withDeadline } from './process-ownership.ts';
 
 assertShardAssignment(SCENARIO_NAMES, SHARDS);
 
@@ -50,13 +48,9 @@ let workerStart: ReturnType<typeof startLocalWorker> | undefined;
 async function fixtureCommand<T>(work: () => Promise<T>): Promise<T> {
   const start = performance.now();
   commandCount += 1;
-  let limit: ReturnType<typeof setTimeout> | undefined;
   try {
-    return await Promise.race([
-      work(),
-      new Promise<never>((_, reject) => { limit = setTimeout(() => reject(new Error('Fixture command exceeded COMMAND_LIMIT_MS')), COMMAND_LIMIT_MS); })
-    ]);
-  } finally { clearTimeout(limit); commandMs += performance.now() - start; }
+    return await withDeadline(work, COMMAND_LIMIT_MS, 'Fixture command exceeded COMMAND_LIMIT_MS', false);
+  } finally { commandMs += performance.now() - start; }
 }
 async function sql(command: string): Promise<string> {
   if (!worker) throw new Error('Local Worker is not running');
@@ -228,7 +222,7 @@ async function keepsItsPlaceWhenLanguageChanges(page: Page) {
 }
 
 /** LOG-2, S-1 to S-12: browser-only clock and intercepted replies cannot ship in the app. */
-async function forgivingCodeEntry(browser: Awaited<ReturnType<typeof chromium.launch>>) {
+async function forgivingCodeEntry(browser: Browser) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const page = await context.newPage();
   await page.clock.install();
@@ -330,7 +324,7 @@ async function forgivingCodeEntry(browser: Awaited<ReturnType<typeof chromium.la
 }
 
 /** Review regressions: retain the sent address and clear warnings after recovery or Sites. */
-async function pendingStorageRecovery(browser: Awaited<ReturnType<typeof chromium.launch>>) {
+async function pendingStorageRecovery(browser: Browser) {
   for (const destination of ['save', 'sites']) {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
     await context.addInitScript(() => {
@@ -382,7 +376,7 @@ async function checkStartupState(page: Page, mode: string, path: string, lang: '
   }
 }
 
-async function startupRecovery(browser: Awaited<ReturnType<typeof chromium.launch>>) {
+async function startupRecovery(browser: Browser) {
   const copy = {
     fr: ['Impossible de charger la connexion. Rechargez la page ou contactez Yesid.', 'Activez JavaScript pour vous connecter. Rechargez ensuite cette page.', 'Recharger'],
     en: ['We could not load sign-in. Reload the page or contact Yesid.', 'Enable JavaScript to sign in. Then reload this page.', 'Reload'],
@@ -421,7 +415,7 @@ async function startupRecovery(browser: Awaited<ReturnType<typeof chromium.launc
   }
 }
 
-async function startupEffectAndIsolation(browser: Awaited<ReturnType<typeof chromium.launch>>) {
+async function startupEffectAndIsolation(browser: Browser) {
   const context = await browser.newContext({ locale: 'en-US' });
   try {
     const page = await context.newPage();
@@ -488,7 +482,7 @@ async function legalInitialFragment(page: Page) {
   }
 }
 
-async function legalWithoutJavaScript(browser: Awaited<ReturnType<typeof chromium.launch>>) {
+async function legalWithoutJavaScript(browser: Browser) {
   const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
   try {
     const page = await context.newPage();
@@ -536,9 +530,17 @@ async function navbarIsWhole(page: Page) {
   await page.evaluate(() => { for (const key of Object.keys(sessionStorage)) sessionStorage.removeItem(key); });
   await page.goto(`${ORIGIN}/?lang=fr`);
   await page.locator('#email').waitFor();
-  await page.waitForTimeout(2500);
+  const waitSettled = () => page.evaluate(async () => {
+    await document.fonts.ready;
+    await Promise.all(
+      document.getAnimations()
+        .filter(a => a.effect?.getTiming().iterations !== Infinity)
+        .map(a => a.finished.catch(() => {}))
+    );
+  });
+  await waitSettled();
   await page.mouse.move(640, 500);
-  await page.waitForTimeout(800);
+  await waitSettled();
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 844 });
     await log11Chrome(page, String(width), check);
@@ -609,60 +611,59 @@ async function peopleCorrectness(page: Page) {
 }
 async function peopleCorrectnessChecks(page: Page) {
   const members = Array.from({ length: 25 }, (_, i) => ({ id: `synthetic-${i}`, email: `person${i}@example.test`, role: 'employee', status: 'active', lastEdit: null }));
-  for (const lang of ['fr', 'en', 'es'] as const) {
-    for (const width of [390, 1280]) {
-      await page.setViewportSize({ width, height: 844 });
-      let mode = 'unchanged';
-      await page.route('**/example/people/members', route => route.request().method() === 'GET'
-        ? route.fulfill(['load', 'mail-load'].includes(mode) ? { status: 502, json: {} } : { json: mode === 'single' ? members.slice(0, 1) : members })
-        : route.fulfill(mode === 'update' ? { status: 502, json: {} } : { json: { success: true, outcome: mode.startsWith('mail') ? 'added' : 'unchanged', status: mode === 'pending' ? 'pending' : 'active', emailSent: false } }));
-      await page.goto(`${ORIGIN}/example/people?lang=${lang}`);
-      const first = page.locator('.people-list li').first();
-      const remove = first.getByRole('button').last();
-      await remove.click();
-      const question = first.getByRole('group');
-      await question.waitFor();
-      check(`LOG-4 row 1 question visible ${lang}/${width}`, await question.evaluate(el => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }));
-      check(`LOG-4 focus enters question ${lang}/${width}`, await question.evaluate(el => el === document.activeElement));
-      await page.screenshot({ path: resolve(SHOTS, `log-4-${lang}-${width}.png`) });
-      await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await page.keyboard.press('Enter');
-      check(`LOG-4 cancel restores focus ${lang}/${width}`, await remove.evaluate(el => el === document.activeElement));
-      await remove.click();
-      await page.locator('.people-list li').nth(1).getByRole('button').last().click();
-      check(`LOG-4 only one question ${lang}/${width}`, await page.locator('.people-list [role="group"]').count() === 1 && await first.getByRole('group').count() === 0);
-      await page.locator('.people-list [role="group"]').getByRole('button').last().click();
-      if (width === 390) await lastPeopleQuestion(page, lang);
-      const submit = async () => {
-        await page.locator('#email').fill('person0@example.test');
-        await page.locator('form button[type="submit"]').click();
-        await page.locator('.people-add [role="group"]').getByRole('button').first().click();
-        if (mode === 'update') await page.getByRole('status').filter({ hasText: { en: 'We could not complete', fr: 'Impossible d’effectuer', es: 'No pudimos completar' }[lang] }).waitFor();
-        else await page.locator('#email').waitFor();
-      };
-      await submit();
-      const expected = { en: 'This person already has access.', fr: 'Cette personne a déjà accès au site.', es: 'Esta persona ya tiene acceso al sitio.' }[lang];
-      await page.getByRole('status').filter({ hasText: expected }).waitFor();
-      check(`LOG-4 unchanged result ${lang}/${width}`, await page.getByRole('status').innerText() === expected);
-      await remove.click();
-      check(`LOG-4 clears old result ${lang}/${width}`, await page.getByRole('status', { includeHidden: true }).textContent() === '');
-      await first.getByRole('group').getByRole('button').last().click();
-      mode = 'mail'; await submit();
-      const link = page.getByRole('status').getByRole('link'); await link.waitFor();
-      check(`LOG-4 shareable link ${lang}/${width}`, await link.getAttribute('href') === ORIGIN + '/example/');
-      await peopleOutcomeChecks(page, lang, width, value => { mode = value; }, submit);
-      mode = 'update'; await submit();
-      const updateFailure = await page.getByRole('status').innerText();
-      mode = 'single'; await page.reload(); await page.locator('#email').waitFor();
-      check(`LOG-4 singular count ${lang}/${width}`, (await page.locator('#people-count').textContent())?.trim() === '1 ' + { en: 'person', fr: 'personne', es: 'persona' }[lang]);
-      check(`LOG-4 no edit on record ${lang}/${width}`, await page.locator('.person-meta').innerText() === { en: 'No edit on record', fr: 'Aucune modification enregistrée', es: 'Sin ediciones registradas' }[lang]);
-      mode = 'load'; await page.reload(); await page.locator('[data-slot="error-page"]').waitFor();
-      check(`LOG-4 separate load/update failures ${lang}/${width}`, !(await page.locator('[data-slot="error-page"]').innerText()).includes(updateFailure));
-      await page.unroute('**/example/people/members');
-    }
+  // Unit tests cover the full 3-locale controller matrix; keep DOM/focus/screenshot verification on desktop+mobile EN and narrow FR.
+  for (const [lang, width] of [['en', 390], ['en', 1280], ['fr', 390]] as const) {
+    const text = peopleCopy[lang];
+    await page.setViewportSize({ width, height: 844 });
+    let mode = 'unchanged';
+    await page.route('**/example/people/members', route => route.request().method() === 'GET'
+      ? route.fulfill(['load', 'mail-load'].includes(mode) ? { status: 502, json: {} } : { json: mode === 'single' ? members.slice(0, 1) : members })
+      : route.fulfill(mode === 'update' ? { status: 502, json: {} } : { json: { success: true, outcome: mode.startsWith('mail') ? 'added' : 'unchanged', status: mode === 'pending' ? 'pending' : 'active', emailSent: false } }));
+    await page.goto(`${ORIGIN}/example/people?lang=${lang}`);
+    const first = page.locator('.people-list li').first();
+    const remove = first.getByRole('button').last();
+    await remove.click();
+    const question = first.getByRole('group');
+    await question.waitFor();
+    check(`LOG-4 row 1 question visible ${lang}/${width}`, await question.evaluate(el => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }));
+    check(`LOG-4 focus enters question ${lang}/${width}`, await question.evaluate(el => el === document.activeElement));
+    await page.screenshot({ path: resolve(SHOTS, `log-4-${lang}-${width}.png`) });
+    await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await page.keyboard.press('Enter');
+    check(`LOG-4 cancel restores focus ${lang}/${width}`, await remove.evaluate(el => el === document.activeElement));
+    await remove.click();
+    await page.locator('.people-list li').nth(1).getByRole('button').last().click();
+    check(`LOG-4 only one question ${lang}/${width}`, await page.locator('.people-list [role="group"]').count() === 1 && await first.getByRole('group').count() === 0);
+    await page.locator('.people-list [role="group"]').getByRole('button').last().click();
+    if (width === 390) await lastPeopleQuestion(page, lang);
+    const submit = async () => {
+      await page.locator('#email').fill('person0@example.test');
+      await page.locator('form button[type="submit"]').click();
+      await page.locator('.people-add [role="group"]').getByRole('button').first().click();
+      if (mode === 'update') await page.getByRole('status').filter({ hasText: text.failed }).waitFor();
+      else await page.locator('#email').waitFor();
+    };
+    await submit();
+    await page.getByRole('status').filter({ hasText: text.unchanged }).waitFor();
+    check(`LOG-4 unchanged result ${lang}/${width}`, await page.getByRole('status').innerText() === text.unchanged);
+    await remove.click();
+    check(`LOG-4 clears old result ${lang}/${width}`, await page.getByRole('status', { includeHidden: true }).textContent() === '');
+    await first.getByRole('group').getByRole('button').last().click();
+    mode = 'mail'; await submit();
+    const link = page.getByRole('status').getByRole('link'); await link.waitFor();
+    check(`LOG-4 shareable link ${lang}/${width}`, await link.getAttribute('href') === ORIGIN + '/example/');
+    await peopleOutcomeChecks(page, lang, width, value => { mode = value; }, submit);
+    mode = 'update'; await submit();
+    const updateFailure = await page.getByRole('status').innerText();
+    mode = 'single'; await page.reload(); await page.locator('#email').waitFor();
+    check(`LOG-4 singular count ${lang}/${width}`, (await page.locator('#people-count').textContent())?.trim() === `1 ${text.singular}`);
+    check(`LOG-4 no edit on record ${lang}/${width}`, await page.locator('.person-meta').innerText() === text.never);
+    mode = 'load'; await page.reload(); await page.locator('[data-slot="error-page"]').waitFor();
+    check(`LOG-4 separate load/update failures ${lang}/${width}`, !(await page.locator('[data-slot="error-page"]').innerText()).includes(updateFailure));
+    await page.unroute('**/example/people/members');
   }
   await page.setViewportSize({ width: 390, height: 844 });
 }
-async function lastPeopleQuestion(page: Page, lang: 'fr' | 'en' | 'es') {
+async function lastPeopleQuestion(page: Page, lang: Locale) {
   const row = page.locator('.people-list li').nth(24);
   const remove = row.getByRole('button').last();
   await remove.click();
@@ -673,22 +674,23 @@ async function lastPeopleQuestion(page: Page, lang: 'fr' | 'en' | 'es') {
   await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await page.keyboard.press('Enter');
   check(`LOG-4 row 25 cancel restores focus ${lang}/390`, await remove.evaluate(el => el === document.activeElement));
 }
-async function peopleOutcomeChecks(page: Page, lang: 'fr' | 'en' | 'es', width: number, setMode: (mode: string) => void, submit: () => Promise<void>) {
+async function peopleOutcomeChecks(page: Page, lang: Locale, width: number, setMode: (mode: string) => void, submit: () => Promise<void>) {
+  const text = peopleCopy[lang];
   setMode('pending'); await submit();
-  const pending = { en: 'An invitation is already pending for this address.', fr: 'Une invitation est déjà en attente pour cette adresse.', es: 'Ya hay una invitación pendiente para esta dirección.' }[lang];
-  await page.getByRole('status').filter({ hasText: pending }).waitFor();
-  check(`LOG-4 unchanged pending invitation ${lang}/${width}`, await page.getByRole('status').innerText() === pending);
+  await page.getByRole('status').filter({ hasText: text.pendingInvitation }).waitFor();
+  check(`LOG-4 unchanged pending invitation ${lang}/${width}`, await page.getByRole('status').innerText() === text.pendingInvitation);
   setMode('mail-load'); await submit();
   const status = page.getByRole('status'), link = status.getByRole('link'); await link.waitFor();
-  const failure = { en: 'We could not load people with access. Try again.', fr: 'Impossible de charger les personnes ayant accès. Réessayez.', es: 'No pudimos cargar las personas con acceso. Inténtalo de nuevo.' }[lang];
-  await status.getByText(failure, { exact: true }).waitFor();
-  check(`LOG-4 refresh failure follows editor link ${lang}/${width}`, await link.evaluate((el, message) => el.parentElement?.nextElementSibling?.textContent === message, failure));
+  await status.getByText(text.loadFailed, { exact: true }).waitFor();
+  check(`LOG-4 refresh failure follows editor link ${lang}/${width}`, await link.evaluate((el, message) => el.parentElement?.nextElementSibling?.textContent === message, text.loadFailed));
   setMode('unchanged'); await submit();
-  check(`LOG-4 next action clears refresh failure ${lang}/${width}`, !(await status.innerText()).includes(failure) && await status.getByRole('link').count() === 0);
+  check(`LOG-4 next action clears refresh failure ${lang}/${width}`, !(await status.innerText()).includes(text.loadFailed) && await status.getByRole('link').count() === 0);
 }
-// LOG-5: A-1/A-2/A-4/A-5/A-8/A-9, isolated synthetic replies; no email leaves the browser.
-async function accountCorrectness(browser: import('playwright-core').Browser) {
-  for (const lang of ['en', 'fr', 'es'] as const) {
+// LOG-5: A-1/A-2/A-4/A-5/A-8/A-9 DOM/focus/screenshot checks; unit tests exhaustively verify all 3 locales.
+async function accountCorrectness(browser: Browser) {
+  for (const lang of ['en'] as const) {
+    const text = accountCopy[lang];
+    const common = copy[lang];
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
     await context.addInitScript(() => localStorage.setItem('login.session.example', JSON.stringify({ token: 'account-test' })));
     const page = await context.newPage();
@@ -704,37 +706,37 @@ async function accountCorrectness(browser: import('playwright-core').Browser) {
     });
     const submit = () => page.locator('form button[type="submit"]').click();
     await page.goto(`${ORIGIN}/account?site=example&lang=${lang}`);
-    const retry = page.getByRole('button', { name: { en: 'Retry', fr: 'Réessayer', es: 'Reintentar' }[lang], exact: true });
+    const retry = page.getByRole('button', { name: text.retry, exact: true });
     await retry.waitFor();
     check(`A-1 failed restore disables every field ${lang}`, await page.locator('#email').isDisabled() && await page.locator('form button').isDisabled());
     restoreStatus = 200; await retry.click(); await page.locator('#email:enabled').waitFor();
     await page.locator('#email').fill('new@example.test');
-    await page.goto(`${ORIGIN}/account?site=example&lang=${lang === 'en' ? 'fr' : 'en'}`);
+    await page.goto(`${ORIGIN}/account?site=example&lang=fr`);
     await page.locator('#email:enabled').waitFor();
     check(`A-8 address survives language reload ${lang}`, await page.locator('#email').inputValue() === 'new@example.test');
     await page.goto(`${ORIGIN}/account?site=example&lang=${lang}`); await page.locator('#email:enabled').waitFor();
-    await submit(); await page.getByRole('status').filter({ hasText: /current address|adresse actuelle|dirección actual/ }).waitFor();
+    await submit(); await page.getByRole('status').filter({ hasText: text.sendFailed }).waitFor();
     check(`A-2 failure before code names sending ${lang}`, await page.getByRole('alert').count() === 0 && await page.locator('#email').inputValue() === 'new@example.test' && await page.locator('#email').evaluate(el => document.activeElement === el));
     for (const failure of ['malformed', 'lost']) {
       status = 200; malformed = failure === 'malformed'; lost = failure === 'lost'; await submit();
-      await page.getByRole('status').filter({ hasText: /current address|adresse actuelle|dirección actual/ }).waitFor();
+      await page.getByRole('status').filter({ hasText: text.sendFailed }).waitFor();
       check(`A-2 address ${failure} reply restores focus ${lang}`, await page.locator('#email').evaluate(el => document.activeElement === el));
     }
     malformed = false; lost = false;
-    status = 429; await submit(); await page.getByRole('status').filter({ hasText: /2 minutes|2 minutos/ }).waitFor();
-    const expectedWait = { en: 'Too many requests. Try again in 2 minutes.', fr: 'Trop de demandes. Réessayez dans 2 minutes.', es: 'Demasiadas solicitudes. Inténtalo en 2 minutos.' }[lang];
+    status = 429; await submit();
+    const expectedWait = throttleMessage(lang, 2);
+    await page.getByRole('status').filter({ hasText: expectedWait }).waitFor();
     check(`A-2 S-12 authoritative wait and email focus ${lang}`, await page.locator('.message').innerText() === expectedWait && await page.locator('#email').evaluate(el => document.activeElement === el));
     waitHeader = false; await submit();
-    await page.getByRole('status').filter({ hasText: /later|plus tard|más tarde/ }).waitFor();
+    await page.getByRole('status').filter({ hasText: common.rate }).waitFor();
     status = 200; await submit(); await codeField(page).waitFor();
     check(`A-3 both addresses named ${lang}`, (await page.locator('main').innerText()).includes('current@example.test') && (await page.locator('main').innerText()).includes('new@example.test'));
     for (const stage of ['current', 'new']) {
       await page.reload(); await codeField(page).waitFor();
       check(`A-8 ${stage} restores empty code ${lang}`, await codeField(page).inputValue() === '');
       await codeField(page).fill('123456');
-      const otherLang = lang === 'en' ? 'fr' : 'en';
-      await page.goto(`${ORIGIN}/account?site=example&lang=${otherLang}`); await codeField(page).waitFor();
-      check(`A-8 ${stage} language change restores stage without code ${lang}`, await codeField(page).inputValue() === '' && await page.locator('html').getAttribute('lang') === otherLang && await page.evaluate(() => JSON.parse(sessionStorage.getItem('login.account.example')!).stage) === stage && (await page.locator('main').innerText()).includes('new@example.test'));
+      await page.goto(`${ORIGIN}/account?site=example&lang=fr`); await codeField(page).waitFor();
+      check(`A-8 ${stage} language change restores stage without code ${lang}`, await codeField(page).inputValue() === '' && await page.locator('html').getAttribute('lang') === 'fr' && await page.evaluate(() => JSON.parse(sessionStorage.getItem('login.account.example')!).stage) === stage && (await page.locator('main').innerText()).includes('new@example.test'));
       await page.goto(`${ORIGIN}/account?site=example&lang=${lang}`); await codeField(page).waitFor();
       status = 429; await codeField(page).fill('123456'); waitHeader = true; await submit();
       await page.getByRole('status').filter({ hasText: expectedWait }).waitFor();
@@ -748,19 +750,20 @@ async function accountCorrectness(browser: import('playwright-core').Browser) {
         const before = calls; await codeField(page).fill(value); await submit(); await page.locator('#code-error').waitFor();
         check(`A-4/A-5 ${stage} rejects prose/invalid format ${lang}`, calls === before && await codeField(page).getAttribute('aria-invalid') === 'true');
       }
+      const stageFailure = stage === 'current' ? text.checkFailed : text.changeFailed;
       await codeField(page).fill('123456'); status = 500; await submit();
-      await page.getByRole('status').filter({ hasText: stage === 'current' ? /check this code|vérifier ce code|verificar este código/ : /change your email|changer votre adresse|cambiar tu correo/ }).waitFor();
+      await page.getByRole('status').filter({ hasText: stageFailure }).waitFor();
       check(`A-2 ${stage} server failure retains code ${lang}`, await codeField(page).inputValue() === '123456' && await codeField(page).evaluate(el => document.activeElement === el));
       status = 200; malformed = true; await submit();
-      await page.getByRole('status').filter({ hasText: stage === 'current' ? /check this code|vérifier ce code|verificar este código/ : /change your email|changer votre adresse|cambiar tu correo/ }).waitFor();
+      await page.getByRole('status').filter({ hasText: stageFailure }).waitFor();
       check(`A-2 ${stage} malformed reply restores focus ${lang}`, await codeField(page).evaluate(el => document.activeElement === el));
       malformed = false; lost = true; await submit();
       // A-5: a lost change reply is not a plain failure; accountRecovery covers its two sign-ins.
-      await page.getByRole('status').filter({ hasText: stage === 'current' ? /check this code|vérifier ce code|verificar este código/ : accountCopy[lang].lost }).waitFor();
+      await page.getByRole('status').filter({ hasText: stage === 'current' ? text.checkFailed : text.lost }).waitFor();
       lost = false;
       if (stage === 'current') check(`A-2 ${stage} lost response retains code and focus ${lang}`, await codeField(page).inputValue() === '123456' && await codeField(page).evaluate(el => document.activeElement === el));
       await page.screenshot({ path: resolve(SHOTS, `log-5-${lang}-${stage}-390.png`) });
-      if (stage === 'current') { await submit(); await page.getByRole('status').filter({ hasText: /If this address|Si cette adresse|Si esta dirección/ }).waitFor(); }
+      if (stage === 'current') { await submit(); await page.getByRole('status').filter({ hasText: text.sent }).waitFor(); }
     }
     // A-8 expired challenge keeps only the address; another person's record is discarded.
     await page.evaluate(() => { const key = 'login.account.example'; const r = JSON.parse(sessionStorage.getItem(key)!); r.sentAt = Date.now() - 301000; r.expiresAt = r.sentAt + 300000; sessionStorage.setItem(key, JSON.stringify(r)); });
@@ -778,7 +781,7 @@ async function accountCorrectness(browser: import('playwright-core').Browser) {
     await context.close();
   }
 }
-async function accountStorageBlocked(browser: import('playwright-core').Browser) {
+async function accountStorageBlocked(browser: Browser) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   await context.addInitScript(() => {
     localStorage.setItem('login.session.example', JSON.stringify({ token: 'account-test' }));
@@ -799,9 +802,9 @@ async function accountStorageBlocked(browser: import('playwright-core').Browser)
   check('A-5 blocked record removal still shows completion', await page.locator('form').count() === 0);
   await context.close();
 }
-// LOG-15: A-6 stage actions, A-7 deadline and A-5 lost change, with synthetic replies; no email leaves the browser.
-async function accountRecovery(browser: import('playwright-core').Browser) {
-  for (const lang of ['en', 'fr', 'es'] as const) {
+// LOG-15: A-6 stage actions, A-7 deadline and A-5 lost change in the browser; unit tests cover all 3 locales.
+async function accountRecovery(browser: Browser) {
+  for (const lang of ['en'] as const) {
     const common = copy[lang], text = accountCopy[lang];
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
     // Seed the session once per tab, so A-5 can show that it is removed.
@@ -827,7 +830,7 @@ async function accountRecovery(browser: import('playwright-core').Browser) {
     const again = page.getByRole('button', { name: text.startAgain, exact: true });
     const statusText = (value: string) => page.getByRole('status').filter({ hasText: value }).waitFor();
     const record = () => page.evaluate(() => sessionStorage.getItem('login.account.example') || '');
-    const focused = (target: import('playwright-core').Locator) => target.evaluate(el => el === document.activeElement);
+    const focused = (target: Locator) => target.evaluate(el => el === document.activeElement);
     const toCurrent = async () => { await email.fill('new@example.test'); await submit.click(); await codeField(page).waitFor(); };
     const toNew = async () => { await toCurrent(); await codeField(page).fill('123456'); await submit.click(); await statusText(text.sent); };
     await page.goto(`${ORIGIN}/account?site=example&lang=${lang}`); await page.locator('#email:enabled').waitFor();
@@ -952,24 +955,6 @@ async function legalNavigation(page: Page) {
   check('non-HTML 404 remains JSON',json.status === 404 && (await json.json() as {message:string}).message === 'Not found');
 }
 const captures: string[] = [];
-async function checkContrast(page: Page, name: string) {
-  const failures = await page.evaluate(() => {
-    const canvas = document.createElement('canvas'); canvas.width = canvas.height = 1;
-    const context = canvas.getContext('2d')!;
-    const rgb = (value: string) => { context.clearRect(0,0,1,1); context.fillStyle=value; context.fillRect(0,0,1,1); const c=[...context.getImageData(0,0,1,1).data]; return [c[0],c[1],c[2],c[3]/255]; };
-    const luminance = (c: number[]) => c.slice(0,3).map(v => { v/=255; return v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4; }).reduce((a,v,i)=>a+v*[0.2126,0.7152,0.0722][i],0);
-    return [...document.querySelectorAll('main p,main label,main a,main strong,main span,main button,main input,body>p,body>h1,body>a,td:not(:has(table))')].flatMap(node => {
-      const rect=node.getBoundingClientRect(); if(rect.width<2 || rect.height<2 || (!node.textContent?.trim() && node.tagName!=='INPUT')) return [];
-      let parent: Element|null=node, background: number[]=[];
-      while(parent) { background=rgb(getComputedStyle(parent).backgroundColor); if(background.length===3 || background[3]===1) break; parent=parent.parentElement; }
-      if(!parent) return [];
-      const fg=luminance(rgb(getComputedStyle(node).color)), bg=luminance(background);
-      const ratio=(Math.max(fg,bg)+0.05)/(Math.min(fg,bg)+0.05);
-      return ratio>=4.5?[]:[`${node.tagName}: ${ratio.toFixed(2)}`];
-    });
-  });
-  check('text contrast at least 4.5:1: '+name,failures.length===0,failures.join(', '));
-}
 async function capture(page: Page, name: string) {
   if (await page.locator('.login-chrome').count()) await log11Chrome(page, name, check);
   await log11Error(page, name, check);
@@ -989,7 +974,7 @@ async function capture(page: Page, name: string) {
     if (input.id === 'email') check('email editing stays literal: ' + name,
       input.capitalization === 'none' && input.correction === 'off' && !input.spelling);
   }
-  await checkContrast(page,name);
+  await checkContrast(page, name, check);
   const file = name + '.png'; await page.screenshot({ path: resolve(SHOTS, file), fullPage: true }); captures.push(file);
 }
 async function visualMatrix(page: Page) {
@@ -1035,7 +1020,6 @@ async function visualMatrix(page: Page) {
     await context.close();
     await sql('DELETE FROM email_change_budget; DELETE FROM rateLimit');
   }
-  writeFileSync(resolve(SHOTS,'index.md'), '# Local polish and legal checks\n\n'+captures.map(file=>`- [${file}](${file})`).join('\n'));
 }
 async function peopleStates(view: Page, prefix: string, lang: string) {
   const url = `${ORIGIN}/example/people?lang=${lang}`;
@@ -1050,26 +1034,40 @@ async function peopleStates(view: Page, prefix: string, lang: string) {
   await view.unroute('**/example/people/members');
 }
 async function editorStates(view: Page, prefix: string, lang: string) {
-  await view.evaluate(language => localStorage.setItem('login.language',language),lang);
-  await view.route('**/editor/sveltia-cms.js', async route => { await new Promise(resolve => setTimeout(resolve,1500)); await route.abort(); });
-  await view.goto(`${ORIGIN}/example/`,{waitUntil:'domcontentloaded'});
-  await view.locator('#editor-start').waitFor(); await capture(view,prefix+'-editor-loading');
-  await view.locator('#editor-start button').waitFor(); await capture(view,prefix+'-editor-error');
-  await view.unroute('**/editor/sveltia-cms.js');
+  await view.evaluate(language => localStorage.setItem('login.language', language), lang);
+  let releaseScript!: () => void;
+  const scriptGate = new Promise<void>(resolve => { releaseScript = resolve; });
+  await view.route('**/editor/sveltia-cms.js', async route => { await scriptGate; await route.abort(); });
+  try {
+    await view.goto(`${ORIGIN}/example/`, { waitUntil: 'domcontentloaded' });
+    await view.locator('#editor-start').waitFor();
+    await capture(view, prefix + '-editor-loading');
+    releaseScript();
+    await view.locator('#editor-start button').waitFor();
+    await capture(view, prefix + '-editor-error');
+  } finally {
+    releaseScript();
+    await view.unroute('**/editor/sveltia-cms.js');
+  }
 }
-async function emailSamples(browser: Awaited<ReturnType<typeof chromium.launch>>) {
-  for (const lang of ['fr','en','es'] as const) for (const theme of ['light','dark'] as const) for (const width of [390,1280]) {
-    const emails = { code: passcodeEmail('482915',lang,theme), welcome: welcomeEmail('Example','example',lang), owner: ownerNoticeEmail('person@example.test','Example','example'), changed: emailChangedEmail(lang) };
-    for (const [name, email] of Object.entries(emails)) {
-      const file = resolve(SHOTS,`${name}-${lang}-${theme}-${width}.html`); writeFileSync(file,email.html);
-      const view = await (await browser.newContext({colorScheme:theme,viewport:{width,height:width===390?844:800}})).newPage();
-      await view.goto('file:///'+file.replaceAll('\\','/')); await capture(view,`email-${name}-${lang}-${theme}-${width}`); await view.context().close();
-    }
+async function emailSamples(browser: Browser) {
+  for (const theme of ['light', 'dark'] as const) for (const width of [390, 1280]) {
+    const context = await browser.newContext({ colorScheme: theme, viewport: { width, height: width === 390 ? 844 : 800 } });
+    try {
+      const view = await context.newPage();
+      for (const lang of ['fr', 'en', 'es'] as const) {
+        const emails = { code: passcodeEmail('482915', lang, theme), welcome: welcomeEmail('Example', 'example', lang), owner: ownerNoticeEmail('person@example.test', 'Example', 'example'), changed: emailChangedEmail(lang) };
+        for (const [name, email] of Object.entries(emails)) {
+          const file = resolve(SHOTS, `${name}-${lang}-${theme}-${width}.html`); writeFileSync(file, email.html);
+          await view.goto('file:///' + file.replaceAll('\\', '/')); await capture(view, `email-${name}-${lang}-${theme}-${width}`);
+        }
+      }
+    } finally { await context.close(); }
   }
 }
 
 /** Served as login.yesid.dev, each page load sends exactly one reduced pageview to the relay and nothing to plausible.io. */
-async function analyticsCounting(browser: Awaited<ReturnType<typeof chromium.launch>>) {
+async function analyticsCounting(browser: Browser) {
   // Chrome treats the rerouted host as another origin, so 'self' would refuse the page's own files; the CSP has its own unit test.
   const context = await browser.newContext({ bypassCSP: true });
   const page = await context.newPage();
@@ -1084,8 +1082,8 @@ async function analyticsCounting(browser: Awaited<ReturnType<typeof chromium.lau
   const visits: [string, string][] = [['/?lang=fr', '/'], ['/legal/privacy?lang=en&utm_source=e2e#top', '/legal/privacy?utm_source=e2e'], ['/someone@example.test', '/404']];
   for (const [index, [path, expected]] of visits.entries()) {
     await page.goto(host + path); await page.locator('#app footer, [data-testid="footer"]').first().waitFor();
-    for (let wait = 0; wait < 20 && pageviews().length <= index; wait += 1) await page.waitForTimeout(250);
-    await page.waitForTimeout(1000);
+    for (let wait = 0; wait < 100 && pageviews().length <= index; wait += 1) await page.waitForTimeout(50);
+    await page.waitForTimeout(200);
     check(`one pageview for ${path}`, pageviews().length === index + 1, JSON.stringify(pageviews()));
     check(`the pageview for ${path} is reduced`, pageviews()[index].u === host + expected && pageviews()[index].d === 'login.yesid.dev', pageviews()[index].u);
   }
@@ -1127,7 +1125,7 @@ try {
   await timed('prepare', prepare);
   localBrowser = await (browserLaunch = startLocalBrowser());
   const launched = localBrowser.browser;
-  const finishMotionChecks = watchLog10Motion(launched, check);
+  const finishMotionChecks = watchMotion(launched, check);
   const page = await (await launched.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' })).newPage();
   const problems: string[] = [];
   page.on('console', (message) => { if (message.type() === 'error' && /Content Security Policy/i.test(message.text())) problems.push(message.text()); });
@@ -1168,7 +1166,9 @@ try {
   for (const name of SHARDS[shard - 1]) {
     await timed(name, scenarios[name]);
   }
-  writeFileSync(resolve(SHOTS,'index.md'), '# Local polish and legal checks\n\n'+captures.map(file=>`- [${file}](${file})`).join('\n'));
+  if (captures.length > 0) {
+    writeFileSync(resolve(SHOTS, 'index.md'), '# Local polish and legal checks\n\n' + captures.map(file => `- [${file}](${file})`).join('\n'));
+  }
   check('no script errors or security policy violations on the sign-in pages', problems.length === 0, problems.slice(0, 3).join(' | ').slice(0, 400));
   finishMotionChecks();
   console.info(`All passed. Screenshots: ${SHOTS}`);

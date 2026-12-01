@@ -3,6 +3,16 @@ export const CODE_FLOOR_MS = 1000;
 const CODES_PER_HOUR = 5;
 const CODES_PER_DAY = 10;
 
+let cachedSecret = '';
+let cachedKey: Promise<CryptoKey> | undefined;
+
+function hmacKey(secret: string): Promise<CryptoKey> {
+  if (secret === cachedSecret && cachedKey) return cachedKey;
+  cachedSecret = secret;
+  cachedKey = crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return cachedKey;
+}
+
 /** Returns the value once at least the floor has passed since `started`. Waiting costs no CPU time in a Worker. */
 export async function atLeast<T>(started: number, value: T, floor = CODE_FLOOR_MS): Promise<T> {
   const wait = floor - (Date.now() - started);
@@ -12,8 +22,7 @@ export async function atLeast<T>(started: number, value: T, floor = CODE_FLOOR_M
 
 /** A keyed hash of the address: the budget can count requests without storing the address. */
 async function budgetKey(secret: string, email: string): Promise<string> {
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const mac = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode('code-budget:' + email.trim().toLowerCase()));
+  const mac = await crypto.subtle.sign('HMAC', await hmacKey(secret), new TextEncoder().encode('code-budget:' + email.trim().toLowerCase()));
   return [...new Uint8Array(mac)].map(byte => byte.toString(16).padStart(2, '0')).join('');
 }
 

@@ -1,14 +1,14 @@
-import { alertFailure } from './alerts.ts';
+import { deliverMail } from './alerts.ts';
 import { betterAuth, type BetterAuthOptions } from 'better-auth';
 import { bearer, emailOTP } from 'better-auth/plugins';
-import { emailLanguage, emailTheme, passcodeEmail, type CodePurpose, type EmailTheme, type EmailLanguage } from './email.ts';
+import { emailLanguage, emailTheme, passcodeEmail, type EmailLanguage, type EmailTheme } from './email.ts';
 import type { Env } from './env.ts';
+import { CODE_TTL_SECONDS } from './shared.ts';
 import { hasSite } from './sites.ts';
 
 export const AUTH_BASE_PATH = '/auth/api';
 
 const SESSION_SECONDS = 8 * 60 * 60;
-const CODE_SECONDS = 5 * 60;
 const TEN_MINUTES = 10 * 60;
 
 type SendCode = (email: string, code: string, type: string) => void;
@@ -57,7 +57,7 @@ export const authOptions = ({ database, origin, secret, sendCode }: AuthInput): 
     emailOTP({
       disableSignUp: true,
       storeOTP: 'hashed',
-      expiresIn: CODE_SECONDS,
+      expiresIn: CODE_TTL_SECONDS,
       allowedAttempts: 3,
       changeEmail: { enabled: true, verifyCurrentEmail: true },
       async sendVerificationOTP({ email, otp, type }) {
@@ -81,28 +81,17 @@ export const createAuth = (input: AuthInput) => {
   return auth;
 };
 
-/** Sends a code only to someone with a site. The caller sees the same reply either way. */
+/** Sends a code only to someone with a Site. The caller sees the same reply either way. */
 export async function deliverCode(env: Env, email: string, code: string, language: EmailLanguage, theme: EmailTheme = 'dark'): Promise<void> {
-  if (await hasSite(env.DB, email)) await sendCodeByEmail(env.RESEND_API_KEY, env.EMAIL_FROM, email, code, language, theme, env);
-}
-
-/** Sends the code through Resend. Failures reach the Worker's log, never the person signing in. */
-export async function sendCodeByEmail(apiKey: string, from: string, email: string, code: string, language: EmailLanguage = 'fr', theme: EmailTheme = 'dark', alertEnv?: Env, purpose: CodePurpose = 'sign-in'): Promise<void> {
-  try {
-  const response = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from, to: email, ...passcodeEmail(code, language, theme, purpose) }),
-    signal: AbortSignal.timeout(10000)
-  });
-  if (!response.ok) { console.error('Resend refused the email', response.status); if (alertEnv) await alertFailure(alertEnv, 'code-email', response.status); }
-  } catch { console.error('Resend email unavailable'); if (alertEnv) await alertFailure(alertEnv, 'code-email'); }
+  if (await hasSite(env.DB, email)) {
+    await deliverMail(env, { to: email, ...passcodeEmail(code, language, theme, 'sign-in') }, { label: 'Resend email', alertKind: 'code-email' });
+  }
 }
 
 export function codeDelivery(request: Request, env: Env, ctx: ExecutionContext): SendCode {
   const language = emailLanguage(request.headers.get('X-Login-Language'));
   const theme = emailTheme(request.headers.get('X-Login-Theme'));
   return (email, code, type) => ctx.waitUntil(type === 'change-email' || type === 'email-verification'
-    ? sendCodeByEmail(env.RESEND_API_KEY, env.EMAIL_FROM, email, code, language, theme, env, 'account')
+    ? deliverMail(env, { to: email, ...passcodeEmail(code, language, theme, 'account') }, { label: 'Resend email', alertKind: 'code-email' })
     : deliverCode(env, email, code, language, theme));
 }

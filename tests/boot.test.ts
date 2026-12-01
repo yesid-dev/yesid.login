@@ -78,12 +78,19 @@ test('relay 401 clears storage and retains site in the sign-in URL', async () =>
   expect(state.navigations).toEqual(['/?site=a']);
 });
 
-test('People link is only for Owner and IT, with allowlisted language', async () => {
-  for (const role of ['owner', 'it', 'employee']) for (const [language, label] of [['fr','Personnes'],['en','People'],['es','Personas'],['bad','Personnes']]) {
+test('People and Switch links default invalid language to French and share one hashchange toggle', async () => {
+  for (const role of ['owner', 'it', 'employee']) for (const [language, peopleLabel, switchLabel] of [
+    ['fr', 'Personnes', 'Changer de site'],
+    ['en', 'People', 'Switch sites'],
+    ['es', 'Personas', 'Cambiar de sitio'],
+    ['bad', 'Personnes', 'Changer de site']
+  ]) {
     const state = await boot({ token: 'fake', role, language });
     const links = state.scripts.filter((item: any) => item.href === '/a/people') as { textContent: string; title: string }[];
     expect(links).toHaveLength(role === 'employee' ? 0 : 1);
-    if (links.length) { expect(links[0].textContent).toBe(label); expect(links[0].title).toBe(label); }
+    if (links.length) { expect(links[0].textContent).toBe(peopleLabel); expect(links[0].title).toBe(peopleLabel); }
+    const switchLink = state.scripts.find((item: any) => item.className === 'login-switch') as { textContent: string };
+    expect(switchLink.textContent).toBe(switchLabel);
   }
 });
 

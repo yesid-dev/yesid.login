@@ -1,8 +1,9 @@
 import type { Browser, Page } from 'playwright-core';
 import { copy } from '../login/copy.ts';
+import type { Check } from './checks.ts';
 
 // LOG-6 / S-13 to S-17, H-1 to H-7: synthetic browser boundaries, real app and opener windows.
-export async function sitesHandoff(browser: Browser, origin: string, check: (name: string, passed: boolean) => void) {
+export async function sitesHandoff(browser: Browser, origin: string, check: Check) {
   for (const lang of ['fr', 'en', 'es'] as const) {
     const text = copy[lang];
     const context = await browser.newContext();
@@ -62,7 +63,13 @@ export async function sitesHandoff(browser: Browser, origin: string, check: (nam
       });
       let popup: Page;
       if (mode === 'null') popup = await context.newPage();
-      else { const opened = context.waitForEvent('page'); await page.getByRole('button').click(); popup = await opened; }
+      else {
+        const opened = context.waitForEvent('page');
+        await page.getByRole('button').click();
+        popup = await opened;
+        await popup.waitForLoadState('domcontentloaded');
+      }
+      if (mode === 'late' || mode === 'retry' || mode === 'close') await popup.clock.install();
       await signIn(popup, '/auth/popup');
       await popup.getByRole('heading', { name: text.openingEditor, exact: true }).waitFor();
       check(`H-4 ${lang} ${mode} replaces code form`, await popup.locator('form').count() === 0);
@@ -90,10 +97,15 @@ export async function sitesHandoff(browser: Browser, origin: string, check: (nam
           check(`H-5 ${lang} rejects foreign window from ${origin}`, await popup.getByRole('status').filter({ hasText: text.openingEditor }).count() === 1 && (await page.evaluate(() => Reflect.get(window, 'received'))).length === 1);
           await foreign.close();
         }
-        if (mode === 'close') { await page.close(); await popup.getByText(text.reopen, { exact: true }).waitFor({ timeout: 15000 }); }
+        if (mode === 'close') {
+          await page.close();
+          await popup.clock.fastForward(10000);
+          await popup.getByText(text.reopen, { exact: true }).waitFor({ timeout: 15000 });
+        }
         else if (mode === 'abandon') { await popup.goto(origin + '/?lang=' + lang); await popup.locator('#email').waitFor(); }
         else {
           if (mode === 'late' || mode === 'retry') {
+            await popup.clock.fastForward(10000);
             await popup.getByText(text.handoverFailed, { exact: true }).waitFor({ timeout: 15000 });
             if (mode === 'retry') { await popup.getByRole('button', { name: text.retry, exact: true }).click(); await page.waitForFunction(() => Reflect.get(window, 'received').length === 2); }
           }
@@ -139,7 +151,7 @@ export async function sitesHandoff(browser: Browser, origin: string, check: (nam
   }
 }
 
-export async function editorLoading(browser: Browser, origin: string, check: (name: string, passed: boolean) => void) {
+export async function editorLoading(browser: Browser, origin: string, check: Check) {
   for (const lang of ['fr', 'en', 'es']) for (const width of [390, 1280]) {
     const context = await browser.newContext({ viewport: { width, height: 844 } });
     await context.addInitScript(lang => { localStorage.setItem('login.language', lang); localStorage.setItem('login.session.example', JSON.stringify({ token: 'synthetic' })); }, lang);

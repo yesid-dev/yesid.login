@@ -1,10 +1,15 @@
-import type { Locale } from '../copy.ts';
+import { defaultLocale, escapeHtml, type Locale } from '../../src/shared.ts';
 import { LEGAL_UPDATED, privacy, terms, type LegalPage, type LegalSection } from './copy.ts';
-import { legalLabels } from './labels.ts';
 
-export const legalLocale = (value: unknown): Locale => value === 'en' || value === 'es' ? value : 'fr';
+export const legalLabels = {
+  fr: { contents: 'Dans cette page', privacy: 'Politique de confidentialité', terms: 'Conditions d’utilisation', legal: 'Légal', back: 'Retour à la connexion' },
+  en: { contents: 'On this page', privacy: 'Privacy Policy', terms: 'Terms of Use', legal: 'Legal', back: 'Back to sign-in' },
+  es: { contents: 'En esta página', privacy: 'Política de privacidad', terms: 'Condiciones de uso', legal: 'Legal', back: 'Volver al inicio de sesión' }
+};
+
+export const legalLocale = defaultLocale;
+export const escapeLegal = escapeHtml;
 export const legalPage = (kind: 'privacy' | 'terms', locale: Locale) => ({ privacy, terms })[kind][locale];
-export const escapeLegal = (text: string) => text.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 export const legalDate = (locale: Locale) => new Intl.DateTimeFormat(locale, {
   year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC'
 }).format(new Date(LEGAL_UPDATED + 'T00:00:00Z'));

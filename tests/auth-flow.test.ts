@@ -1,6 +1,6 @@
 import { exampleSiteSql } from '../scripts/example-fixture.ts';
 // Real Better Auth against SQLite with the real migrations, because these guarantees live in its behavior.
-import { Database } from 'bun:sqlite';
+import type { Database } from 'bun:sqlite';
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { createAuth, deliverCode, codeDelivery } from '../src/auth.ts';
 import type { Env } from '../src/env.ts';
@@ -8,38 +8,17 @@ import { people } from '../src/people.ts';
 import { account } from '../src/account.ts';
 import { sameCodeFailure } from '../src/responses.ts';
 import type { ClientSite } from '../src/sites.ts';
+import { createTestDb } from './d1.ts';
 
-const MIGRATIONS = ['0001_auth', '0002_edit_log', '0003_sites', '0004_people', '0005_invite_safeguards', '0006_alerts', '0007_code_budget', '0008_session_site'];
 const site = { slug: 'a', owner: 'owner', repo: 'a', branch: 'main', label: 'Site A', installation_id: '1', contentFiles: [] } as ClientSite;
 
 let db: Database;
+let d1: D1Database;
+let env: Env;
 let code = '';
 let recipient = '';
 let codeType = '';
 const originalFetch = globalThis.fetch;
-
-const statement = (sql: string, args: unknown[] = []) => ({
-  bind: (...values: unknown[]) => statement(sql, values),
-  first: async () => db.query(sql).get(...(args as string[])),
-  all: async () => ({ results: db.query(sql).all(...(args as string[])) }),
-  run: async () => sql.startsWith('SELECT') ? { results: db.query(sql).all(...(args as string[])), meta: { changes: 0 } } : { meta: { changes: db.query(sql).run(...(args as string[])).changes } }
-});
-const d1 = {
-  prepare: (sql: string) => statement(sql),
-  batch: async (statements: ReturnType<typeof statement>[]) => {
-    db.exec('BEGIN');
-    try {
-      const results = [];
-      for (const item of statements) results.push(await item.run());
-      db.exec('COMMIT');
-      return results;
-    } catch (error) {
-      db.exec('ROLLBACK');
-      throw error;
-    }
-  }
-} as unknown as D1Database;
-const env = { DB: d1, EMAIL_FROM: 'test@example.test', RESEND_API_KEY: 'fixture-only' } as Env;
 
 const auth = () => createAuth({
   database: db,
@@ -56,10 +35,9 @@ const manage = (method: string, suffix: string, body?: unknown) => people(new Re
   method, headers: { 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {})
 }), env, site, 'owner-user', suffix);
 
-beforeEach(async () => {
-  db = new Database(':memory:');
-  db.exec('PRAGMA foreign_keys = ON');
-  for (const name of MIGRATIONS) db.exec(await Bun.file(`migrations/${name}.sql`).text());
+beforeEach(() => {
+  ({ db, d1 } = createTestDb());
+  env = { DB: d1, EMAIL_FROM: 'test@example.test', RESEND_API_KEY: 'fixture-only' } as Env;
   db.exec(`INSERT INTO site (slug,owner,repo,branch,label,installation_id) VALUES ('a','owner','a','main','Site A','1')`);
   globalThis.fetch = (async () => Response.json({ id: 'sent' })) as unknown as typeof fetch;
   db.exec(exampleSiteSql);

@@ -3,8 +3,7 @@
   import Chrome from './Chrome.svelte';
   import { ReadingFrame } from '@yesid/ui/layout';
   import { LEGAL_UPDATED } from './legal/copy.ts';
-  import { legalLabels } from './legal/labels.ts';
-  import { legalLocale, legalPage, legalDate, legalIntro, legalBody, contents as legalContents } from './legal/render.ts';
+  import { legalLabels, legalLocale, legalPage, legalDate, legalIntro, legalBody, contents as legalContents } from './legal/render.ts';
   const locale = legalLocale(new URLSearchParams(location.search).get('lang'));
   const text = legalPage(location.pathname === '/legal/privacy' ? 'privacy' : 'terms', locale);
   // Mounting replaces the server DOM after the browser's initial fragment jump.

@@ -2,8 +2,8 @@ import type { Browser, Page } from 'playwright-core';
 import { resolve } from 'node:path';
 import { LEGAL_UPDATED } from '../login/legal/copy.ts';
 import { copy } from '../login/copy.ts';
+import type { Check } from './checks.ts';
 
-type Check = (name: string, passed: boolean, detail?: string) => void;
 const members = Array.from({ length: 25 }, (_, i) => ({ id: `layout-${i}`, email: `person-${i + 1}@example.test`, role: 'employee', status: 'active', lastEdit: null }));
 
 async function fits(page: Page, name: string, check: Check) {

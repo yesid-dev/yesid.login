@@ -1,14 +1,13 @@
 import { createAnalytics } from '@yesid/analytics/client';
 import { defineAnalyticsPreset } from '@yesid/analytics/config';
+import { ANALYTICS_DOMAIN, ANALYTICS_ENDPOINT } from '../src/shared.ts';
 
-/** The Plausible site for these pages only. Never yesid.dev: each subdomain is its own site. */
-export const ANALYTICS_DOMAIN = 'login.yesid.dev';
-/** Same-origin route the Worker forwards to Plausible; browsers that block plausible.io allow it. */
-export const ANALYTICS_ENDPOINT = '/relay/e';
+export { ANALYTICS_DOMAIN, ANALYTICS_ENDPOINT };
+
 const PRESET = defineAnalyticsPreset({ events: [] });
 const KNOWN_PATHS = new Set(['/', '/account', '/auth/popup', '/legal/privacy', '/legal/terms']);
 
-/** Reduces a page path to one of a few fixed paths, so no client name or typed address leaves the browser. */
+/** Reduces a page path to one of a few fixed paths, so no Client name or typed address leaves the browser. */
 export function analyticsPath(pathname: string, notFound: boolean): string {
   if (notFound) return '/404';
   if (KNOWN_PATHS.has(pathname)) return pathname;
@@ -17,7 +16,7 @@ export function analyticsPath(pathname: string, notFound: boolean): string {
 
 let started = false;
 
-/** Counts this page once with cookieless Plausible, through the Worker's relay, only on the production host. */
+/** Counts this page once with cookieless Plausible, through the Worker relay, only on the production host. */
 export function startAnalytics(): void {
   if (started) return;
   started = true;

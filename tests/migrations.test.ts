@@ -1,10 +1,9 @@
 import { exampleSiteSql } from '../scripts/example-fixture.ts';
-import { Database } from 'bun:sqlite';
 import { test, expect } from 'bun:test';
+import { createTestDb } from './d1.ts';
 
 test('site migration adds sites, memberships and the log column, and seeds no client', async () => {
-  const db = new Database(':memory:'); db.exec('PRAGMA foreign_keys = ON');
-  for (const name of ['0001_auth', '0002_edit_log']) db.exec(await Bun.file(`migrations/${name}.sql`).text());
+  const { db, close } = createTestDb({ migrations: ['0001_auth', '0002_edit_log'] });
   db.exec("INSERT INTO edit_log (editor_id,repository,branch,paths) VALUES ('someone','other/repo','main','[]')");
   const migration = await Bun.file('migrations/0003_sites.sql').text();
   expect(migration).not.toMatch(/^\s*(INSERT|UPDATE)\b/im);
@@ -16,12 +15,13 @@ test('site migration adds sites, memberships and the log column, and seeds no cl
   db.exec("INSERT INTO membership (site_slug,user_id,role) VALUES ('example','member','owner')");
   expect(() => db.exec("INSERT INTO membership (site_slug,user_id,role) VALUES ('example','member','admin')")).toThrow();
   expect(() => db.exec("INSERT INTO membership (site_slug,user_id,role) VALUES ('missing','member','it')")).toThrow();
-  db.close();
+  close();
 });
 
-test('a removed site retires its slug, and no new site can take it', async () => {
-  const db = new Database(':memory:'); db.exec('PRAGMA foreign_keys = ON');
-  for (const name of ['0001_auth', '0002_edit_log', '0003_sites', '0004_people', '0005_invite_safeguards', '0006_alerts', '0007_code_budget', '0008_session_site', '0009_retired_slug']) db.exec(await Bun.file(`migrations/${name}.sql`).text());
+test('a removed site retires its slug, and no new site can take it', () => {
+  const { db, close } = createTestDb({
+    migrations: ['0001_auth', '0002_edit_log', '0003_sites', '0004_people', '0005_invite_safeguards', '0006_alerts', '0007_code_budget', '0008_session_site', '0009_retired_slug']
+  });
   db.exec(exampleSiteSql);
   db.exec("INSERT INTO user VALUES ('member','Member','member@example.test',1,NULL,0,0); INSERT INTO membership (site_slug,user_id,role) VALUES ('example','member','owner')");
   db.exec("DELETE FROM site WHERE slug = 'example'");
@@ -30,13 +30,11 @@ test('a removed site retires its slug, and no new site can take it', async () =>
   expect(() => db.exec(exampleSiteSql)).toThrow('slug_retired');
   db.exec(exampleSiteSql.replaceAll("'example'", "'example-two'"));
   expect(db.query('SELECT count(*) AS n FROM site').get()).toEqual({ n: 1 });
-  db.close();
+  close();
 });
 
-test('a site with history cannot be deleted, so it is retired in place: access ends and the logs stay', async () => {
-  const { readdirSync } = await import('node:fs');
-  const db = new Database(':memory:'); db.exec('PRAGMA foreign_keys = ON');
-  for (const name of readdirSync('migrations').filter(n => n.endsWith('.sql')).sort()) db.exec(await Bun.file(`migrations/${name}`).text());
+test('a site with history cannot be deleted, so it is retired in place: access ends and the logs stay', () => {
+  const { db, close } = createTestDb();
   db.exec(exampleSiteSql);
   db.exec(`INSERT INTO user VALUES ('member','Member','member@example.test',1,NULL,0,0);
     INSERT INTO membership (site_slug,user_id,role,confirmed_at) VALUES ('example','member','owner',datetime('now'));
@@ -51,17 +49,25 @@ test('a site with history cannot be deleted, so it is retired in place: access e
   expect(() => db.exec("INSERT INTO membership (site_slug,user_id,role) VALUES ('example','member','it')")).toThrow('site_retired');
   expect(() => db.exec("UPDATE site SET retired_at = NULL WHERE slug = 'example'")).toThrow('site_retired');
   expect(() => db.exec(exampleSiteSql.replace('INSERT OR IGNORE', 'INSERT'))).toThrow();
-  db.close();
+  close();
 });
 
 test('0005 confirms existing members and keeps old Worker additions usable', async () => {
-  const db=new Database(':memory:'); db.exec('PRAGMA foreign_keys=ON');
-  for(const name of ['0001_auth','0002_edit_log','0003_sites','0004_people']) db.exec(await Bun.file(`migrations/${name}.sql`).text());
+  const { db, close } = createTestDb({ migrations: ['0001_auth', '0002_edit_log', '0003_sites', '0004_people'] });
   db.exec(exampleSiteSql);
   db.exec("INSERT INTO user VALUES ('u','U','u@example.test',1,NULL,0,0); INSERT INTO membership(site_slug,user_id,role) VALUES ('example','u','employee')");
   db.exec(await Bun.file('migrations/0005_invite_safeguards.sql').text());
-  expect(db.query('SELECT confirmed_at FROM membership').get()).toHaveProperty('confirmed_at',expect.any(String));
+  expect(db.query('SELECT confirmed_at FROM membership').get()).toHaveProperty('confirmed_at', expect.any(String));
   db.exec("INSERT INTO user VALUES ('v','V','v@example.test',1,NULL,0,0); INSERT INTO membership(site_slug,user_id,role) VALUES ('example','v','employee')");
-  expect(db.query("SELECT invited_at FROM membership WHERE user_id='v'").get()).toHaveProperty('invited_at',expect.any(String));
-  db.close();
+  expect(db.query("SELECT invited_at FROM membership WHERE user_id='v'").get()).toHaveProperty('invited_at', expect.any(String));
+  close();
+});
+
+test('0011 adds covering indexes for hot lookups and retention', () => {
+  const { db, close } = createTestDb();
+  const indexes = (db.query("SELECT name FROM sqlite_master WHERE type = 'index'").all() as { name: string }[]).map(row => row.name);
+  for (const name of ['edit_log_site_editor_time', 'rateLimit_lastRequest', 'invitation_notice_user', 'session_site_slug']) {
+    expect(indexes).toContain(name);
+  }
+  close();
 });
