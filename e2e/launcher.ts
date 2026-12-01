@@ -1,13 +1,23 @@
-import { rmSync, type RmOptions } from 'node:fs';
-import { CLEANUP_LIMIT_MS } from './lifecycle.ts';
+import { mkdtempSync, rmSync, type RmOptions } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { CLEANUP_LIMIT_MS } from './process-ownership.ts';
 
 export const PARENT_CLEANUP_LIMIT_MS = CLEANUP_LIMIT_MS + 2_000;
 type Report = (message: string, error?: unknown) => void;
 
+/** Ephemeral D1 still opens SQLite files. Keep their names independent of checkout depth. */
+export function createShardTempDirectory(shard: number): string {
+  return mkdtempSync(join(tmpdir(), `yl-e2e-${shard}-`));
+}
+
 /** Retry filesystem handle release only; never rerun a scenario or lose a child failure. */
-export function removeShardTempDirectory(path: string, childExitCode: number,
+export function removeShardTempDirectory(
+  path: string,
+  childExitCode: number,
   remove: (path: string, options: RmOptions) => void = rmSync,
-  report: Report = console.error): number {
+  report: Report = console.error
+): number {
   try {
     remove(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     return childExitCode;
@@ -20,9 +30,11 @@ export function removeShardTempDirectory(path: string, childExitCode: number,
 type Runner = Pick<ReturnType<typeof Bun.spawn>, 'exited' | 'send' | 'kill' | 'unref'>;
 
 /** IPC closure is also normal on exit; arm a bound, but only fail if the child lingers. */
-export function superviseShard(runner: Runner, label: string,
-  { limitMs = PARENT_CLEANUP_LIMIT_MS, report = console.error as Report,
-    windows = process.platform === 'win32' } = {}) {
+export function superviseShard(
+  runner: Runner,
+  label: string,
+  { limitMs = PARENT_CLEANUP_LIMIT_MS, report = console.error as Report, windows = process.platform === 'win32' } = {}
+) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let settled = false;
   let forceExit!: (code: number) => void;

@@ -1,5 +1,5 @@
-import { alertFailure } from './alerts.ts';
 import { z } from 'zod';
+import { deliverMail } from './alerts.ts';
 import type { Env } from './env.ts';
 import type { ClientSite } from './sites.ts';
 import { eligible } from './sites.ts';
@@ -10,22 +10,9 @@ export const canManage = async (db: D1Database, slug: string, id: string) => {
   const row = await db.prepare(`SELECT role FROM membership m WHERE site_slug = ? AND user_id = ? AND ${eligible}`).bind(slug, id).first<{ role: string }>();
   return row?.role === 'owner' || row?.role === 'it';
 };
-/** The same rule the sign-in service applies, so nobody is invited with an address that can't sign in. */
+/** The same rule the sign-in module applies, so nobody is invited with an address that cannot sign in. */
 const address = (value: string): boolean => value.length <= 254 && value.split('@')[0].length <= 64 && z.email().safeParse(value).success;
 
-async function welcome(request: Request, env: Env, site: ClientSite, email: string, ctx?: ExecutionContext) {
-  try {
-    const response = await fetch('https://api.resend.com/emails', {
-      method: 'POST', headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: env.EMAIL_FROM, to: email, ...welcomeEmail(site.label, site.slug, emailLanguage(request.headers.get('X-Login-Language'))) }),
-      signal: AbortSignal.timeout(10000)
-    });
-    if (response.ok) return true;
-    console.error('Welcome email refused', response.status);
-    ctx?.waitUntil(alertFailure(env, 'welcome-email', response.status));
-  } catch { console.error('Welcome email unavailable'); ctx?.waitUntil(alertFailure(env, 'welcome-email')); }
-  return false;
-}
 async function add(request: Request, env: Env, site: ClientSite, actor: string, ctx?: ExecutionContext) {
   let body: { email?: unknown };
   try { body = await request.json(); } catch { return denied('Invalid email', 400); }
@@ -48,7 +35,11 @@ async function add(request: Request, env: Env, site: ClientSite, actor: string, 
     ]);
     const changed = result[3].meta.changes > 0;
     const outcome = !changed ? 'unchanged' : result[0].results.length ? 'renewed' : 'added';
-    return json({ success: true, outcome, ...(outcome === 'unchanged' ? { status: result[0].results[0].status } : {}), emailSent: changed ? await welcome(request, env, site, email, ctx) : false });
+    const emailSent = changed ? await deliverMail(env, {
+      to: email,
+      ...welcomeEmail(site.label, site.slug, emailLanguage(request.headers.get('X-Login-Language')))
+    }, { label: 'Welcome email', alertKind: 'welcome-email', ctx }) : false;
+    return json({ success: true, outcome, ...(outcome === 'unchanged' ? { status: result[0].results[0].status } : {}), emailSent });
   } catch (error) {
     const message = error instanceof Error ? error.message : '';
     if (message.includes('people_capacity')) return denied('Site full', 409);

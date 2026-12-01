@@ -1,10 +1,9 @@
 import { relayAnalyticsEvent } from '@yesid/analytics/relay';
+import { ANALYTICS_DOMAIN, ANALYTICS_ENDPOINT } from './shared.ts';
 
-/** Must match login/analytics.ts; a test keeps them equal. */
-export const ANALYTICS_DOMAIN = 'login.yesid.dev';
-export const ANALYTICS_ENDPOINT = '/relay/e';
+export { ANALYTICS_DOMAIN, ANALYTICS_ENDPOINT };
 
-/** Forwards one Plausible pageview from the login pages once, with the visitor's IP and User-Agent. */
+/** Forwards one Plausible pageview from Login pages once, with the visitor's IP and User-Agent. */
 export async function relayAnalytics(request: Request, send?: typeof fetch): Promise<Response> {
   const clientAddress = request.headers.get('CF-Connecting-IP');
   // Cloudflare always sets it; without it every visitor would look the same, so nothing is sent.

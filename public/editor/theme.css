@@ -1,6 +1,6 @@
 /*
  * A light yesid.dev touch on Sveltia's interface: colour, font and corners. Its layout stays as is.
- * These variables are not a documented Sveltia API, so check this page whenever the pinned version
+ * These variables are not a documented Sveltia contract, so check this page whenever the pinned version
  * changes. The repeated :root outranks Sveltia's own per-theme rules, which load after this file.
  */
 @import url('/login/fonts.css');
@@ -28,15 +28,22 @@
   --sui-primary-accent-color-text: #e07800;
 }
 
-.login-people {
-  position: fixed; bottom: 12px; left: 12px; z-index: 10000;
-  display: inline-flex; align-items: center; justify-content: center;
-  min-height: 44px; padding: 0 14px; border-radius: 8px;
+.login-people, .login-switch, .login-account {
+  position: fixed; left: 12px; z-index: 10000;
+  display: inline-flex; align-items: center;
+  min-height: 44px; border-radius: 8px;
   background: var(--sui-primary-accent-color, #985000); color: #fff;
-  font: 600 14px var(--sui-font-family-default); text-decoration: none;
+  font: 600 14px var(--sui-font-family-default);
 }
-.login-people[hidden] { display: none; }
-.login-people:focus-visible { outline: 3px solid var(--sui-primary-accent-color-text, #e07800); outline-offset: 3px; }
+.login-people[hidden], .login-switch[hidden], .login-account[hidden] { display: none; }
+.login-people:focus-visible, .login-switch:focus-visible, .login-account:focus-visible {
+  outline: 3px solid var(--sui-primary-accent-color-text, #e07800); outline-offset: 3px;
+}
+
+.login-people { bottom: 12px; justify-content: center; padding: 0 14px; text-decoration: none; }
+.login-switch, .login-account { max-width: 12rem; padding: 8px 12px; }
+.login-switch { bottom: 64px; }
+.login-account { bottom: 136px; }
 
 @media (max-width: 959px) {
   .login-people {
@@ -50,12 +57,6 @@
     -webkit-mask: var(--people-icon) center / contain no-repeat;
     mask: var(--people-icon) center / contain no-repeat;
   }
+  .login-switch { bottom: calc(132px + env(safe-area-inset-bottom)); }
+  .login-account { bottom: calc(196px + env(safe-area-inset-bottom)); }
 }
-
-.login-switch, .login-account { position: fixed; bottom: 64px; left: 12px; z-index: 10000; display: inline-flex; align-items: center; min-height: 44px; max-width: 12rem; padding: 8px 12px; border-radius: 8px; background: #985000; color: #fff; font: 600 14px var(--sui-font-family-default); }
-.login-switch[hidden], .login-account[hidden] { display: none; }
-.login-switch:focus-visible, .login-account:focus-visible { outline: 3px solid #e07800; outline-offset: 3px; }
-@media (max-width: 959px) { .login-switch { bottom: calc(132px + env(safe-area-inset-bottom)); } }
-
-.login-account { bottom: 136px; }
-@media (max-width: 959px) { .login-account { bottom: calc(196px + env(safe-area-inset-bottom)); } }

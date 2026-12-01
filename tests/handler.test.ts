@@ -1,30 +1,20 @@
-import { Database } from 'bun:sqlite';
+import type { Database } from 'bun:sqlite';
 import { beforeEach, afterEach, test, expect } from 'bun:test';
 import { createHmac, generateKeyPairSync } from 'node:crypto';
 import { EDITOR_HEADERS, LOGIN_HEADERS } from '../src/pages.ts';
 import { createHandler } from '../src/index.ts';
 import type { Env } from '../src/env.ts';
 import { confirmSignOut } from '../src/responses.ts';
+import { createExecutionContext, createTestDb } from './d1.ts';
 
 const privateKey = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
 let db: Database;
+let d1: D1Database;
 let calls: { url: string; init?: RequestInit }[];
 const originalFetch = globalThis.fetch;
-const pending: Promise<unknown>[] = [];
-const ctx = { waitUntil: (p: Promise<unknown>) => pending.push(p) } as unknown as ExecutionContext;
-const statement = (sql: string, args: unknown[] = []): unknown => ({
-  bind: (...values: unknown[]) => statement(sql, values),
-  first: async () => db.query(sql).get(...args as string[]),
-  all: async () => {
-    const results = db.query(sql).all(...args as string[]);
-    const meta = db.query('SELECT changes() AS changes, last_insert_rowid() AS last_row_id').get();
-    return { results, meta };
-  },
-  raw: async () => db.query(sql).values(...args as string[]),
-  run: async () => { const result = db.query(sql).run(...args as string[]); return { meta: { changes: result.changes } }; }
-});
-const env = () => ({ DB: { prepare: (sql: string) => statement(sql), exec: async (sql: string) => { db.exec(sql); }, batch: (statements: { all(): unknown }[]) => { db.exec('BEGIN'); return (async () => { try { const results = []; for (const item of statements) results.push(await item.all()); db.exec('COMMIT'); return results; } catch (error) { db.exec('ROLLBACK'); throw error; } })(); } }, GITHUB_APP_ID: 'fake-app',
-  GITHUB_APP_PRIVATE_KEY: privateKey, ASSETS: { fetch: () => new Response('asset') }
+const { ctx, pending, flush } = createExecutionContext();
+const env = () => ({
+  DB: d1, GITHUB_APP_ID: 'fake-app', GITHUB_APP_PRIVATE_KEY: privateKey, ASSETS: { fetch: () => new Response('asset') }
 }) as unknown as Env;
 const handler = createHandler(async request => request.headers.has('Authorization') ? { siteSlug: 'a', id: 'a-user', name: 'Private name', email: 'private@example.test' } : undefined);
 const request = (path: string, body?: unknown, signed = true) => (path.startsWith('/b/') && signed && db.query("SELECT 1 FROM membership WHERE site_slug='b' AND user_id='a-user'").get() ? createHandler(async () => ({siteSlug:'b',id:'a-user',name:'A',email:'a@example.test'})) : handler)(new Request('https://login.test' + path, {
@@ -36,9 +26,8 @@ const commit = (repo = 'a', branch = 'main') => ({
   variables: { input: { branch: { repositoryNameWithOwner: `owner/${repo}`, branchName: branch }, expectedHeadOid: 'old',
     message: { headline: 'Update' }, fileChanges: { additions: [{ path: 'src/lib/content/posts/hello.md', contents: 'eA==' }] } } }
 });
-beforeEach(async () => {
-  db = new Database(':memory:'); db.exec('PRAGMA foreign_keys = ON');
-  for (const file of ['0001_auth.sql', '0002_edit_log.sql', '0003_sites.sql', '0004_people.sql', '0005_invite_safeguards.sql', '0006_alerts.sql', '0007_code_budget.sql', '0008_session_site.sql', '0009_retired_slug.sql', '0010_site_retired.sql']) db.exec(await Bun.file('migrations/' + file).text());
+beforeEach(() => {
+  ({ db, d1 } = createTestDb());
   db.exec(`INSERT INTO user VALUES ('a-user','A','a@example.test',1,NULL,0,0),('b-user','B','b@example.test',1,NULL,0,0);
     INSERT INTO site (slug,owner,repo,branch,label,installation_id) VALUES ('a','owner','a','main','Site A','fake-a'),('b','owner','b','draft','Site B','fake-b');
     INSERT INTO membership (site_slug,user_id,role) VALUES ('a','a-user','owner'),('b','b-user','employee')`);
@@ -55,7 +44,7 @@ beforeEach(async () => {
     return Response.json({ data: { createCommitOnBranch: { commit: { oid: 'new' } } } });
   }) as unknown as typeof fetch;
 });
-afterEach(async () => { await Promise.all(pending.splice(0)); globalThis.fetch = originalFetch; db.close(); });
+afterEach(async () => { await flush(); globalThis.fetch = originalFetch; db.close(); });
 
 for (const [suffix, body] of [['/api/v3/repos/owner/b', undefined], ['/api/graphql', { query: 'query { viewer { login } }' }], ['/api/graphql', commit('b', 'draft')]] as const) {
   test(`membership blocks B ${suffix} before GitHub`, async () => {

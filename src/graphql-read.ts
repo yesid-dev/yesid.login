@@ -4,11 +4,19 @@ import { isContentPath, type Site, type GraphqlBody } from './guard.ts';
 const selection = (text: string) => (parse(`query { ${text} }`).definitions[0] as OperationDefinitionNode).selectionSet.selections[0];
 // Compare normalized ASTs, so whitespace and field/argument order do not affect the contract.
 const canonical = (node: SelectionNode) => print(visit(node, {
-  SelectionSet(set) { return { ...set, selections: [...set.selections].sort((a, b) => print(a).localeCompare(print(b))) }; },
+  SelectionSet(set) {
+    const selections = set.selections
+      .map(item => [print(item), item] as const)
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([, item]) => item);
+    return { ...set, selections };
+  },
   Field(field) { return { ...field, arguments: [...(field.arguments ?? [])].sort((a, b) => a.name.value.localeCompare(b.name.value)) }; },
   ObjectValue(value) { return { ...value, fields: [...value.fields].sort((a, b) => a.name.value.localeCompare(b.name.value)) }; }
 }));
-const templates = [
+
+const BLOB_TEMPLATE = canonical(selection('batch_0:object(oid:"OID"){... on Blob{text isTruncated}}'));
+const templates = new Set<string>([
   'ref(qualifiedName:$branch){target{... on Commit{history(first:1){nodes{oid message}}}}}',
   'ref(qualifiedName:$qualifiedName){refUpdateRule{viewerCanPush}}',
   'batch_0:object(oid:"OID"){... on Blob{text isTruncated}}',
@@ -16,12 +24,12 @@ const templates = [
   'batch_0:object(oid:"OID"){... on Commit{status{contexts{context state targetUrl description}} deployments(last:10,orderBy:{field:CREATED_AT,direction:ASC}){nodes{environment latestStatus{state environmentUrl description}}} checkSuites(last:10){nodes{checkRuns(last:20){nodes{name status conclusion detailsUrl summary}}}}}}',
   'defaultBranchRef{name}', 'object(expression:$expression){oid}',
   // Captured from the pinned Sveltia 0.261.0, 2026-11-08: the History panel, and a save's publish status as three
-  // separate queries. Metadata only; paths stay content paths, and older file contents stay unreadable.
+  // separate queries. Metadata only; paths stay Content files, and older file contents stay unreadable.
   'batch_0:ref(qualifiedName:$branch){target{... on Commit{history(first:100,path:"PATH"){nodes{oid messageHeadline author{name email avatarUrl user{login}} committedDate}}}}}',
   'batch_0:object(oid:"OID"){... on Commit{status{contexts{context state targetUrl description}}}}',
   'batch_0:object(oid:"OID"){... on Commit{checkSuites(last:10){nodes{checkRuns(last:20){nodes{name status conclusion detailsUrl summary}}}}}}',
   'batch_0:object(oid:"OID"){... on Commit{deployments(last:10,orderBy:{field:CREATED_AT,direction:ASC}){nodes{environment latestStatus{state environmentUrl description}}}}}'
-].map(text => canonical(selection(text)));
+].map(text => canonical(selection(text))));
 const fileReturn = canonical(selection('batch_0:file(path:"PATH"){oid}'));
 
 function normalized(node: SelectionNode, site: Site): string | undefined {
@@ -72,12 +80,12 @@ export function closedRead(operation: OperationDefinitionNode, body: GraphqlBody
   const aliases = new Set<string>(); const blobs: string[] = [];
   for (const field of fields) {
     const text = normalized(field, site);
-    if (!text || !templates.includes(text)) return;
+    if (!text || !templates.has(text)) return;
     if (field.kind !== Kind.FIELD) return;
     const key = field.alias?.value ?? field.name.value;
     if (aliases.has(key)) return;
     aliases.add(key);
-    if (text === templates[2]) {
+    if (text === BLOB_TEMPLATE) {
       const oid = field.arguments?.[0]?.value;
       if (oid?.kind === Kind.STRING) blobs.push(oid.value);
     }

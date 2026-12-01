@@ -1,15 +1,9 @@
 import { test, expect } from 'bun:test';
-import { Database } from 'bun:sqlite';
-import { readdirSync } from 'node:fs';
 import { newClientSql } from '../scripts/new-client.ts';
+import { createTestDb } from './d1.ts';
 
 const args = ['--slug','example','--owner','example-owner','--repo','example-site','--branch','main','--label',"O'Brien'); DROP TABLE user; --",'--installation','123456','--person',"o'brien@example.test",'--role','owner'];
-async function database() {
-  const db = new Database(':memory:');
-  db.exec('PRAGMA foreign_keys=ON');
-  for (const name of readdirSync('migrations').filter(n => n.endsWith('.sql')).sort()) db.exec(await Bun.file(`migrations/${name}`).text());
-  return db;
-}
+const database = () => createTestDb().db;
 for (const role of ['owner', 'it']) test(`onboarding SQL provisions confirmed ${role} and escapes hostile strings`, async () => {
   const db = await database();
   const sql = newClientSql([...args.slice(0,-1),role]);

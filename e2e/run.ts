@@ -1,6 +1,5 @@
 import { SHARDS, parseShard } from './shards.ts';
-import { removeShardTempDirectory, superviseShard } from './launcher-lifecycle.ts';
-import { createShardTempDirectory } from './temp-directory.ts';
+import { createShardTempDirectory, removeShardTempDirectory, superviseShard } from './launcher.ts';
 import { resolve } from 'node:path';
 
 if (!Bun.which('node')) throw new Error('Put Node 24 LTS on PATH before running the sign-in browser suite.');
@@ -80,7 +79,10 @@ async function runShard(shard: number): Promise<number> {
   return exitCode;
 }
 try {
-  const shards = selected ? [selected] : SHARDS.map((_, index) => index + 1);
+  // Launch heaviest shards first (4, 1, 3, 2) so the slowest shard starts at t = 0.
+  const heaviestFirst = [4, 1, 3, 2].filter(shard => shard <= SHARDS.length);
+  for (let shard = 1; shard <= SHARDS.length; shard++) if (!heaviestFirst.includes(shard)) heaviestFirst.push(shard);
+  const shards = selected ? [selected] : sequential ? SHARDS.map((_, index) => index + 1) : heaviestFirst;
   const results: number[] = [];
   if (sequential) { for (const shard of shards) results.push(await runShard(shard)); }
   else {

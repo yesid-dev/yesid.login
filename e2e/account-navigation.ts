@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import type { Browser, Page } from 'playwright-core';
+import type { Check } from './checks.ts';
 
-type Check = (name: string, passed: boolean, detail?: string) => void;
 type Sql = (command: string) => Promise<string>;
 type RequestCode = (page: Page, query: string, email: string) => Promise<void>;
 

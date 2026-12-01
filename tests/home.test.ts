@@ -293,3 +293,48 @@ test('H-1 bind 401 clears the selected site opening state', async () => {
   await f.controller.choose('fake');
   expect(f.state.step).toBe('ask'); expect(f.state.opening).toBeUndefined();
 });
+
+test('S-8 S-9 S-10 S-11 controller owns pending storage, resend, back, and single-shot expiry', async () => {
+  let now = 5000;
+  let expiredCalls = 0;
+  const session = new Map<string, string>();
+  const storage = new Map<string, string>();
+  const responses = [new Response(), new Response()];
+  let state!: State;
+  const sessionStore = {
+    getItem: (k: string) => session.get(k) ?? null,
+    setItem: (k: string, v: string) => { session.set(k, v); },
+    removeItem: (k: string) => { session.delete(k); }
+  };
+  const controller = createController({
+    search: '',
+    storage: { getItem: k => storage.get(k) ?? null, setItem: (k, v) => { storage.set(k, v); }, removeItem: k => { storage.delete(k); } },
+    sessionStorage: sessionStore,
+    fetch: async () => responses.shift()!,
+    navigate: () => {},
+    handOver: () => ({ retry() {}, dispose() {} }),
+    now: () => now,
+    onExpire: () => { expiredCalls++; }
+  }, false, value => { state = value; });
+  state = controller.state;
+
+  expect(await controller.send(' member@example.test ', 'en', 'dark', false)).toBe(true);
+  expect(state.step).toBe('enter');
+  expect(state.email).toBe('member@example.test');
+  expect(state.message).toBe('neutral');
+  expect(session.has('login.pending')).toBe(true);
+
+  expect(await controller.send('member@example.test', 'en', 'dark', true)).toBe(true);
+  expect(state.message).toBe('resent');
+
+  now += 300_000;
+  await controller.verify('member@example.test', '123456');
+  expect(state.expired).toBe(true);
+  expect(expiredCalls).toBe(1);
+
+  controller.back();
+  expect(state.step).toBe('ask');
+  expect(state.expired).toBe(false);
+  expect(session.has('login.pending')).toBe(false);
+  controller.dispose();
+});
