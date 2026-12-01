@@ -3,6 +3,7 @@
   import { Masthead } from '@yesid/ui/layout';
   import { Button } from '@yesid/ui/button';
   import { Card } from '@yesid/ui/card';
+  import { Input } from '@yesid/ui/input';
   import Chrome from './Chrome.svelte';
   import { copy, accountCopy, throttleMessage } from './copy.ts';
   import { initialLocale } from './preferences.ts';
@@ -18,7 +19,7 @@
   let restored = $state(false), restoreFailed = $state(false), fieldMessage = $state(''), codeAttempt = $state(0), storageWarning = $state(false);
   // A-7: the local deadline of the code in A2 or A3. A-5: a lost reply to the address change.
   let expiresAt = 0, expired = $state(false), resending = $state(false), lostChange = $state(false);
-  let emailInput = $state<HTMLInputElement>(), codeInput = $state<HTMLInputElement>(), resendButton = $state<HTMLButtonElement>(), lostAction = $state<HTMLButtonElement>();
+  let emailInput = $state<HTMLInputElement | null>(null), codeInput = $state<HTMLInputElement | null>(null), resendButton = $state<HTMLButtonElement | null>(null), lostAction = $state<HTMLButtonElement | null>(null);
   const codeMessage = $derived(expired ? common.expired : fieldMessage);
   const headers = () => ({ Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', 'X-Login-Language': locale, 'X-Login-Theme': document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light' });
   function clearRecord() { try { clearAccount(sessionStorage, slug); } catch { /* Storage itself may be blocked. */ } }
@@ -173,25 +174,25 @@
     <p class="task-step">{step === 'ask' ? '1 / 3' : step === 'current' ? '2 / 3' : '3 / 3'} · {steps[step === 'ask' ? 0 : step === 'current' ? 1 : 2]}</p>
     {#if step !== 'done' && !lostChange}
       <Card edge="neutral" textSize="inherit" class="form-card"><form onsubmit={event => { event.preventDefault(); void submit(); }}>
-        {#if step === 'ask'}<label for="email">{common.email}</label><input id="email" name="email" type="email" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="email" disabled={busy || !restored} required bind:this={emailInput} bind:value={email} oninput={event => { email = event.currentTarget.value; if (restored) retain('address'); }} />
+        {#if step === 'ask'}<label for="email">{common.email}</label><Input id="email" name="email" type="email" textSize="body" autocapitalize="none" autocorrect="off" spellcheck={false} autocomplete="email" disabled={busy || !restored} required bind:ref={emailInput} bind:value={email} oninput={event => { email = event.currentTarget.value; if (restored) retain('address'); }} />
         {:else}
           <p class="confirm-address">{text.current} {currentEmail}</p>
           <p class="confirm-address">{text.next} {email}</p>
           <label for="code">{common.code}</label>
-          <input id="code" name="code" bind:this={codeInput} inputmode="numeric" autocomplete="one-time-code" disabled={busy || !restored} aria-describedby={codeMessage ? 'code-error' : undefined} aria-invalid={codeMessage ? 'true' : undefined} bind:value={code} />
+          <Input id="code" name="code" textSize="body" bind:ref={codeInput} inputmode="numeric" autocomplete="one-time-code" disabled={busy || !restored} aria-describedby={codeMessage ? 'code-error' : undefined} invalid={Boolean(codeMessage)} bind:value={code} />
           {#key codeAttempt}{#if codeMessage}<p id="code-error" role="alert">{codeMessage}</p>{/if}{/key}
         {/if}
         <Button id="account-submit" type="submit" size="cta" disabled={busy || !restored || expired}>{step === 'ask' ? common.send : text.save}</Button>
       </form></Card>
       {#if step !== 'ask'}
-        <div class="step-actions"><button type="button" disabled={busy || !restored} bind:this={resendButton} onclick={() => void requestAnother()}>{resending ? common.requesting : common.resend}</button><button type="button" disabled={busy || !restored} onclick={() => void startAgain()}>{text.startAgain}</button></div>
+        <div class="step-actions"><Button type="button" variant="ghost" wrap disabled={busy || !restored} bind:ref={resendButton} onclick={() => void requestAnother()}>{resending ? common.requesting : common.resend}</Button><Button type="button" variant="ghost" wrap disabled={busy || !restored} onclick={() => void startAgain()}>{text.startAgain}</Button></div>
       {/if}
     {/if}
     {#if restoreFailed}<Button onclick={() => void restore()} disabled={busy}>{text.retry}</Button>{/if}
     {#if storageWarning}<p role="status">{text.storage}</p>{/if}
     <p role="status" class="message state-panel">{message}</p>
     {#if lostChange}
-      <div class="step-actions"><button type="button" bind:this={lostAction} onclick={signInAgain}>{text.signInNew}</button><button type="button" onclick={signInAgain}>{text.signInCurrent}</button></div>
+      <div class="step-actions"><Button type="button" variant="ghost" wrap bind:ref={lostAction} onclick={signInAgain}>{text.signInNew}</Button><Button type="button" variant="ghost" wrap onclick={signInAgain}>{text.signInCurrent}</Button></div>
     {/if}
   </main>
 </Chrome>

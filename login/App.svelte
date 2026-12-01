@@ -4,6 +4,7 @@
   import Chrome from './Chrome.svelte';
   import { readStep, saveStep, clearStep } from './step.ts';
   import { Button } from '@yesid/ui/button';
+  import { Input } from '@yesid/ui/input';
   import { copy, throttleMessage } from './copy.ts';
   import { legalLabels } from './legal/labels.ts';
   import { createController, popupHandover, type State } from './controller.ts';
@@ -29,7 +30,7 @@
   let view = $state<State>({ step: 'ask', busy: false, sites: [] });
   let messageElement = $state<HTMLParagraphElement>();
   let heading = $state<HTMLHeadingElement>();
-  let codeInput = $state<HTMLInputElement>();
+  let codeInput = $state<HTMLInputElement | null>(null);
   const controller = createController({
     fetch: async (...args) => {
       const response = await window.fetch(...args);
@@ -50,8 +51,8 @@
   let expired = $state(!!pending && Date.now() >= pending.expiresAt);
   let storageMessage = $state('');
   let warnedStorage = false;
-  let emailInput = $state<HTMLInputElement>();
-  let resendButton = $state<HTMLButtonElement>();
+  let emailInput = $state<HTMLInputElement | null>(null);
+  let resendButton = $state<HTMLButtonElement | null>(null);
   const screenTitle = $derived(view.step === 'enter' ? text.codeTitle : view.step === 'opening' ? view.message === 'connected' ? text.connected : text.openingEditor : view.step === 'loadingSites' ? text.loadingSites : view.step === 'sitesFailure' ? text.sitesError : view.step === 'sites' ? view.empty ? text.empty : view.switching ? text.switchWebsites : text.choose : text.title);
   const fieldMessage = $derived(expired ? text.expired : view.message === 'format' || view.message === 'invalid' ? text[view.message] : '');
   const statusMessage = $derived(view.message === 'rate'
@@ -128,19 +129,19 @@
     {#if view.step === 'ask'}
       <Card edge="neutral" textSize="inherit" class="form-card"><form onsubmit={send}>
         <label for="email">{text.email}</label>
-        <input id="email" name="email" type="email" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="email" required bind:value={email} bind:this={emailInput} />
+        <Input id="email" name="email" type="email" textSize="body" autocapitalize="none" autocorrect="off" spellcheck={false} autocomplete="email" required bind:value={email} bind:ref={emailInput} />
         <Button type="submit" size="cta" disabled={view.busy}>{view.busy && view.operation === 'send' ? text.requesting : text.send}</Button>
       </form></Card>
     {:else if view.step === 'enter'}
       <Card edge="neutral" textSize="inherit" class="form-card"><form onsubmit={event => { event.preventDefault(); void verify(); }}>
         <label for="code">{text.code}</label>
-        <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" aria-describedby={fieldMessage ? "code-error" : undefined} aria-invalid={fieldMessage ? "true" : undefined} bind:value={code} bind:this={codeInput} />
+        <Input id="code" name="code" textSize="body" inputmode="numeric" autocomplete="one-time-code" aria-describedby={fieldMessage ? "code-error" : undefined} invalid={Boolean(fieldMessage)} bind:value={code} bind:ref={codeInput} />
         {#key codeAttempt}
           {#if fieldMessage}<p id="code-error" role="alert">{fieldMessage}</p>{/if}
         {/key}
         <Button id="sign-in" type="submit" size="cta" disabled={view.busy || expired}>{view.busy && view.operation === 'verify' ? text.checking : text.verify}</Button>
       </form></Card>
-      <div class="step-actions"><button disabled={view.busy} bind:this={resendButton} onclick={() => requestCode(true)}>{view.busy && view.operation === 'send' ? text.requesting : text.resend}</button><button disabled={view.busy} onclick={back}>{text.change}</button></div>
+      <div class="step-actions"><Button variant="ghost" wrap disabled={view.busy} bind:ref={resendButton} onclick={() => requestCode(true)}>{view.busy && view.operation === 'send' ? text.requesting : text.resend}</Button><Button variant="ghost" wrap disabled={view.busy} onclick={back}>{text.change}</Button></div>
     {:else if view.step === 'loadingSites'}
       <p role="status">{view.opening ? text.openingSite.replace('{site}', view.sites.find(site => site.slug === view.opening)?.label ?? '') : text.loadingSites}</p>
     {:else if view.step === 'opening'}

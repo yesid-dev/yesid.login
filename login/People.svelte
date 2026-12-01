@@ -6,6 +6,7 @@
   import { Card } from '@yesid/ui/card';
   import Chrome from './Chrome.svelte';
   import { Button } from '@yesid/ui/button';
+  import { Input } from '@yesid/ui/input';
   import { copy, peopleCopy } from './copy.ts';
   import { initialLocale } from './preferences.ts';
   import { siteKey } from './controller.ts';
@@ -89,7 +90,7 @@
           {/if}</li>
         {/each}
       </ul>{#if !members.length}<p>{extra[2]}</p>{/if}</Card></section><aside class="people-add"><Card edge="neutral" textSize="inherit" class="form-card">{#if adding}<div role="group" aria-label={labels.confirm}><p>{labels.add}</p><p class="confirm-address">{email.trim()}?</p><Button size="cta" disabled={busy} onclick={() => change('POST')}>{labels.confirm}</Button> <Button size="cta" variant="outline" onclick={() => { adding = false; }}>{labels.back}</Button></div>{:else}<form onsubmit={event => { event.preventDefault(); startAction(); adding = true; }}>
-        <label for="email">{common.email}</label><input id="email" name="email" type="email" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" required maxlength="254" bind:value={email} />
+        <label for="email">{common.email}</label><Input id="email" name="email" type="email" textSize="body" autocapitalize="none" autocorrect="off" spellcheck={false} autocomplete="off" required maxlength={254} bind:value={email} />
         <Button size="cta" type="submit" disabled={busy}>{text.add}</Button>
       </form>{/if}</Card><Button href={"/account?site=" + slug + "&lang=" + locale} variant="outline" size="cta">{labels.account}</Button><Button wrap href={"/?site=" + slug + "&switch=1&lang=" + locale} variant="outline" size="cta">{common.switchWebsites}</Button></aside></div>
     {:else if !busy}<ErrorPage status={message === text.forbidden ? 403 : 502} tape={false} illustration="small-after" heading={message === text.forbidden ? extra[3] : extra[4]} body={message} suggestions={[{ href: "/" + slug + "/", label: text.back }, { href: "/account?site=" + slug + "&lang=" + locale, label: labels.account }]} />{/if}
