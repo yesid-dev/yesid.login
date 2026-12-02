@@ -1069,24 +1069,34 @@ async function emailSamples(browser: Browser) {
 /** Served as login.yesid.dev, each page load sends exactly one reduced pageview to the relay and nothing to plausible.io. */
 async function analyticsCounting(browser: Browser) {
   // Chrome treats the rerouted host as another origin, so 'self' would refuse the page's own files; the CSP has its own unit test.
-  const context = await browser.newContext({ bypassCSP: true });
+  const context = await browser.newContext({ bypassCSP: true, colorScheme: 'dark' });
   const page = await context.newPage();
   const host = `http://login.yesid.dev:${PORT}`;
-  const events: { n: string; u: string; d: string }[] = [], direct: string[] = [];
+  const events: { n: string; u: string; d: string; p?: Record<string, string> }[] = [], direct: string[] = [];
   await page.route('https://plausible.io/**', route => { direct.push(route.request().url()); return route.abort(); });
   await page.route(`${host}/**`, route => route.continue({ url: route.request().url().replace(host, ORIGIN) }));
   await page.route(`${host}/relay/e`, route => { events.push(route.request().postDataJSON()); return route.fulfill({ status: 202, body: '' }); });
   // The tracker stays silent in automated browsers unless told otherwise.
   await page.addInitScript(() => { Reflect.set(window, '__plausible', true); });
   const pageviews = () => events.filter(event => event.n === 'pageview');
-  const visits: [string, string][] = [['/?lang=fr', '/'], ['/legal/privacy?lang=en&utm_source=e2e#top', '/legal/privacy?utm_source=e2e'], ['/someone@example.test', '/404']];
-  for (const [index, [path, expected]] of visits.entries()) {
+  const visits: [string, string, string][] = [
+    ['/?lang=fr', '/', 'fr'],
+    ['/legal/privacy?lang=en&utm_source=e2e#top', '/legal/privacy?utm_source=e2e', 'en'],
+    ['/someone@example.test', '/404', 'en'],
+  ];
+  for (const [index, [path, expected, expectedLocale]] of visits.entries()) {
     await page.goto(host + path); await page.locator('#app footer, [data-testid="footer"]').first().waitFor();
     for (let wait = 0; wait < 100 && pageviews().length <= index; wait += 1) await page.waitForTimeout(50);
     await page.waitForTimeout(200);
     check(`one pageview for ${path}`, pageviews().length === index + 1, JSON.stringify(pageviews()));
     check(`the pageview for ${path} is reduced`, pageviews()[index].u === host + expected && pageviews()[index].d === 'login.yesid.dev', pageviews()[index].u);
+    check(`the pageview for ${path} carries locale and theme`, pageviews()[index].p?.locale === expectedLocale && pageviews()[index].p?.theme === 'dark', JSON.stringify(pageviews()[index].p));
   }
+  const themeSwitches = () => events.filter(event => event.n === 'theme_switch');
+  check('initial page loads do not send theme_switch', themeSwitches().length === 0, JSON.stringify(themeSwitches()));
+  await page.getByTestId('theme-toggle').first().click();
+  for (let wait = 0; wait < 100 && themeSwitches().length === 0; wait += 1) await page.waitForTimeout(50);
+  check('toggling theme sends one theme_switch event', themeSwitches().length === 1 && themeSwitches()[0].p?.theme === 'light' && themeSwitches()[0].p?.locale === 'en', JSON.stringify(themeSwitches()));
   check('nothing goes straight to plausible.io', direct.length === 0, direct.join(' '));
   await context.close();
 }

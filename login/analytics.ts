@@ -1,10 +1,12 @@
 import { createAnalytics } from '@yesid/analytics/client';
 import { defineAnalyticsPreset } from '@yesid/analytics/config';
 import { ANALYTICS_DOMAIN, ANALYTICS_ENDPOINT } from '../src/shared.ts';
+import { locales } from './copy.ts';
+import { initialLocale } from './preferences.ts';
 
 export { ANALYTICS_DOMAIN, ANALYTICS_ENDPOINT };
 
-const PRESET = defineAnalyticsPreset({ events: [] });
+const PRESET = defineAnalyticsPreset({ events: [], props: { locale: locales } });
 const KNOWN_PATHS = new Set(['/', '/account', '/auth/popup', '/legal/privacy', '/legal/terms']);
 
 /** Reduces a page path to one of a few fixed paths, so no Client name or typed address leaves the browser. */
@@ -22,6 +24,11 @@ export function startAnalytics(): void {
   started = true;
   const notFound = document.documentElement.dataset.page === 'not-found';
   try {
-    createAnalytics(PRESET, { domain: ANALYTICS_DOMAIN, endpoint: ANALYTICS_ENDPOINT, reducePath: path => analyticsPath(path, notFound) });
+    createAnalytics(PRESET, {
+      domain: ANALYTICS_DOMAIN,
+      endpoint: ANALYTICS_ENDPOINT,
+      reducePath: path => analyticsPath(path, notFound),
+      context: () => ({ locale: initialLocale() }),
+    });
   } catch {}
 }
