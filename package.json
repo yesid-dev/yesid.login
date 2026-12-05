@@ -24,7 +24,7 @@
     "release:now:staging": "op run --env-file=deploy.env -- bun run deploy:now:staging"
   },
   "dependencies": {
-    "@sveltia/cms": "0.261.0",
+    "@sveltia/cms": "5.0.4",
     "@yesid/analytics": "https://github.com/yesid-dev/yesid.design/releases/download/v0.73.0/yesid-analytics-0.73.0.tgz",
     "@yesid/motion": "https://github.com/yesid-dev/yesid.design/releases/download/v0.73.0/yesid-motion-0.73.0.tgz",
     "@yesid/seo-kit": "https://github.com/yesid-dev/yesid.design/releases/download/v0.73.0/yesid-seo-kit-0.73.0.tgz",
