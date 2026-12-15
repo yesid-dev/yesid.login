@@ -36,14 +36,15 @@ const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
  * Whether a configured pattern could backtrack for a long time: backreferences, a repeated group holding a repetition or
- * alternation (`(a+)+`, `(\d\D*){10}`, `(a|ab)*`), more than two variable-length quantifiers (`*`, `+`, `{m,n}` with
- * `m !== n`, e.g. `^[a-z]+.*[a-z]+.*[a-z]+$`), or more than six optional `?` quantifiers. Such fields stay read-only.
+ * alternation (`(a+)+`, `(\d\D*){10}`, `(a|ab)*`), unanchored starts/branches counted as an implicit `.*?`, more than
+ * two total variable-length quantifiers, or `totalVar * 2 + optional > 6`. Such fields stay read-only.
  */
 export function riskyPattern(source: string): boolean {
   if (/\\(?:[1-9]|k<)/.test(source)) return true;
   const plain = source.replace(/\\./g, 'x').replace(/\[(?:\\.|[^\]\\])*\]/g, 'x');
   const stack: { inner: boolean }[] = [];
-  let variable = 0, optional = 0;
+  let variable = 0, optional = 0, unanchored = !plain.startsWith('^');
+  const overBudget = () => { const total = variable + Number(unanchored); return total > 2 || total * 2 + optional > 6; };
   for (let index = 0; index < plain.length; index++) {
     const char = plain[index];
     if (char === '(') stack.push({ inner: false });
@@ -53,23 +54,26 @@ export function riskyPattern(source: string): boolean {
       if (group?.inner && repeated) return true;
       if (group?.inner || repeated) { if (stack.length) stack[stack.length - 1].inner = true; }
     } else if (char === '*' || char === '+') {
-      if (++variable > 2) return true;
+      variable++;
+      if (overBudget()) return true;
       if (stack.length) stack[stack.length - 1].inner = true;
     } else if (char === '{') {
       const match = /^\{(\d+)(,(\d*))?\}/.exec(plain.slice(index));
       if (match) {
-        if (match[2] && (!match[3] || Number(match[1]) !== Number(match[3])) && ++variable > 2) return true;
+        if (match[2] && (!match[3] || Number(match[1]) !== Number(match[3]))) { variable++; if (overBudget()) return true; }
         if (stack.length) stack[stack.length - 1].inner = true;
         index += match[0].length - 1;
       }
     } else if (char === '|') {
+      if (!stack.length && plain[index + 1] !== '^') { unanchored = true; if (overBudget()) return true; }
       if (stack.length) stack[stack.length - 1].inner = true;
     } else if (char === '?' && !['(', '*', '+', '?', '}'].includes(plain[index - 1] ?? '')) {
-      if (++optional > 6) return true;
+      optional++;
+      if (overBudget()) return true;
       if (stack.length) stack[stack.length - 1].inner = true;
     }
   }
-  return false;
+  return overBudget();
 }
 
 function readField(raw: unknown, inherited: I18nMode): Field | undefined {

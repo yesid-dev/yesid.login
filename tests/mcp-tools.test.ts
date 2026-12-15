@@ -204,20 +204,26 @@ test('language rules hold inside objects: shared values change everywhere, untra
 test('polynomial patterns, backreferences, required booleans and empty multi-image entries are checked', async () => {
   const { riskyPattern } = await import('../src/mcp/internal/schema.ts');
   expect(riskyPattern('^[a-z]+.*[a-z]+.*[a-z]+$')).toBe(true);
+  expect(riskyPattern('a+a+b')).toBe(true);
+  expect(riskyPattern('^foo|a+a+b')).toBe(true);
+  expect(riskyPattern('^a*a*a?a?a?a?a?a?b$')).toBe(true);
   expect(riskyPattern('^([a-z]+)\\1$')).toBe(true);
   expect(riskyPattern('^(?<x>[a-z]+)\\k<x>$')).toBe(true);
   expect(riskyPattern('^\\d{3}-\\d{4}$')).toBe(false);
-  expect(riskyPattern('^https?://[a-z0-9.-]+$')).toBe(false);
+  expect(riskyPattern('^https?://[a-z0-9.-]+(/[a-z0-9./_-]*)?$')).toBe(false);
 
   const extra = createWorld();
   extra.github.files.set('cms/config.yml', extra.github.files.get('cms/config.yml')!
     .replace('      - { name: body, label: Body, widget: richtext, i18n: true }',
-      '      - { name: featured, label: Featured, widget: boolean, i18n: true }\n      - { name: gallery, label: Gallery, widget: image, multiple: true, i18n: true, required: false }\n      - { name: body, label: Body, widget: richtext, i18n: true }'));
+      '      - { name: featured, label: Featured, widget: boolean, i18n: true }\n      - { name: draft, label: Draft, widget: boolean, i18n: true, required: false }\n      - { name: gallery, label: Gallery, widget: image, multiple: true, i18n: true, required: false }\n      - { name: body, label: Body, widget: richtext, i18n: true }'));
   const t = (await extra.connect({ write: true })).access_token;
   const missingBool = await extra.tool(t, 'update_content', { files: [{ path: 'src/lib/content/posts/new-post.fr.md', sha: null, patch: { title: 'T', date: '2026-03-01', body: 'B' } }] });
   expect(missingBool.data.issues.map((i: { field: string }) => i.field)).toEqual(['featured']);
   const emptyGallery = await extra.tool(t, 'update_content', { files: [{ path: 'src/lib/content/posts/new-post.fr.md', sha: null, patch: { title: 'T', date: '2026-03-01', featured: false, gallery: [''], body: 'B' } }] });
   expect(emptyGallery.data.issues.map((i: { field: string }) => i.field)).toEqual(['gallery[0]']);
+  const wrongEmpty = await extra.tool(t, 'update_content', { files: [{ path: 'src/lib/content/posts/new-post.fr.md', sha: null, patch: { title: 'T', date: '2026-03-01', featured: false, draft: '', gallery: '', body: 'B' } }] });
+  expect(wrongEmpty.data.issues.map((i: { field: string }) => i.field)).toEqual(['draft', 'gallery']);
+  expect(await issuesOf([{ path: HOME_FR, sha: shaOf(HOME_FR), patch: { hero: [] } }])).toEqual([`${HOME_FR}#hero`, '#hero.badge']);
   const ok = await extra.tool(t, 'update_content', { files: [{ path: 'src/lib/content/posts/new-post.fr.md', sha: null, patch: { title: 'T', date: '2026-03-01', featured: false, gallery: ['/images/uploads/photo.webp'], body: 'B' } }] });
   expect(ok.isError).toBe(false);
 });

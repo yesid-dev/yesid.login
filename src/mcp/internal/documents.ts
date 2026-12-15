@@ -66,7 +66,9 @@ export function same(a: unknown, b: unknown): boolean {
   return keys.length === Object.keys(b).length && keys.every(key => Object.hasOwn(b, key) && same(a[key], b[key]));
 }
 
-const empty = (value: unknown) => value === undefined || value === null || value === '' || (Array.isArray(value) && !value.length);
+const STRING_WIDGETS = new Set(['string', 'text', 'richtext', 'markdown', 'color', 'image', 'file', 'datetime', 'date']);
+const clearedForField = (field: Field, value: unknown) =>
+  value === undefined || value === null || (!field.multiple && STRING_WIDGETS.has(field.widget) && value === '');
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const DATE_TIME = /^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})?$/;
 const validDate = (value: string) => DATE.test(value) && !Number.isNaN(Date.parse(value + 'T00:00:00Z')) && new Date(value + 'T00:00:00Z').toISOString().startsWith(value);
@@ -122,7 +124,7 @@ function checkScalar(field: Field, value: unknown, at: string, issues: Issue[], 
 function checkValue(field: Field, next: unknown, previous: unknown, at: string, issues: Issue[], context: CheckContext, scoped: boolean) {
   if (same(next, previous)) return;
   if (!field.supported || field.readonly) { issues.push({ field: at, reason: field.readonly ? 'is read-only' : `uses the ${field.widget} widget, which only the Editor can change` }); return; }
-  if (empty(next) && field.widget !== 'list') {
+  if (clearedForField(field, next)) {
     if (field.required) issues.push({ field: at, reason: 'is required' });
     return;
   }
@@ -132,9 +134,8 @@ function checkValue(field: Field, next: unknown, previous: unknown, at: string, 
     return;
   }
   if (field.widget === 'list' || field.multiple) {
-    if (next === undefined || next === null) { if (field.required) issues.push({ field: at, reason: 'is required' }); return; }
     if (!Array.isArray(next)) { issues.push({ field: at, reason: 'must be a list' }); return; }
-    if (field.required && field.widget === 'list' && field.min === undefined && !next.length) issues.push({ field: at, reason: 'needs at least one item' });
+    if (field.required && field.min === undefined && !next.length) issues.push({ field: at, reason: 'needs at least one item' });
     checkCount(field, next.length, at, issues);
     const before = Array.isArray(previous) ? previous : [];
     next.forEach((item, index) => {

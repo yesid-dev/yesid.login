@@ -146,7 +146,7 @@ test('a metadata document cannot send codes off its own host, and loopback desti
 });
 
 test('path-only native schemes keep their colon, and alternate ports or schemes naming Login are refused', async () => {
-  for (const bad of ['https://login.test:8443/cb', 'login.test:/cb', 'login.test://cb', 'HTTPS://app.example.test/cb']) {
+  for (const bad of ['https://login.test:8443/cb', 'login.test:/cb', 'login.test://cb', 'myapp://LOGIN.TEST/cb', 'HTTPS://app.example.test/cb']) {
     const res = await world.call('/oauth/register', { method: 'POST', body: JSON.stringify({ client_name: 'Bad', redirect_uris: [bad] }) });
     expect(res.status).toBe(400);
   }

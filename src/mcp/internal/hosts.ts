@@ -56,7 +56,7 @@ export function isOwnHost(url: URL, origin: string): boolean {
   try {
     const own = new URL(origin);
     if (url.host === own.host) return true;
-    if (!LOOPBACK_HOSTS.has(own.hostname) && url.hostname === own.hostname) return true;
+    if (!LOOPBACK_HOSTS.has(own.hostname) && url.hostname.toLowerCase() === own.hostname) return true;
     if (url.protocol !== 'http:' && url.protocol !== 'https:' && url.protocol.slice(0, -1) === own.hostname) return true;
     return false;
   } catch { return true; }
