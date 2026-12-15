@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { keyedDigest } from '../src/auth/index.ts';
 import { createWorld, sha } from './mcp-fixture.ts';
 
 const originalFetch = globalThis.fetch;
@@ -40,8 +41,8 @@ test('the schema comes from the Site configuration, and only Content files are o
 test('read tools return each language with its sha, and never a file outside Content files', async () => {
   const page = await world.tool(token, 'read_page', { collection: 'pages', page: 'home' });
   expect(page.data.files).toEqual([
-    { locale: 'fr', path: HOME_FR, sha: shaOf(HOME_FR), data: { title: 'Accueil', theme: 'calm', steps: [{ title: 'Un' }, { title: 'Deux' }] } },
-    { locale: 'en', path: HOME_EN, sha: shaOf(HOME_EN), data: { title: 'Home', theme: 'calm', steps: [{ title: 'One' }, { title: 'Two' }] } }
+    { locale: 'fr', path: HOME_FR, sha: shaOf(HOME_FR), data: { title: 'Accueil', theme: 'calm', steps: [{ title: 'Un' }, { title: 'Deux' }], hero: { heading: 'Bonjour', badge: 'Neuf', layout: 'wide' } } },
+    { locale: 'en', path: HOME_EN, sha: shaOf(HOME_EN), data: { title: 'Home', theme: 'calm', steps: [{ title: 'One' }, { title: 'Two' }], hero: { heading: 'Hello', badge: 'Neuf' } } }
   ]);
   const entry = await world.tool(token, 'read_entry', { collection: 'posts', slug: 'hello', locale: 'en' });
   expect(entry.data.files).toEqual([{ locale: 'en', path: 'src/lib/content/posts/hello.en.md', sha: shaOf('src/lib/content/posts/hello.en.md'), data: { title: 'Hello', date: '2026-01-01', body: 'First text.' } }]);
@@ -64,7 +65,7 @@ test('a multi-language change is one guarded commit, attributed by internal ID, 
   expect(input.message).toEqual({ headline: 'Refresh the home page', body: 'Edited-by: a-user' });
   expect(input.branch).toEqual({ repositoryNameWithOwner: 'owner/a', branchName: 'main' });
   expect(body).not.toContain('a@example.test');
-  expect(JSON.parse(world.github.files.get(HOME_FR)!)).toEqual({ title: 'Bienvenue', theme: 'bold', photo: '/images/uploads/photo.webp', steps: [{ title: 'Un' }, { title: 'Deux' }] });
+  expect(JSON.parse(world.github.files.get(HOME_FR)!)).toEqual({ title: 'Bienvenue', theme: 'bold', photo: '/images/uploads/photo.webp', steps: [{ title: 'Un' }, { title: 'Deux' }], hero: { heading: 'Bonjour', badge: 'Neuf', layout: 'wide' } });
   expect(result.data.files).toEqual([{ path: HOME_FR, sha: shaOf(HOME_FR) }, { path: HOME_EN, sha: shaOf(HOME_EN) }]);
   await world.flush();
   expect(world.db.query('SELECT editor_id, site_slug, source, commit_oid FROM edit_log').get()).toEqual({ editor_id: 'a-user', site_slug: 'a', source: 'mcp: Test App (app.example.test)', commit_oid: result.data.commit });
@@ -159,4 +160,64 @@ test('oversized and malformed messages are refused before any tool runs', async 
   expect(batch.status).toBe(400);
   expect((await world.rpc(token, 'resources/list')).status).toBe(200);
   expect(((await (await world.rpc(token, 'resources/list')).json()) as { error: { code: number } }).error.code).toBe(-32601);
+});
+
+const POST_FR = 'src/lib/content/posts/hello.fr.md';
+const issuesOf = async (files: unknown[]) => {
+  const result = await update(files);
+  expect(result.data.error).toBe('VALIDATION_FAILED');
+  return result.data.issues.map((issue: { path: string; field: string }) => `${issue.path}#${issue.field}`);
+};
+
+test('new files, list items and nested objects must give every required field', async () => {
+  expect(await issuesOf([{ path: 'src/lib/content/posts/empty.fr.md', sha: null, patch: {} }])).toEqual([
+    'src/lib/content/posts/empty.fr.md#title', 'src/lib/content/posts/empty.fr.md#date', 'src/lib/content/posts/empty.fr.md#body'
+  ]);
+  expect(await issuesOf([{ path: POST_FR, sha: shaOf(POST_FR), patch: { tags: [{}] } }])).toEqual([`${POST_FR}#tags[0].name`]);
+  world.github.files.set(HOME_FR, JSON.stringify({ title: 'Accueil', theme: 'calm', steps: [{ title: 'Un' }, { title: 'Deux' }] }) + '\n');
+  expect(await issuesOf([{ path: HOME_FR, sha: shaOf(HOME_FR), patch: { hero: {} } }])).toEqual([`${HOME_FR}#hero.heading`]);
+  // Optional, read-only and unsupported fields may stay out; an existing file missing an old required field stays editable.
+  expect((await update([{ path: POST_FR, sha: shaOf(POST_FR), patch: { tags: [{ name: 'news' }] } }])).isError).toBe(false);
+  expect(world.github.commits).toHaveLength(1);
+});
+
+test('language rules hold inside objects: shared values change everywhere, untranslated ones only in the default language', async () => {
+  expect(await issuesOf([{ path: HOME_EN, sha: shaOf(HOME_EN), patch: { hero: { badge: 'New' } } }])).toEqual([`#hero.badge`]);
+  expect(await issuesOf([{ path: HOME_EN, sha: shaOf(HOME_EN), patch: { hero: { layout: 'narrow' } } }])).toEqual([`${HOME_EN}#hero.layout`]);
+  const both = await update([
+    { path: HOME_FR, sha: shaOf(HOME_FR), patch: { hero: { badge: 'Nouveau', layout: 'narrow' } } },
+    { path: HOME_EN, sha: shaOf(HOME_EN), patch: { hero: { badge: 'Nouveau' } } }
+  ]);
+  expect(both.isError).toBe(false);
+  expect(JSON.parse(world.github.files.get(HOME_EN)!).hero).toEqual({ heading: 'Hello', badge: 'Nouveau' });
+});
+
+test('slow patterns stay read-only and patterned values have a length cap', async () => {
+  const { data } = await world.tool(token, 'get_site_schema');
+  const fields = Object.fromEntries(data.pages[0].fields.map((field: { name: string }) => [field.name, field]));
+  expect(fields.code.editable).toBe(false);
+  expect(fields.phone.editable).toBeUndefined();
+  expect(await issuesOf([{ path: HOME_FR, sha: shaOf(HOME_FR), patch: { code: 'a'.repeat(30) + '!' } }])).toEqual([`${HOME_FR}#code`]);
+  expect(await issuesOf([{ path: HOME_FR, sha: shaOf(HOME_FR), patch: { phone: '555-0100'.repeat(200) } }])).toEqual([`${HOME_FR}#phone`]);
+  expect(await issuesOf([{ path: HOME_FR, sha: shaOf(HOME_FR), patch: { phone: '5550100' } }])).toEqual([`${HOME_FR}#phone`]);
+  expect((await update([{ path: HOME_FR, sha: shaOf(HOME_FR), patch: { phone: '555-0100' } }])).isError).toBe(false);
+});
+
+test('dates and times must be ISO 8601, and select values keep their exact type', async () => {
+  expect(await issuesOf([{ path: POST_FR, sha: shaOf(POST_FR), patch: { updated: 'hello 1' } }])).toEqual([`${POST_FR}#updated`]);
+  expect(await issuesOf([{ path: POST_FR, sha: shaOf(POST_FR), patch: { legacy: '01/02/2026' } }])).toEqual([`${POST_FR}#legacy`]);
+  expect(await issuesOf([{ path: HOME_FR, sha: shaOf(HOME_FR), patch: { columns: 2 } }])).toEqual([`${HOME_FR}#columns`]);
+  const saved = await update([{ path: POST_FR, sha: shaOf(POST_FR), patch: { updated: '2026-03-01T09:30:00Z' } }, { path: HOME_FR, sha: shaOf(HOME_FR), patch: { columns: '2' } }]);
+  expect(saved.isError).toBe(false);
+  expect(JSON.parse(world.github.files.get(HOME_FR)!).columns).toBe('2');
+});
+
+test('saves have their own lower budget per Connection', async () => {
+  const { id } = world.db.query('SELECT id FROM mcp_grant').get() as { id: string };
+  const key = await keyedDigest(world.env.BETTER_AUTH_SECRET, 'mcp-write', id);
+  world.db.exec(`INSERT INTO code_budget (key, started_at) SELECT '${key}', unixepoch() FROM (SELECT value FROM json_each('${JSON.stringify(Array.from({ length: 60 }, (_, index) => index))}'))`);
+  const refused = await update([{ path: HOME_FR, sha: shaOf(HOME_FR), patch: { title: 'Bienvenue' } }]);
+  expect(refused.data.error).toBe('RATE_LIMITED');
+  expect(world.github.commits).toHaveLength(0);
+  expect((await world.tool(token, 'read_page', { collection: 'pages', page: 'home', locale: 'fr' })).isError).toBe(false);
 });

@@ -68,7 +68,13 @@ export function same(a: unknown, b: unknown): boolean {
 
 const empty = (value: unknown) => value === undefined || value === null || value === '' || (Array.isArray(value) && !value.length);
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const DATE_TIME = /^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})?$/;
 const validDate = (value: string) => DATE.test(value) && !Number.isNaN(Date.parse(value + 'T00:00:00Z')) && new Date(value + 'T00:00:00Z').toISOString().startsWith(value);
+const validDateTime = (value: string) => { const match = DATE_TIME.exec(value); return !!match && validDate(match[1]) && !Number.isNaN(Date.parse(value)); };
+/** A patterned value is tested only up to this length, so even a slow pattern cannot run for long. */
+const patternLimit = (field: Field) => Math.min(field.maxLength ?? 1024, 4096);
+/** Booleans always have a value in the Editor (false), so leaving one out is never a missing answer. */
+const mustBeGiven = (field: Field) => field.required && field.supported && !field.readonly && field.widget !== 'boolean';
 
 function checkCount(field: Field, length: number, at: string, issues: Issue[]) {
   if (field.min !== undefined && length < field.min) issues.push({ field: at, reason: `needs at least ${field.min} items` });
@@ -82,7 +88,10 @@ function checkScalar(field: Field, value: unknown, at: string, issues: Issue[], 
       if (field.required && !value.trim()) issues.push({ field: at, reason: 'cannot be empty' });
       if (field.minLength !== undefined && value.length < field.minLength) issues.push({ field: at, reason: `needs at least ${field.minLength} characters` });
       if (field.maxLength !== undefined && value.length > field.maxLength) issues.push({ field: at, reason: `allows at most ${field.maxLength} characters` });
-      if (field.pattern && value && !new RegExp(field.pattern.regex).test(value)) issues.push({ field: at, reason: field.pattern.message || `must match ${field.pattern.regex}` });
+      if (field.pattern && value) {
+        if (value.length > patternLimit(field)) issues.push({ field: at, reason: `allows at most ${patternLimit(field)} characters` });
+        else if (!new RegExp(field.pattern.regex).test(value)) issues.push({ field: at, reason: field.pattern.message || `must match ${field.pattern.regex}` });
+      }
       return;
     }
     case 'image': case 'file': {
@@ -90,13 +99,12 @@ function checkScalar(field: Field, value: unknown, at: string, issues: Issue[], 
       return;
     }
     case 'datetime': case 'date': {
-      if (typeof value !== 'string' || (field.dateOnly ? !validDate(value) : Number.isNaN(Date.parse(value)))) issues.push({ field: at, reason: field.dateOnly ? 'must be a date as YYYY-MM-DD' : 'must be a date and time' });
+      if (typeof value !== 'string' || (field.dateOnly ? !validDate(value) : !validDateTime(value))) issues.push({ field: at, reason: field.dateOnly ? 'must be a date as YYYY-MM-DD' : 'must be an ISO 8601 date and time, such as 2026-03-01T09:30:00Z' });
       return;
     }
     case 'select': {
-      if (!field.options!.some(option => option.value === String(value)) || (typeof value !== 'string' && typeof value !== 'number')) {
-        issues.push({ field: at, reason: `must be one of: ${field.options!.map(option => option.value).join(', ')}` });
-      }
+      // Each option keeps its own type: "2" and 2 are different values in the file.
+      if (!field.options!.some(option => option.value === value)) issues.push({ field: at, reason: `must be one of: ${field.options!.map(option => JSON.stringify(option.value)).join(', ')}` });
       return;
     }
     case 'boolean': if (typeof value !== 'boolean') issues.push({ field: at, reason: 'must be true or false' }); return;
@@ -108,7 +116,11 @@ function checkScalar(field: Field, value: unknown, at: string, issues: Issue[], 
   }
 }
 
-function checkValue(field: Field, next: unknown, previous: unknown, at: string, issues: Issue[], context: CheckContext) {
+/**
+ * `scoped` is true where per-field language rules apply: the document and the objects in it. A list is translated as one
+ * whole value, so its items are not scoped.
+ */
+function checkValue(field: Field, next: unknown, previous: unknown, at: string, issues: Issue[], context: CheckContext, scoped: boolean) {
   if (same(next, previous)) return;
   if (!field.supported || field.readonly) { issues.push({ field: at, reason: field.readonly ? 'is read-only' : `uses the ${field.widget} widget, which only the Editor can change` }); return; }
   if (empty(next) && field.widget !== 'list') {
@@ -117,7 +129,7 @@ function checkValue(field: Field, next: unknown, previous: unknown, at: string, 
   }
   if (field.widget === 'object') {
     if (!isRecord(next)) { issues.push({ field: at, reason: 'must be an object' }); return; }
-    checkFields(field.fields!, next, isRecord(previous) ? previous : undefined, at + '.', issues, context);
+    checkFields(field.fields!, next, isRecord(previous) ? previous : undefined, at + '.', issues, context, scoped);
     return;
   }
   if (field.widget === 'list' || field.multiple) {
@@ -132,8 +144,8 @@ function checkValue(field: Field, next: unknown, previous: unknown, at: string, 
       if (field.widget !== 'list') checkScalar(field, item, where, issues, context);
       else if (field.fields) {
         if (!isRecord(item)) issues.push({ field: where, reason: 'must be an object' });
-        else checkFields(field.fields, item, isRecord(before[index]) ? before[index] as Data : undefined, where + '.', issues, context);
-      } else if (field.field) checkValue({ ...field.field, required: true }, item, before[index], where, issues, context);
+        else checkFields(field.fields, item, isRecord(before[index]) ? before[index] as Data : undefined, where + '.', issues, context, false);
+      } else if (field.field) checkValue({ ...field.field, required: true }, item, before[index], where, issues, context, false);
       else if (typeof item !== 'string') issues.push({ field: where, reason: 'must be text' });
     });
     return;
@@ -141,7 +153,8 @@ function checkValue(field: Field, next: unknown, previous: unknown, at: string, 
   checkScalar(field, next, at, issues, context);
 }
 
-function checkFields(fields: readonly Field[], next: Data, previous: Data | undefined, prefix: string, issues: Issue[], context: CheckContext, top = false) {
+/** `previous` is undefined when the object itself is new: a new file, list item or nested object. */
+function checkFields(fields: readonly Field[], next: Data, previous: Data | undefined, prefix: string, issues: Issue[], context: CheckContext, scoped: boolean) {
   const known = new Set(fields.map(field => field.name));
   for (const key of Object.keys(next)) {
     if (!known.has(key) && !same(next[key], previous?.[key])) issues.push({ field: prefix + key, reason: 'is not a field of this document' });
@@ -149,13 +162,16 @@ function checkFields(fields: readonly Field[], next: Data, previous: Data | unde
   for (const field of fields) {
     const at = prefix + field.name, value = next[field.name], before = previous?.[field.name];
     // Untranslated fields live in the default language's file only.
-    if (top && !context.defaultLocale && field.i18n === 'none') {
+    if (scoped && !context.defaultLocale && field.i18n === 'none') {
       if (!same(value, before)) issues.push({ field: at, reason: 'is stored only in the default language file' });
       continue;
     }
-    // A required field that was already missing stays tolerated; removing one is not.
-    if (value === undefined && before === undefined && previous !== undefined) continue;
-    checkValue(field, value, before, at, issues, context);
+    if (value === undefined && before === undefined) {
+      // Something new must give every required field; a field already missing from an existing object stays tolerated.
+      if (previous === undefined && mustBeGiven(field)) issues.push({ field: at, reason: 'is required' });
+      continue;
+    }
+    checkValue(field, value, before, at, issues, context, scoped);
   }
 }
 

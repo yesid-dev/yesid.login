@@ -6,13 +6,15 @@ import { z } from 'zod';
 import { siteConfig, type ClientSite, type Env } from './host.ts';
 import { blobSha, commit, commitRequest, latestCommit, readText, Refused, snapshot, Unavailable, type Snapshot } from './content.ts';
 import { checkDocument, mergePatch, parseFile, same, serializeFile, type Data, type Issue } from './documents.ts';
-import { describeSchema, entryPath, locate, pagePaths, readSchema, type Folder, type Located, type Page, type SiteSchema } from './schema.ts';
+import { describeSchema, entryPath, locate, pagePaths, readSchema, type Field, type Folder, type Located, type Page, type SiteSchema } from './schema.ts';
 import { publishStatus } from './status.ts';
 import type { CallAnswer, Endpoint, ToolListing, ToolResult } from './protocol.ts';
 import { SCOPE_WRITE, type Scope } from './metadata.ts';
 
 export interface ToolContext {
   env: Env; ctx: ExecutionContext; origin: string; site: ClientSite; userId: string; clientName: string; clientHost: string;
+  /** Spends one save from this Connection's write budget; false when it is spent. */
+  claimWrite: () => Promise<boolean>;
 }
 type Outcome = { ok: true; data: Record<string, unknown> } | { ok: false; failure: Record<string, unknown> };
 const done = (data: Record<string, unknown>): Outcome => ({ ok: true, data });
@@ -45,7 +47,7 @@ async function readFiles(context: ToolContext, snap: Snapshot, doc: Page | Folde
   return Promise.all(files.map(async ({ locale, path }) => {
     const sha = snap.files.get(path);
     if (!sha) return { locale, path, missing: true };
-    const data = parseFile(doc.format, await readText(context.env, context.site, snap, path));
+    const data = parseFile(doc.format, await readText(context, snap, path));
     return data ? { locale, path, sha, data } : { locale, path, sha, error: 'This file could not be parsed.' };
   }));
 }
@@ -68,16 +70,24 @@ const docKey = (found: Located) => found.doc.kind === 'page' ? `page:${(found.do
 const docPaths = (schema: SiteSchema, found: Located) => found.doc.kind === 'page' ? pagePaths(schema, found.doc as Page)
   : (found.doc.localized ? schema.locales : [schema.defaultLocale]).map(locale => ({ locale, path: entryPath(schema, found.doc as Folder, found.slug!, locale) }));
 
+/** Where fields shared by every language sit: at the top or inside objects. A list is translated as one whole value. */
+function sharedPaths(fields: readonly Field[], prefix: string[] = []): string[][] {
+  return fields.flatMap(field => field.i18n === 'duplicate' ? [[...prefix, field.name]]
+    : field.widget === 'object' && field.fields ? sharedPaths(field.fields, [...prefix, field.name]) : []);
+}
+const valueAt = (data: Data | undefined, path: string[]) => path.reduce<unknown>((value, key) => typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Data)[key] : undefined, data);
+
 /** Fields shared by every language must change in every existing language file at once, to the same value. */
 function checkShared(schema: SiteSchema, snap: Snapshot, planned: Planned[]): Issue[] {
   const issues: Issue[] = [], groups = new Map<string, Planned[]>();
   for (const item of planned) if (item.found.doc.localized) groups.set(docKey(item.found), [...groups.get(docKey(item.found)) ?? [], item]);
   for (const items of groups.values()) {
-    for (const field of items[0].found.doc.fields.filter(field => field.i18n === 'duplicate')) {
-      if (!items.some(item => !same(item.next[field.name], item.previous?.[field.name]))) continue;
-      if (items.some(item => !same(item.next[field.name], items[0].next[field.name]))) issues.push({ field: field.name, reason: 'is the same in every language: give it the same value in each file' });
-      for (const { path } of docPaths(schema, items[0].found)) {
-        if (snap.files.has(path) && !items.some(item => item.path === path)) issues.push({ field: field.name, reason: `is the same in every language: also change ${path} in this call` });
+    for (const path of sharedPaths(items[0].found.doc.fields)) {
+      const field = path.join('.'), next = (item: Planned) => valueAt(item.next, path);
+      if (!items.some(item => !same(next(item), valueAt(item.previous, path)))) continue;
+      if (items.some(item => !same(next(item), next(items[0])))) issues.push({ field, reason: 'is the same in every language: give it the same value in each file' });
+      for (const { path: file } of docPaths(schema, items[0].found)) {
+        if (snap.files.has(file) && !items.some(item => item.path === file)) issues.push({ field, reason: `is the same in every language: also change ${file} in this call` });
       }
     }
   }
@@ -88,7 +98,7 @@ const headlineOf = (summary: string | undefined) => (summary ?? '').replace(/[\u
 
 async function updateContent(context: ToolContext, schema: SiteSchema, changes: Change[], summary?: string): Promise<Outcome> {
   if (new Set(changes.map(change => change.path)).size !== changes.length) return failed('VALIDATION_FAILED', 'Each file may appear once per call.');
-  let snap = await snapshot(context.env, context.site);
+  let snap = await snapshot(context);
   const media = new Set(mediaOf(schema, snap).keys()), issues: (Issue & { path: string })[] = [], conflicts: Record<string, unknown>[] = [], planned: Planned[] = [];
   for (const change of changes) {
     const found = locate(schema, change.path);
@@ -103,7 +113,7 @@ async function updateContent(context: ToolContext, schema: SiteSchema, changes: 
         issues.push({ path: change.path, field: '', reason: `create the default language file ${original} first or in the same call` }); continue;
       }
     }
-    const before = current === null ? undefined : await readText(context.env, context.site, snap, change.path);
+    const before = current === null ? undefined : await readText(context, snap, change.path);
     const previous = before === undefined ? undefined : parseFile(found.doc.format, before);
     if (before !== undefined && !previous) { issues.push({ path: change.path, field: '', reason: 'the current file could not be parsed; change it in the Editor' }); continue; }
     const next = mergePatch(previous ?? {}, change.patch) as Data;
@@ -118,7 +128,7 @@ async function updateContent(context: ToolContext, schema: SiteSchema, changes: 
   if (!writes.length) return done({ unchanged: true, message: 'These values are already saved.' });
   const headline = headlineOf(summary);
   for (let attempt = 0; attempt < 3; attempt++) {
-    const oid = await commit(context.env, context.site, context.userId, commitRequest(context.site, snap.head, headline, writes));
+    const oid = await commit(context, context.userId, commitRequest(context.site, snap.head, headline, writes));
     if (oid) {
       context.ctx.waitUntil(context.env.DB.prepare('INSERT INTO edit_log (editor_id, repository, branch, paths, commit_oid, site_slug, source) VALUES (?, ?, ?, ?, ?, ?, ?)')
         .bind(context.userId, `${context.site.owner}/${context.site.repo}`, context.site.branch, JSON.stringify(writes.map(item => item.path)), oid, context.site.slug,
@@ -129,7 +139,7 @@ async function updateContent(context: ToolContext, schema: SiteSchema, changes: 
       });
     }
     // GitHub refused, usually because the branch moved. Retry only if none of these files changed meanwhile.
-    const fresh = await snapshot(context.env, context.site);
+    const fresh = await snapshot(context);
     if (fresh.head === snap.head) break;
     const moved = changes.filter(change => (fresh.files.get(change.path) ?? null) !== change.sha);
     if (moved.length) return failed('CONFLICT', 'A file changed while saving. Nothing was saved. Read the files again, reapply the change, then retry.', { conflicts: moved.map(change => ({ path: change.path, expected: change.sha, current: fresh.files.get(change.path) ?? null })) });
@@ -154,7 +164,7 @@ const TOOLS: Tool[] = [
       const page = findPage(schema, args.collection, args.page);
       if (!page) return failed('NOT_FOUND', 'No such page. Call get_site_schema for the list.');
       if (args.locale && !schema.locales.includes(args.locale)) return failed('NOT_FOUND', `Unknown language. Languages: ${schema.locales.join(', ')}.`);
-      const snap = await snapshot(context.env, context.site), wanted = localesOf(schema, page, args.locale);
+      const snap = await snapshot(context), wanted = localesOf(schema, page, args.locale);
       return done({ collection: page.collection, page: page.name, label: page.label, files: await readFiles(context, snap, page, pagePaths(schema, page).filter(file => wanted.includes(file.locale))) });
     }
   },
@@ -164,7 +174,7 @@ const TOOLS: Tool[] = [
     run: async (context, schema, args: { collection: string }) => {
       const folder = findFolder(schema, args.collection);
       if (!folder) return failed('NOT_FOUND', 'No such collection. Call get_site_schema for the list.');
-      const entries = entriesOf(schema, await snapshot(context.env, context.site), folder);
+      const entries = entriesOf(schema, await snapshot(context), folder);
       return done({ collection: folder.name, entries: entries.slice(0, 500).map(([slug, files]) => ({ slug, files })), ...(entries.length > 500 ? { truncated: true } : {}) });
     }
   },
@@ -175,7 +185,7 @@ const TOOLS: Tool[] = [
       const folder = findFolder(schema, args.collection);
       if (!folder) return failed('NOT_FOUND', 'No such collection. Call get_site_schema for the list.');
       if (args.locale && !schema.locales.includes(args.locale)) return failed('NOT_FOUND', `Unknown language. Languages: ${schema.locales.join(', ')}.`);
-      const snap = await snapshot(context.env, context.site);
+      const snap = await snapshot(context);
       const files = localesOf(schema, folder, args.locale).map(code => ({ locale: code, path: entryPath(schema, folder, args.slug, code) }));
       if (!files.some(file => snap.files.has(file.path) && locate(schema, file.path)?.doc === folder)) return failed('NOT_FOUND', 'No such entry. Call list_entries for the list.');
       return done({ collection: folder.name, slug: args.slug, files: await readFiles(context, snap, folder, files) });
@@ -185,7 +195,7 @@ const TOOLS: Tool[] = [
     name: 'list_media', title: 'List media', write: false, input: z.strictObject({}),
     description: 'The media files already on the Site, by the public path image fields store. Files cannot be uploaded here: add new images in the Editor.',
     run: async (context, schema) => {
-      const media = [...mediaOf(schema, await snapshot(context.env, context.site))].sort(([a], [b]) => a.localeCompare(b));
+      const media = [...mediaOf(schema, await snapshot(context))].sort(([a], [b]) => a.localeCompare(b));
       return done({ media: media.slice(0, 1000).map(([value, path]) => ({ value, path })), ...(media.length > 1000 ? { truncated: true } : {}) });
     }
   },
@@ -206,10 +216,10 @@ const TOOLS: Tool[] = [
     name: 'get_publish_status', title: 'Publish status', write: false, input: z.strictObject({ commit: z.string().regex(/^[0-9a-f]{40}$/).optional() }),
     description: 'The latest commit on the Site\'s branch and whether its checks passed, are running, or failed: success means the change is live or about to be.',
     run: async (context, _schema, args: { commit?: string }) => {
-      const latest = await latestCommit(context.env, context.site), oid = args.commit ?? latest.oid;
+      const latest = await latestCommit(context), oid = args.commit ?? latest.oid;
       return done({
         commit: oid, isLatest: oid === latest.oid, latest: { commit: latest.oid, title: latest.headline.replace(EMAIL, ''), date: latest.date },
-        ...await publishStatus(context.env, context.site, oid)
+        ...await publishStatus(context.env, context.site, context.ctx, oid)
       });
     }
   }
@@ -239,6 +249,7 @@ export function endpoint(context: ToolContext, scopes: Scope[], challenge: strin
       if (!allowed(tool)) return { kind: 'forbidden', challenge };
       const parsed = tool.input.safeParse(args);
       if (!parsed.success) return { kind: 'result', result: toolResult(failed('VALIDATION_FAILED', 'Invalid arguments.', { issues: parsed.error.issues.map(issue => ({ field: issue.path.join('.'), reason: issue.message })) })) };
+      if (tool.write && !await context.claimWrite()) return { kind: 'result', result: toolResult(failed('RATE_LIMITED', 'Too many changes through this connection for now. Nothing was saved. Try again later.')) };
       try {
         const schema = await loadSchema(context);
         if ('ok' in schema) return { kind: 'result', result: toolResult(schema) };

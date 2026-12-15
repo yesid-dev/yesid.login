@@ -4,7 +4,7 @@
  * those permissions, GitHub refuses the token and the status reads as unknown; the content token is never widened.
  * The query is one of the Editor's own publish status reads, so it passes the same closed GraphQL list.
  */
-import { appJwt, checkGraphql, forward, type ClientSite, type Env } from './host.ts';
+import { appJwt, checkGraphql, forward, watchBudget, type ClientSite, type Env } from './host.ts';
 
 export const STATUS_PERMISSIONS = { checks: 'read', statuses: 'read', contents: 'read', metadata: 'read' } as const;
 const REFRESH_MARGIN_MS = 5 * 60 * 1000;
@@ -41,12 +41,13 @@ export type PublishState = 'success' | 'pending' | 'failure' | 'unknown';
 
 export const PERMISSION_NOTE = 'Publish status is unavailable: the Operator must give the GitHub App read access to "Checks" and "Commit statuses".';
 
-export async function publishStatus(env: Env, site: ClientSite, oid: string): Promise<{ state: PublishState; checks: { name: string; state: string; url?: string }[]; note?: string }> {
+export async function publishStatus(env: Env, site: ClientSite, ctx: ExecutionContext, oid: string): Promise<{ state: PublishState; checks: { name: string; state: string; url?: string }[]; note?: string }> {
   const token = await statusToken(env, site);
   if (!token) return { state: 'unknown', checks: [], note: PERMISSION_NOTE };
   const body = { query: STATUS_QUERY(oid), variables: { owner: site.owner, repo: site.repo } };
   if (!checkGraphql(body, site).ok) throw new Error('Status query refused');
   const response = await forward('/graphql', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, token);
+  watchBudget(response, env, ctx);
   if (!response.ok) { await response.body?.cancel(); return { state: 'unknown', checks: [], note: 'GitHub did not answer. Try again in a moment.' }; }
   const result = await response.json() as { data?: { repository?: { batch_0?: { status?: { contexts?: Context[] } | null }; batch_1?: { checkSuites?: { nodes?: { checkRuns?: { nodes?: Run[] } }[] } } } }; errors?: unknown };
   const contexts = result.data?.repository?.batch_0?.status?.contexts ?? [];

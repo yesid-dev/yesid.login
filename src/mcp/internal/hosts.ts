@@ -83,14 +83,16 @@ export function safeMetadataDocumentUrl(clientId: string): URL | null {
 }
 
 /**
- * The host shown on the consent screen. A metadata document app's host was proven by fetching its document over HTTPS.
- * A self-registered app's own claims are never shown: the host is where the code will actually be sent.
+ * The host shown on the consent screen and kept with the Connection. A self-registered app's own claims are never shown:
+ * the host is where the code will actually be sent. A metadata document app's host was proven by fetching its document
+ * over HTTPS; when its code goes elsewhere (a loopback or native app redirect), that destination is shown beside it.
  */
 export function appHost(kind: 'dcr' | 'cimd', clientId: string, redirectUri: string): string {
   try {
-    if (kind === 'cimd') return new URL(clientId).host;
     const url = new URL(redirectUri);
-    if (url.protocol === 'https:' || url.protocol === 'http:') return url.host;
-    return url.host ? `${url.protocol}//${url.host}` : url.protocol.replace(/:$/, '');
+    const destination = url.protocol === 'https:' || url.protocol === 'http:' ? url.host : url.host ? `${url.protocol}//${url.host}` : url.protocol.replace(/:$/, '');
+    if (kind !== 'cimd') return destination;
+    const proven = new URL(clientId).host;
+    return destination === proven ? proven : `${proven} (${destination})`;
   } catch { return ''; }
 }

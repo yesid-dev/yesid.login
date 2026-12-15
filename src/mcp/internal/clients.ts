@@ -31,12 +31,22 @@ function toClient(row: ClientRow): OAuthClient {
   return { clientId: row.client_id, kind: row.kind, clientName: row.client_name, redirectUris: Array.isArray(uris) ? uris.filter((uri): uri is string => typeof uri === 'string') : [] };
 }
 
+const hostOf = (uri: string) => { try { return new URL(uri).host; } catch { return ''; } };
+
+/**
+ * A redirect URI this app may use: allowed in general, never on Login's own host, and for a metadata document app an
+ * `https` redirect stays on the host that served the document, so a document on a shared host cannot send codes elsewhere.
+ * Loopback and native app redirects stay possible; the consent screen then shows where the code goes.
+ */
+const redirectAllowed = (uri: unknown, ownHost: string, documentHost?: string) => typeof uri === 'string' && isAllowedRedirectUri(uri)
+  && hostOf(uri) !== ownHost && (!documentHost || !uri.startsWith('https:') || hostOf(uri) === documentHost);
+
 /** The metadata both registration paths read (RFC 7591 section 2). `client_uri` is never shown, so it is not kept. */
-function checkMetadata(doc: Record<string, unknown>): { ok: true; name: string; redirectUris: string[] } | { ok: false; error: string; field: string } {
+function checkMetadata(doc: Record<string, unknown>, ownHost: string, documentHost?: string): { ok: true; name: string; redirectUris: string[] } | { ok: false; error: string; field: string } {
   const name = typeof doc.client_name === 'string' ? doc.client_name.trim() : '';
   if (!name || name.length > MAX_NAME || CONTROL.test(name)) return { ok: false, error: 'invalid_client_metadata', field: 'client_name' };
   const uris = doc.redirect_uris;
-  if (!Array.isArray(uris) || !uris.length || uris.length > MAX_REDIRECT_URIS || !uris.every(uri => typeof uri === 'string' && isAllowedRedirectUri(uri))) {
+  if (!Array.isArray(uris) || !uris.length || uris.length > MAX_REDIRECT_URIS || !uris.every(uri => redirectAllowed(uri, ownHost, documentHost))) {
     return { ok: false, error: 'invalid_redirect_uri', field: 'redirect_uris' };
   }
   if (doc.token_endpoint_auth_method !== undefined && doc.token_endpoint_auth_method !== 'none') return { ok: false, error: 'invalid_client_metadata', field: 'token_endpoint_auth_method' };
@@ -51,9 +61,9 @@ function checkMetadata(doc: Record<string, unknown>): { ok: true; name: string; 
 }
 
 /** RFC 7591 registration from the parsed JSON body. */
-export async function registerClient(db: D1Database, metadata: unknown, now: number) {
+export async function registerClient(db: D1Database, metadata: unknown, now: number, origin: string) {
   if (!isRecord(metadata)) return { ok: false as const, error: 'invalid_client_metadata', description: 'body must be a JSON object' };
-  const checked = checkMetadata(metadata);
+  const checked = checkMetadata(metadata, hostOf(origin));
   if (!checked.ok) return { ok: false as const, error: checked.error, description: `invalid ${checked.field}` };
   const clientId = 'dcr_' + [...crypto.getRandomValues(new Uint8Array(16))].map(byte => byte.toString(16).padStart(2, '0')).join('');
   await db.prepare(`INSERT INTO mcp_client (client_id, kind, client_name, redirect_uris, created_at, updated_at, expires_at)
@@ -76,7 +86,7 @@ export const touchClient = (db: D1Database, clientId: string, now: number) =>
  * The app a `client_id` names: a registered app that has not expired, or a metadata document app, from the cache while
  * it is fresh and otherwise fetched (only from a public `https` host, checked first, redirects refused) and cached again.
  */
-export async function resolveClient(db: D1Database, clientId: string, now: number, fetchFn: typeof fetch): Promise<OAuthClient | null> {
+export async function resolveClient(db: D1Database, clientId: string, now: number, fetchFn: typeof fetch, origin: string): Promise<OAuthClient | null> {
   if (!clientId || clientId.length > MAX_CLIENT_ID) return null;
   if (!isMetadataDocumentUrl(clientId)) {
     const row = await db.prepare(`SELECT client_id, kind, client_name, redirect_uris, updated_at FROM mcp_client
@@ -87,7 +97,8 @@ export async function resolveClient(db: D1Database, clientId: string, now: numbe
     WHERE client_id = ?1 AND kind = 'cimd' AND expires_at > ?2`).bind(clientId, now).first<ClientRow>();
   if (cached) return toClient(cached);
   const url = safeMetadataDocumentUrl(clientId);
-  if (!url) return null;
+  // Login never fetches from itself.
+  if (!url || url.host === hostOf(origin)) return null;
   let doc: unknown;
   try {
     // Workers refuse `redirect: 'error'`; `manual` plus the 200-only rule refuses every redirect the same way.
@@ -98,7 +109,7 @@ export async function resolveClient(db: D1Database, clientId: string, now: numbe
     doc = JSON.parse(text);
   } catch { return null; }
   if (!isRecord(doc) || doc.client_id !== clientId) return null;
-  const checked = checkMetadata(doc);
+  const checked = checkMetadata(doc, hostOf(origin), url.host);
   if (!checked.ok) return null;
   await db.prepare(`INSERT INTO mcp_client (client_id, kind, client_name, redirect_uris, created_at, updated_at, expires_at)
     VALUES (?1, 'cimd', ?2, ?3, ?4, ?4, ?5)

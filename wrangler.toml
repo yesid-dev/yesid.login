@@ -1,7 +1,8 @@
 name = "yesid-login"
 main = "src/index.ts"
 compatibility_date = "2026-10-01"
-compatibility_flags = ["nodejs_compat"]
+# global_fetch_strictly_public: outbound fetches (such as an app's metadata document) never reach this zone or private origins.
+compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
 workers_dev = false
 routes = [{ pattern = "login.yesid.dev", custom_domain = true }]
 

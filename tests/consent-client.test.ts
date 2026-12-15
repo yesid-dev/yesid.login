@@ -15,10 +15,10 @@ function consent(fetch: FetchLike, options: { token?: boolean; session?: Store; 
   const local = memory(options.token === false ? {} : { 'login.session.example': JSON.stringify({ token: 'tok' }) });
   const session = options.session ?? memory(), assigned: string[] = [], replaced: string[] = [];
   let state!: ConsentState;
-  const controller = createConsentController({ search: options.search ?? SEARCH, origin: ORIGIN, fetch, localStorage: local, sessionStorage: session, assign: url => assigned.push(url), replace: url => replaced.push(url) }, value => { state = value; });
+  const controller = createConsentController({ search: options.search ?? SEARCH, origin: ORIGIN, locale: 'es', fetch, localStorage: local, sessionStorage: session, assign: url => assigned.push(url), replace: url => replaced.push(url) }, value => { state = value; });
   return { controller, session, assigned, replaced, get state() { return state ?? controller.state; } };
 }
-const shown = { client: { name: 'Test App', host: 'app.example.test' }, site: { label: 'Example' }, scopes: ['content:read', 'content:write'], email: 'a@example.test' };
+const shown = { client: { name: 'Test App', host: 'app.example.test' }, site: { label: 'Example' }, scopes: ['content:read', 'content:write'], email: 'a@example.test', review: 'r1' };
 
 test('the resource names the Site, and only this origin\'s /<slug>/mcp counts', () => {
   expect(resourceSlug(`${ORIGIN}/example/mcp`, ORIGIN)).toBe('example');
@@ -40,17 +40,31 @@ test('without a session it goes through sign-in once, and sign-in comes back to 
   expect(again.replaced).toEqual([]);
 });
 
-test('approving sends the write choice and follows the redirect the Worker returns', async () => {
-  const bodies: Record<string, unknown>[] = [];
+test('approving sends the write choice and what was shown, and follows the redirect the Worker returns', async () => {
+  const bodies: Record<string, unknown>[] = [], languages: (string | null)[] = [];
   const c = consent(async (url, init) => {
     bodies.push(JSON.parse(String(init?.body)));
+    languages.push(new Headers(init?.headers).get('X-Login-Language'));
     return url.endsWith('/request') ? Response.json(shown) : Response.json({ redirect: 'https://app.example.test/cb?code=c&state=s' });
   });
   await c.controller.load();
   expect(c.state).toMatchObject({ stage: 'consent', app: 'Test App', host: 'app.example.test', site: 'Example', canWrite: true });
   await c.controller.decide(true, true);
-  expect(bodies[1]).toEqual({ query: SEARCH.slice(1), decision: 'approve', write: true });
+  expect(bodies[1]).toEqual({ query: SEARCH.slice(1), decision: 'approve', write: true, review: 'r1' });
+  expect(languages).toEqual(['es', 'es']);
   expect(c.assigned).toEqual(['https://app.example.test/cb?code=c&state=s']);
+});
+
+test('when the app\'s details changed since they were shown, Allow shows them again instead of proceeding', async () => {
+  let requests = 0;
+  const c = consent(async url => {
+    if (url.endsWith('/request')) return Response.json({ ...shown, client: { name: requests++ ? 'Renamed App' : 'Test App', host: 'app.example.test' }, review: 'r' + requests });
+    return new Response('{"error":"changed"}', { status: 409 });
+  });
+  await c.controller.load();
+  await c.controller.decide(true, false);
+  expect(c.state).toMatchObject({ stage: 'consent', app: 'Renamed App', review: 'r2', failed: 'changed', busy: false });
+  expect(c.assigned).toEqual([]);
 });
 
 test('refusals and failures stop with a message instead of redirecting', async () => {
@@ -65,11 +79,28 @@ test('refusals and failures stop with a message instead of redirecting', async (
   expect(invalid.state).toEqual({ stage: 'stopped', reason: 'invalid' });
 });
 
+test('the Account section never leaves the page: a 401 or any failure shows its own message and Retry', async () => {
+  for (const respond of [async () => new Response(null, { status: 401 }), async () => new Response(null, { status: 502 }), async () => { throw new TypeError('offline'); }]) {
+    let state!: ConnectionsState;
+    const location = { replaced: 0, assigned: 0 };
+    Object.defineProperty(globalThis, 'location', { configurable: true, value: { replace: () => { location.replaced++; }, assign: () => { location.assigned++; } } });
+    const controller = createConnectionsController({ slug: 'example', locale: 'en', localStorage: memory({ 'login.session.example': JSON.stringify({ token: 'tok' }) }), fetch: respond }, value => { state = value; });
+    await controller.load();
+    expect(state).toMatchObject({ loaded: false, failed: true, message: connectionsCopy.en.loadFailed });
+    expect(location).toEqual({ replaced: 0, assigned: 0 });
+  }
+  let state!: ConnectionsState;
+  const signedOut = createConnectionsController({ slug: 'example', locale: 'en', localStorage: memory(), fetch: async () => Response.json([]) }, value => { state = value; });
+  await signedOut.load();
+  expect(state).toMatchObject({ failed: true });
+  Reflect.deleteProperty(globalThis, 'location');
+});
+
 test('Account lists connected apps and disconnects one', async () => {
   const calls: string[] = [], rows = [{ id: '11111111-1111-4111-8111-111111111111', clientName: 'Test App', clientHost: 'app.example.test', scopes: ['content:read'], createdAt: 1, lastUsedAt: null }];
   let state!: ConnectionsState;
   const controller = createConnectionsController({
-    slug: 'example', locale: 'en', localStorage: memory({ 'login.session.example': JSON.stringify({ token: 'tok' }) }), replace: () => {},
+    slug: 'example', locale: 'en', localStorage: memory({ 'login.session.example': JSON.stringify({ token: 'tok' }) }),
     fetch: async (url, init) => { calls.push(`${init?.method ?? 'GET'} ${url}`); return init?.method === 'DELETE' ? Response.json({ success: true }) : Response.json(rows); }
   }, value => { state = value; });
   await controller.load();

@@ -12,7 +12,7 @@
   const text = $derived(connectionsCopy[locale]);
   // The page reads its Site and language once; a change reloads it.
   const controller = createConnectionsController({
-    ...untrack(() => ({ slug, locale })), fetch: (...args) => window.fetch(...args), localStorage: browserStorage('localStorage'), replace: url => location.replace(url)
+    ...untrack(() => ({ slug, locale })), fetch: (...args) => window.fetch(...args), localStorage: browserStorage('localStorage')
   }, value => { view = value; });
   let view = $state<ConnectionsState>(controller.state);
   const dates = $derived(new Intl.DateTimeFormat(locale === 'en' ? 'en-CA' : locale === 'es' ? 'es-CO' : 'fr-CA', { dateStyle: 'medium' }));
@@ -44,9 +44,11 @@
       <p>{text.none}</p>
     {/if}
   </Card>
-  <p role="status" class="message">{view.message}</p>
+  <p role="status" class="connections-message">{view.message}</p>
 </section>
 
 <style>
   .connections :global(.connection-action) { flex-shrink: 0; }
+  .connections-message { margin-top: 0.75rem; color: var(--foreground); }
+  .connections-message:empty { display: none; }
 </style>

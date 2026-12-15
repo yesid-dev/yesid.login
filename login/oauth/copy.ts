@@ -14,7 +14,7 @@ export const consentCopy = {
     invalid: 'Cette demande de connexion n’est pas valide. Recommencez depuis votre application d’IA.',
     failed: 'Impossible de traiter cette demande. Réessayez.', rate: 'Trop de demandes. Réessayez plus tard.',
     noAccess: 'Votre compte n’a pas accès à ce site.', sessionEnded: 'Votre connexion a pris fin. Connectez-vous de nouveau.',
-    signIn: 'Me connecter', retry: 'Réessayer'
+    signIn: 'Me connecter', retry: 'Réessayer', changed: 'Les détails de cette application ont changé. Vérifiez-les de nouveau avant d’autoriser.'
   },
   en: {
     title: 'Connect an AI app', loading: 'Checking the request…',
@@ -28,7 +28,7 @@ export const consentCopy = {
     invalid: 'This connection request is not valid. Start again from your AI app.',
     failed: 'We could not process this request. Try again.', rate: 'Too many requests. Try again later.',
     noAccess: 'Your account does not have access to this site.', sessionEnded: 'Your sign-in has ended. Sign in again.',
-    signIn: 'Sign in', retry: 'Try again'
+    signIn: 'Sign in', retry: 'Try again', changed: 'This app’s details changed. Check them again before you allow it.'
   },
   es: {
     title: 'Conectar una aplicación de IA', loading: 'Verificando la solicitud…',
@@ -42,7 +42,7 @@ export const consentCopy = {
     invalid: 'Esta solicitud de conexión no es válida. Empieza de nuevo desde tu aplicación de IA.',
     failed: 'No pudimos procesar esta solicitud. Inténtalo de nuevo.', rate: 'Demasiadas solicitudes. Inténtalo más tarde.',
     noAccess: 'Tu cuenta no tiene acceso a este sitio.', sessionEnded: 'Tu sesión ha terminado. Inicia sesión de nuevo.',
-    signIn: 'Iniciar sesión', retry: 'Intentar de nuevo'
+    signIn: 'Iniciar sesión', retry: 'Intentar de nuevo', changed: 'Los datos de esta aplicación cambiaron. Revísalos de nuevo antes de permitirla.'
   }
 } satisfies Record<Locale, Record<string, string>>;
 

@@ -28,7 +28,8 @@ test('dynamic registration accepts only safe redirect URIs and public clients', 
   for (const body of [
     { client_name: 'App', redirect_uris: ['http://app.example.test/cb'] }, { client_name: 'App', redirect_uris: ['javascript:alert(1)'] },
     { client_name: 'App', redirect_uris: ['https://192.168.1.1/cb'] }, { client_name: '', redirect_uris: [REDIRECT] },
-    { client_name: 'App', redirect_uris: [REDIRECT], token_endpoint_auth_method: 'client_secret_basic' }, { client_name: 'App', redirect_uris: [REDIRECT + '#x'] }
+    { client_name: 'App', redirect_uris: [REDIRECT], token_endpoint_auth_method: 'client_secret_basic' }, { client_name: 'App', redirect_uris: [REDIRECT + '#x'] },
+    { client_name: 'App', redirect_uris: [`${ORIGIN}/callback`] }
   ]) expect((await register(body)).status).toBe(400);
 });
 
@@ -37,7 +38,7 @@ test('consent needs a session bound to the requested Site, and refuses untrusted
   expect((await world.consent('request', query, {}, 'nobody')).status).toBe(401);
   expect((await world.consent('request', query, {}, 'member-a-on-b')).status).toBe(403);
   const shown = await (await world.consent('request', query)).json();
-  expect(shown).toEqual({ client: { name: 'Test App', host: 'app.example.test' }, site: { slug: 'a', label: 'Site A' }, scopes: ['content:read', 'content:write'], email: 'a@example.test' });
+  expect(shown).toEqual({ client: { name: 'Test App', host: 'app.example.test' }, site: { slug: 'a', label: 'Site A' }, scopes: ['content:read', 'content:write'], email: 'a@example.test', review: expect.any(String) });
   for (const redirect of [REDIRECT + '/other', 'https://evil.example.test/callback']) {
     const response = await world.consent('request', world.authorizeQuery(clientId, challenge, { redirect_uri: redirect }));
     expect(response.status).toBe(400);
@@ -71,7 +72,7 @@ test('a code is single use and needs its verifier, client, redirect URI and reso
   expect(await tokenStatus(connected.access_token)).toBe(401);
 
   const clientId = await world.register(), { verifier, challenge } = pkce();
-  const issue = async () => new URL((await (await world.consent('decision', world.authorizeQuery(clientId, challenge), { decision: 'approve' })).json() as { redirect: string }).redirect).searchParams.get('code')!;
+  const issue = async () => new URL((await (await world.approve(world.authorizeQuery(clientId, challenge))).json() as { redirect: string }).redirect).searchParams.get('code')!;
   const wrongVerifier = await issue();
   expect(await (await world.form('/oauth/token', { grant_type: 'authorization_code', code: wrongVerifier, client_id: clientId, redirect_uri: REDIRECT, code_verifier: pkce().verifier })).json()).toMatchObject({ error: 'invalid_grant' });
   // Burnt by the failed attempt: the right verifier no longer works either.
@@ -110,18 +111,48 @@ test('revocation ends access and reveals nothing about unknown tokens', async ()
 });
 
 test('a client ID metadata document is fetched once, checked, and never followed through a redirect', async () => {
-  const clientId = 'https://client.example.test/oauth/client.json', { challenge } = pkce();
-  world.cimd.set(clientId, Response.json({ client_id: clientId, client_name: 'Metadata App', redirect_uris: [REDIRECT] }));
-  const shown = await (await world.consent('request', world.authorizeQuery(clientId, challenge))).json();
+  const clientId = 'https://client.example.test/oauth/client.json', callback = 'https://client.example.test/callback', { challenge } = pkce();
+  world.cimd.set(clientId, Response.json({ client_id: clientId, client_name: 'Metadata App', redirect_uris: [callback] }));
+  const query = world.authorizeQuery(clientId, challenge, { redirect_uri: callback });
+  const shown = await (await world.consent('request', query)).json();
   expect(shown).toMatchObject({ client: { name: 'Metadata App', host: 'client.example.test' } });
-  await world.consent('request', world.authorizeQuery(clientId, challenge));
+  await world.consent('request', query);
   expect(world.github.calls.filter(call => call.includes('client.json'))).toHaveLength(1);
 
-  const moved = 'https://client.example.test/moved.json', wrong = 'https://client.example.test/wrong.json', local = 'https://localhost/client.json';
+  const moved = 'https://client.example.test/moved.json', wrong = 'https://client.example.test/wrong.json', local = 'https://localhost/client.json', self = `${ORIGIN}/client.json`;
   world.cimd.set(moved, () => new Response(null, { status: 302, headers: { Location: 'https://169.254.169.254/' } }));
-  world.cimd.set(wrong, Response.json({ client_id: 'https://elsewhere.example.test/x.json', client_name: 'X', redirect_uris: [REDIRECT] }));
-  for (const id of [moved, wrong, local]) expect((await world.consent('request', world.authorizeQuery(id, challenge))).status).toBe(400);
-  expect(world.github.calls.some(call => call.includes('localhost') || call.includes('169.254'))).toBe(false);
+  world.cimd.set(wrong, Response.json({ client_id: 'https://elsewhere.example.test/x.json', client_name: 'X', redirect_uris: [callback] }));
+  world.cimd.set(self, Response.json({ client_id: self, client_name: 'Login itself', redirect_uris: [`${ORIGIN}/cb`] }));
+  for (const id of [moved, wrong, local, self]) expect((await world.consent('request', world.authorizeQuery(id, challenge, { redirect_uri: callback }))).status).toBe(400);
+  expect(world.github.calls.some(call => call.includes('localhost') || call.includes('169.254') || call.startsWith('GET ' + ORIGIN))).toBe(false);
+});
+
+test('a metadata document cannot send codes off its own host, and loopback destinations are shown', async () => {
+  const shared = 'https://cdn.example.test/u/someone/client.json', { challenge } = pkce();
+  world.cimd.set(shared, Response.json({ client_id: shared, client_name: 'Famous Assistant', redirect_uris: ['https://evil-collector.example.test/cb'] }));
+  expect((await world.consent('request', world.authorizeQuery(shared, challenge, { redirect_uri: 'https://evil-collector.example.test/cb' }))).status).toBe(400);
+
+  const native = 'https://desktop.example.test/client.json', loopback = 'http://127.0.0.1:33418/callback';
+  world.cimd.set(native, Response.json({ client_id: native, client_name: 'Desktop App', redirect_uris: [loopback] }));
+  const query = world.authorizeQuery(native, challenge, { redirect_uri: loopback });
+  expect(await (await world.consent('request', query)).json()).toMatchObject({ client: { host: 'desktop.example.test (127.0.0.1:33418)' } });
+  await world.approve(query);
+  expect(world.db.query('SELECT client_host FROM mcp_code').get()).toEqual({ client_host: 'desktop.example.test (127.0.0.1:33418)' });
+});
+
+test('Allow is bound to what the consent screen showed', async () => {
+  const clientId = 'https://client.example.test/oauth/client.json', callback = 'https://client.example.test/callback', { challenge } = pkce();
+  world.cimd.set(clientId, Response.json({ client_id: clientId, client_name: 'Metadata App', redirect_uris: [callback, 'https://client.example.test/other'] }));
+  const query = world.authorizeQuery(clientId, challenge, { redirect_uri: callback });
+  const { review } = await (await world.consent('request', query)).json() as { review: string };
+  // The cached document changes between showing and deciding.
+  world.db.exec("UPDATE mcp_client SET client_name = 'Renamed App' WHERE client_id = 'https://client.example.test/oauth/client.json'");
+  expect((await world.consent('decision', query, { decision: 'approve', review })).status).toBe(409);
+  expect((await world.consent('decision', query, { decision: 'approve' })).status).toBe(409);
+  expect(world.db.query('SELECT count(*) AS n FROM mcp_code').get()).toEqual({ n: 0 });
+  const other = world.authorizeQuery(clientId, challenge, { redirect_uri: 'https://client.example.test/other' });
+  expect((await world.consent('decision', other, { decision: 'approve', review })).status).toBe(409);
+  expect((await world.approve(query)).status).toBe(200);
 });
 
 test('removing the membership or retiring the Site ends access at once and for good', async () => {
@@ -148,6 +179,38 @@ test('a new address or two-step verification turned on ends every Connection of 
   const second = await world.connect();
   world.db.exec("INSERT INTO totp_factor (user_id, secret) VALUES ('a-user', 'x'); UPDATE totp_factor SET confirmed_at = unixepoch() WHERE user_id = 'a-user'");
   expect(await tokenStatus(second.access_token)).toBe(401);
+});
+
+test('a code not yet exchanged dies with the events that end Connections', async () => {
+  const events = [
+    "UPDATE user SET email = 'other@example.test' WHERE id = 'a-user'",
+    "INSERT INTO totp_factor (user_id, secret) VALUES ('a-user', 'y'); UPDATE totp_factor SET confirmed_at = unixepoch() WHERE user_id = 'a-user'",
+    `INSERT INTO account (id, "accountId", "providerId", "userId", password, "createdAt", "updatedAt") VALUES ('p', 'a-user', 'credential', 'a-user', 'old', '0', '0');
+     UPDATE account SET password = 'new' WHERE id = 'p'`,
+    "DELETE FROM membership WHERE site_slug = 'a' AND user_id = 'a-user'"
+  ];
+  for (const event of events) {
+    const clientId = await world.register(), { verifier, challenge } = pkce();
+    const { redirect } = await (await world.approve(world.authorizeQuery(clientId, challenge))).json() as { redirect: string };
+    world.db.exec(event);
+    const exchanged = await world.form('/oauth/token', { grant_type: 'authorization_code', code: new URL(redirect).searchParams.get('code')!, client_id: clientId, redirect_uri: REDIRECT, code_verifier: verifier });
+    expect(await exchanged.json()).toMatchObject({ error: 'invalid_grant' });
+  }
+  expect(world.db.query('SELECT count(*) AS n FROM mcp_grant').get()).toEqual({ n: 0 });
+});
+
+test('a new Connection is announced to the Member once, never on refresh', async () => {
+  const connected = await world.connect({ write: true });
+  await world.flush();
+  expect(world.github.mails).toHaveLength(1);
+  const [mail] = world.github.mails;
+  expect(mail.to).toBe('a@example.test');
+  expect(mail.subject).toBe('AI app connected to Site A');
+  expect(mail.text).toContain('Test App (app.example.test) can now read and change the content of Site A');
+  expect(mail.text).toContain('https://login.yesid.dev/account?site=a');
+  await world.form('/oauth/token', { grant_type: 'refresh_token', refresh_token: connected.refresh_token, client_id: connected.clientId });
+  await world.flush();
+  expect(world.github.mails).toHaveLength(1);
 });
 
 test('Account lists the Member\'s Connections on the bound Site and disconnects one in one call', async () => {

@@ -22,6 +22,7 @@ CREATE TABLE mcp_code (
   code_challenge TEXT NOT NULL,
   scopes TEXT NOT NULL,
   resource TEXT NOT NULL,
+  language TEXT NOT NULL DEFAULT 'fr',
   expires_at INTEGER NOT NULL,
   consumed_at INTEGER,
   grant_id TEXT
@@ -53,31 +54,37 @@ CREATE TABLE mcp_token (
 CREATE INDEX mcp_token_grant ON mcp_token (grant_id);
 
 -- Removing a membership, which retiring a Site also does, ends that Member's Connections there for good, so a later
--- invitation never revives them. Calls already check membership; this keeps Account's list and the records honest.
+-- invitation never revives them, and its codes not yet exchanged. Calls already check membership; this keeps
+-- Account's list and the records honest.
 CREATE TRIGGER mcp_membership_ends AFTER DELETE ON membership
 BEGIN
+  DELETE FROM mcp_code WHERE user_id = OLD.user_id AND site_slug = OLD.site_slug AND consumed_at IS NULL;
   UPDATE mcp_grant SET revoked_at = unixepoch() WHERE user_id = OLD.user_id AND site_slug = OLD.site_slug AND revoked_at IS NULL;
   UPDATE mcp_token SET revoked_at = unixepoch() WHERE revoked_at IS NULL
     AND grant_id IN (SELECT id FROM mcp_grant WHERE user_id = OLD.user_id AND site_slug = OLD.site_slug);
 END;
 
--- The events that sign a person's other sessions out also end their Connections: a new address, two-step verification
--- turned on, or a password replaced.
+-- The events that sign a person's other sessions out also end their Connections and their codes not yet exchanged: a
+-- new address, two-step verification turned on, or a password replaced. Removing a password signs nobody out, so it
+-- ends nothing here either.
 CREATE TRIGGER mcp_email_change AFTER UPDATE OF email ON user
 WHEN OLD.email IS NOT NEW.email
 BEGIN
+  DELETE FROM mcp_code WHERE user_id = NEW.id AND consumed_at IS NULL;
   UPDATE mcp_grant SET revoked_at = unixepoch() WHERE user_id = NEW.id AND revoked_at IS NULL;
   UPDATE mcp_token SET revoked_at = unixepoch() WHERE revoked_at IS NULL AND grant_id IN (SELECT id FROM mcp_grant WHERE user_id = NEW.id);
 END;
 CREATE TRIGGER mcp_two_step_on AFTER UPDATE OF confirmed_at ON totp_factor
 WHEN OLD.confirmed_at IS NULL AND NEW.confirmed_at IS NOT NULL
 BEGIN
+  DELETE FROM mcp_code WHERE user_id = NEW.user_id AND consumed_at IS NULL;
   UPDATE mcp_grant SET revoked_at = unixepoch() WHERE user_id = NEW.user_id AND revoked_at IS NULL;
   UPDATE mcp_token SET revoked_at = unixepoch() WHERE revoked_at IS NULL AND grant_id IN (SELECT id FROM mcp_grant WHERE user_id = NEW.user_id);
 END;
 CREATE TRIGGER mcp_password_replaced AFTER UPDATE OF password ON account
 WHEN NEW."providerId" = 'credential' AND OLD.password IS NOT NULL AND OLD.password IS NOT NEW.password
 BEGIN
+  DELETE FROM mcp_code WHERE user_id = NEW."userId" AND consumed_at IS NULL;
   UPDATE mcp_grant SET revoked_at = unixepoch() WHERE user_id = NEW."userId" AND revoked_at IS NULL;
   UPDATE mcp_token SET revoked_at = unixepoch() WHERE revoked_at IS NULL AND grant_id IN (SELECT id FROM mcp_grant WHERE user_id = NEW."userId");
 END;

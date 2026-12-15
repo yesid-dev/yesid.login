@@ -37,6 +37,18 @@ collections:
             fields:
               - { name: title, label: Step, widget: string, i18n: true }
           - { name: map, label: Map, widget: map, i18n: duplicate, required: false }
+          - { name: columns, label: Columns, widget: select, i18n: true, required: false, options: ['1', '2'] }
+          - { name: code, label: Code, widget: string, i18n: true, required: false, pattern: ['^([a-z]+)+$', 'Letters only'] }
+          - { name: phone, label: Phone, widget: string, i18n: true, required: false, pattern: ['^\\d{3}-\\d{4}$', 'Like 555-0100'] }
+          - name: hero
+            label: Hero
+            widget: object
+            i18n: true
+            required: false
+            fields:
+              - { name: heading, label: Heading, widget: string, i18n: true }
+              - { name: badge, label: Badge, widget: string, i18n: duplicate, required: false }
+              - { name: layout, label: Layout, widget: string, i18n: false, required: false }
       - name: settings
         label: Settings
         file: src/routes/settings.json
@@ -51,13 +63,23 @@ collections:
     fields:
       - { name: title, label: Title, widget: string, i18n: true }
       - { name: date, label: Date, widget: datetime, i18n: duplicate, format: YYYY-MM-DD, time_format: false }
+      - { name: updated, label: Updated, widget: datetime, i18n: true, required: false }
+      - { name: legacy, label: Legacy date, widget: datetime, i18n: true, required: false, format: DD/MM/YYYY }
+      - name: tags
+        label: Tags
+        widget: list
+        i18n: true
+        required: false
+        fields:
+          - { name: name, label: Name, widget: string, i18n: true }
+          - { name: note, label: Note, widget: string, i18n: true, required: false }
       - { name: body, label: Body, widget: richtext, i18n: true }
 `;
 
 const INITIAL: Record<string, string> = {
   'cms/config.yml': CONFIG,
-  'src/lib/content/home.fr.json': JSON.stringify({ title: 'Accueil', theme: 'calm', steps: [{ title: 'Un' }, { title: 'Deux' }] }, null, 2) + '\n',
-  'src/lib/content/home.en.json': JSON.stringify({ title: 'Home', theme: 'calm', steps: [{ title: 'One' }, { title: 'Two' }] }, null, 2) + '\n',
+  'src/lib/content/home.fr.json': JSON.stringify({ title: 'Accueil', theme: 'calm', steps: [{ title: 'Un' }, { title: 'Deux' }], hero: { heading: 'Bonjour', badge: 'Neuf', layout: 'wide' } }, null, 2) + '\n',
+  'src/lib/content/home.en.json': JSON.stringify({ title: 'Home', theme: 'calm', steps: [{ title: 'One' }, { title: 'Two' }], hero: { heading: 'Hello', badge: 'Neuf' } }, null, 2) + '\n',
   'src/lib/content/posts/hello.fr.md': "---\ntitle: Bonjour\ndate: '2026-01-01'\n---\nPremier texte.\n",
   'src/lib/content/posts/hello.en.md': "---\ntitle: Hello\ndate: '2026-01-01'\n---\nFirst text.\n",
   'static/images/uploads/photo.webp': 'binary',
@@ -82,6 +104,7 @@ export const REDIRECT = 'https://app.example.test/callback';
 export interface GitHub {
   files: Map<string, string>; head: string; commits: { body: string; input: Record<string, any> }[]; statusTokens: 'refuse' | 'grant';
   checkRuns: { name: string; status: string; conclusion: string | null }[]; moveHeadOnce?: (files: Map<string, string>) => void; calls: string[];
+  mails: { to: string; subject: string; text: string; html?: string }[];
 }
 
 export function createWorld() {
@@ -89,7 +112,7 @@ export function createWorld() {
   db.exec(`INSERT INTO user (id,name,email,emailVerified,image,createdAt,updatedAt) VALUES ('a-user','A','a@example.test',1,NULL,0,0),('b-user','B','b@example.test',1,NULL,0,0);
     INSERT INTO site (slug,owner,repo,branch,label,installation_id) VALUES ('a','owner','a','main','Site A','fake-a'),('b','owner','b','main','Site B','fake-b');
     INSERT INTO membership (site_slug,user_id,role) VALUES ('a','a-user','owner'),('b','a-user','it'),('b','b-user','owner')`);
-  const github: GitHub = { files: new Map(Object.entries(INITIAL)), head: oid(), commits: [], statusTokens: 'grant', checkRuns: [], calls: [] };
+  const github: GitHub = { files: new Map(Object.entries(INITIAL)), head: oid(), commits: [], statusTokens: 'grant', checkRuns: [], calls: [], mails: [] };
   const cimd = new Map<string, Response | (() => Response)>();
   const cached = new Map<string, Response>();
   Object.defineProperty(globalThis, 'caches', { configurable: true, value: { open: async () => ({
@@ -102,6 +125,7 @@ export function createWorld() {
     const url = request.url;
     github.calls.push(request.method + ' ' + url);
     if (cimd.has(url)) { const answer = cimd.get(url)!; return typeof answer === 'function' ? answer() : answer.clone(); }
+    if (url === 'https://api.resend.com/emails') { github.mails.push(await request.json() as GitHub['mails'][number]); return Response.json({ id: 'mail' }); }
     if (url.includes('/access_tokens')) {
       const body = await request.json() as { permissions: Record<string, string> };
       if (body.permissions.checks) return github.statusTokens === 'grant' ? Response.json({ token: 'status-token', expires_at: '2099-01-01T00:00:00Z' }) : new Response('{}', { status: 422 });
@@ -134,7 +158,7 @@ export function createWorld() {
     return new Response('unexpected', { status: 500 });
   }) as unknown as typeof fetch;
 
-  const env = { DB: d1, BETTER_AUTH_SECRET: 'test-secret-for-mcp', GITHUB_APP_ID: 'fake-app', GITHUB_APP_PRIVATE_KEY: privateKey, ASSETS: { fetch: () => new Response('asset') } } as unknown as Env;
+  const env = { DB: d1, BETTER_AUTH_SECRET: 'test-secret-for-mcp', GITHUB_APP_ID: 'fake-app', GITHUB_APP_PRIVATE_KEY: privateKey, RESEND_API_KEY: 'fake', EMAIL_FROM: 'Login <login@example.test>', ASSETS: { fetch: () => new Response('asset') } } as unknown as Env;
   const sessions: Record<string, { id: string; siteSlug: string }> = { 'member-a': { id: 'a-user', siteSlug: 'a' }, 'member-a-on-b': { id: 'a-user', siteSlug: 'b' } };
   const handler = createHandler(async request => {
     const session = sessions[request.headers.get('Authorization')?.replace('Bearer ', '') ?? ''];
@@ -153,12 +177,17 @@ export function createWorld() {
     scope: 'content:read content:write', state: 'xyz', resource: `${ORIGIN}/a/mcp`, ...extra
   }).toString();
   const consent = (path: 'request' | 'decision', query: string, body: Record<string, unknown> = {}, session = 'member-a') =>
-    call('/oauth/authorize/' + path, { method: 'POST', headers: { Authorization: 'Bearer ' + session }, body: JSON.stringify({ query, ...body }) });
+    call('/oauth/authorize/' + path, { method: 'POST', headers: { Authorization: 'Bearer ' + session, 'X-Login-Language': 'en' }, body: JSON.stringify({ query, ...body }) });
+  /** What the consent screen does: show the request, then decide with the review it was shown. */
+  const approve = async (query: string, body: Record<string, unknown> = {}) => {
+    const { review } = await (await consent('request', query)).json() as { review: string };
+    return consent('decision', query, { decision: 'approve', review, ...body });
+  };
 
   /** Runs the whole flow and returns the tokens. */
   async function connect(options: { write?: boolean; clientId?: string } = {}) {
     const clientId = options.clientId ?? await register(), { verifier, challenge } = pkce();
-    const decision = await (await consent('decision', authorizeQuery(clientId, challenge), { decision: 'approve', write: options.write ?? true })).json() as { redirect: string };
+    const decision = await (await approve(authorizeQuery(clientId, challenge), { write: options.write ?? true })).json() as { redirect: string };
     const code = new URL(decision.redirect).searchParams.get('code')!;
     const response = await form('/oauth/token', { grant_type: 'authorization_code', code, client_id: clientId, redirect_uri: REDIRECT, code_verifier: verifier, resource: `${ORIGIN}/a/mcp` });
     return { clientId, code, verifier, ...await response.json() as { access_token: string; refresh_token: string; scope: string } };
@@ -173,5 +202,5 @@ export function createWorld() {
     const body = await response.json() as { result?: { isError?: boolean; content: { text: string }[] }; error?: { code: number } };
     return { status: response.status, error: body.error, isError: !!body.result?.isError, data: body.result ? JSON.parse(body.result.content[0].text) : undefined };
   }
-  return { db: db as Database, env, github, cimd, call, form, register, authorizeQuery, consent, connect, rpc, tool, flush };
+  return { db: db as Database, env, github, cimd, call, form, register, authorizeQuery, consent, approve, connect, rpc, tool, flush };
 }

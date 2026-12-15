@@ -12,7 +12,7 @@
 
   const locale = initialLocale(), text = consentCopy[locale];
   const controller = createConsentController({
-    search: location.search, origin: location.origin, fetch: (...args) => window.fetch(...args),
+    search: location.search, origin: location.origin, locale, fetch: (...args) => window.fetch(...args),
     localStorage: browserStorage('localStorage'), sessionStorage: browserStorage('sessionStorage'),
     assign: url => location.assign(url), replace: url => location.replace(url)
   }, value => { view = value; });

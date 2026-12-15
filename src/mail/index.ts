@@ -6,6 +6,7 @@ export {
   welcomeEmail,
   emailChangedEmail,
   securityNoticeEmail,
+  connectionNoticeEmail,
   ownerNoticeEmail,
   type EmailTheme,
   type EmailLanguage,

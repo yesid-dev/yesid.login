@@ -14,7 +14,7 @@ export interface Field {
   name: string; label: string; widget: string; hint?: string; required: boolean; i18n: I18nMode; readonly: boolean;
   /** False for widgets this gateway cannot check, such as relations or code: their values stay as they are. */
   supported: boolean;
-  options?: { value: string; label: string }[]; multiple?: boolean; min?: number; max?: number; minLength?: number; maxLength?: number;
+  options?: { value: string | number; label: string }[]; multiple?: boolean; min?: number; max?: number; minLength?: number; maxLength?: number;
   pattern?: { regex: string; message: string }; valueType?: string; format?: string; dateOnly?: boolean;
   fields?: Field[]; field?: Field;
 }
@@ -34,6 +34,26 @@ const text = (value: unknown) => typeof value === 'string' && value.trim() ? val
 const count = (value: unknown) => typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : undefined;
 const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+/**
+ * Whether a configured pattern could backtrack for a long time: a repeated group that itself holds a repetition or an
+ * alternation, such as `(a+)+`, `(\d\D*){10}` or `(a|ab)*`. Such fields stay read-only here rather than risk a slow check.
+ */
+export function riskyPattern(source: string): boolean {
+  const plain = source.replace(/\\./g, 'x').replace(/\[(?:\\.|[^\]\\])*\]/g, 'x');
+  const stack: { inner: boolean }[] = [];
+  for (let index = 0; index < plain.length; index++) {
+    const char = plain[index];
+    if (char === '(') stack.push({ inner: false });
+    else if (char === ')') {
+      const group = stack.pop();
+      const repeated = /^[*+{]/.test(plain.slice(index + 1));
+      if (group?.inner && repeated) return true;
+      if (group?.inner || repeated) { if (stack.length) stack[stack.length - 1].inner = true; }
+    } else if ((char === '*' || char === '+' || char === '{' || char === '|' || (char === '?' && plain[index - 1] !== '(')) && stack.length) stack[stack.length - 1].inner = true;
+  }
+  return false;
+}
+
 function readField(raw: unknown, inherited: I18nMode): Field | undefined {
   if (!isRecord(raw) || typeof raw.name !== 'string' || !raw.name) return undefined;
   const widget = typeof raw.widget === 'string' ? raw.widget : 'string';
@@ -44,8 +64,8 @@ function readField(raw: unknown, inherited: I18nMode): Field | undefined {
     supported: SUPPORTED.has(widget), ...(text(raw.hint) ? { hint: raw.hint as string } : {})
   };
   if (widget === 'select' && Array.isArray(raw.options)) {
-    field.options = raw.options.flatMap(option => typeof option === 'string' || typeof option === 'number' ? [{ value: String(option), label: String(option) }]
-      : isRecord(option) && (typeof option.value === 'string' || typeof option.value === 'number') ? [{ value: String(option.value), label: text(option.label) ?? String(option.value) }] : []);
+    field.options = raw.options.flatMap(option => typeof option === 'string' || typeof option === 'number' ? [{ value: option, label: String(option) }]
+      : isRecord(option) && (typeof option.value === 'string' || typeof option.value === 'number') ? [{ value: option.value, label: text(option.label) ?? String(option.value) }] : []);
   }
   if (widget === 'select' && !field.options?.length) field.supported = false;
   if (raw.multiple === true) field.multiple = true;
@@ -55,11 +75,13 @@ function readField(raw: unknown, inherited: I18nMode): Field | undefined {
   }
   if (Array.isArray(raw.pattern) && typeof raw.pattern[0] === 'string') field.pattern = { regex: raw.pattern[0], message: String(raw.pattern[1] ?? '') };
   else if (typeof raw.pattern === 'string') field.pattern = { regex: raw.pattern, message: '' };
-  if (field.pattern) { try { new RegExp(field.pattern.regex); } catch { field.supported = false; } }
+  if (field.pattern) { try { new RegExp(field.pattern.regex); if (riskyPattern(field.pattern.regex)) field.supported = false; } catch { field.supported = false; } }
   if (widget === 'number') field.valueType = typeof raw.value_type === 'string' ? raw.value_type : 'int';
   if (widget === 'datetime' || widget === 'date') {
     if (typeof raw.format === 'string') field.format = raw.format;
-    field.dateOnly = raw.time_format === false || widget === 'date' || field.format === 'YYYY-MM-DD';
+    field.dateOnly = field.format === 'YYYY-MM-DD' || (!field.format && (raw.time_format === false || widget === 'date'));
+    // Only YYYY-MM-DD and ISO 8601 can be checked here; other stored formats are left to the Editor.
+    if (field.format && field.format !== 'YYYY-MM-DD') field.supported = false;
   }
   if (widget === 'object') {
     field.fields = Array.isArray(raw.fields) ? raw.fields.flatMap(child => readField(child, i18n) ?? []) : [];

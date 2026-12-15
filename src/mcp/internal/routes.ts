@@ -2,9 +2,9 @@
  * The HTTP surface: discovery documents, the OAuth endpoints apps call, the consent and Connections APIs the sign-in
  * app calls with a Member's bearer session, and the MCP endpoint of each Site.
  */
-import { claimCode, denied, findSite, homeHtml, json, LOGIN_HEADERS, type Env } from './host.ts';
+import { claimCode, connectionNoticeEmail, deliverMail, denied, emailLanguage, findSite, homeHtml, json, keyedDigest, LOGIN_HEADERS, type Env } from './host.ts';
 import { registerClient } from './clients.ts';
-import { authenticate, checkAuthorization, exchangeCode, issueCode, listConnections, readParams, refresh, responseUrl, revokeConnection, revokeToken } from './grants.ts';
+import { authenticate, checkAuthorization, exchangeCode, issueCode, listConnections, readParams, refresh, responseUrl, revokeConnection, revokeToken, type AuthorizationRequest, type Granted } from './grants.ts';
 import { authorizationServerMetadata, PATHS, protectedResourceMetadata, resourceUri, SCOPE_READ, SCOPE_WRITE, wwwAuthenticate, type Scope } from './metadata.ts';
 import { CORS_HEADERS, notFound, rateLimited, rejectNonPost, serve, unauthorized } from './protocol.ts';
 import { readBounded } from './secrets.ts';
@@ -13,12 +13,13 @@ import { endpoint } from './tools.ts';
 export interface SignedIn { id: string; email: string; siteSlug?: string | null }
 export type ResolveMember = () => Promise<SignedIn | undefined>;
 
-/** Per IP: app registrations, token and revocation requests, failed bearer checks. Per grant: tool calls. Per Member: consent checks. */
+/** Per IP: app registrations, token and revocation requests, failed bearer checks. Per grant: tool calls and saves. Per Member: consent checks. */
 const BUDGETS = {
   register: { domain: 'mcp-register', hour: 10, day: 30 },
   token: { domain: 'mcp-token', hour: 120, day: 1000 },
   authFail: { domain: 'mcp-auth-fail', hour: 60, day: 300 },
   call: { domain: 'mcp-call', hour: 600, day: 3000 },
+  write: { domain: 'mcp-write', hour: 60, day: 200 },
   consent: { domain: 'mcp-consent', hour: 60, day: 200 }
 } as const;
 const MAX_FORM_BYTES = 16 * 1024;
@@ -37,7 +38,17 @@ async function readForm(request: Request) {
   return raw === null ? 'too-large' as const : readParams(new URLSearchParams(raw));
 }
 
-async function tokenEndpoint(request: Request, env: Env, origin: string): Promise<Response> {
+/** Tells the Member's address about a new Connection, once, when its grant opens. Never on refresh. */
+async function noticeConnection(env: Env, ctx: ExecutionContext, granted: Granted): Promise<void> {
+  try {
+    const row = await env.DB.prepare('SELECT u.email, s.label FROM user u, site s WHERE u.id = ? AND s.slug = ?').bind(granted.userId, granted.slug).first<{ email: string; label: string }>();
+    if (!row) return;
+    const notice = connectionNoticeEmail({ site: row.label, slug: granted.slug, app: granted.clientName, host: granted.clientHost, write: granted.write }, emailLanguage(granted.language));
+    ctx.waitUntil(deliverMail(env, { to: row.email, ...notice }, { label: 'Connection notice', alertKind: 'security-notice', idempotencyKey: `connection-${granted.id}` }));
+  } catch { console.error('Connection notice unavailable'); }
+}
+
+async function tokenEndpoint(request: Request, env: Env, ctx: ExecutionContext, origin: string): Promise<Response> {
   if (!await claimCode(env.DB, env.BETTER_AUTH_SECRET, clientIp(request), BUDGETS.token)) return oauthError('temporarily_unavailable', 'rate limit exceeded', 429);
   const params = await readForm(request);
   if (params === 'too-large') return oauthError('invalid_request', 'request body too large', 413);
@@ -45,7 +56,9 @@ async function tokenEndpoint(request: Request, env: Env, origin: string): Promis
   const run = params.grant_type === 'authorization_code' ? exchangeCode : params.grant_type === 'refresh_token' ? refresh : undefined;
   if (!run) return oauthError('unsupported_grant_type', 'grant_type must be authorization_code or refresh_token');
   const result = await run(env.DB, env.BETTER_AUTH_SECRET, params, origin, epoch());
-  return result.ok ? oauthJson(result.response) : oauthError(result.error, result.description);
+  if (!result.ok) return oauthError(result.error, result.description);
+  if (result.granted) await noticeConnection(env, ctx, result.granted);
+  return oauthJson(result.response);
 }
 
 async function registerEndpoint(request: Request, env: Env): Promise<Response> {
@@ -54,7 +67,7 @@ async function registerEndpoint(request: Request, env: Env): Promise<Response> {
   if (raw === null) return oauthError('invalid_client_metadata', 'request body too large', 413);
   let metadata: unknown;
   try { metadata = JSON.parse(raw); } catch { return oauthError('invalid_client_metadata', 'body must be valid JSON'); }
-  const result = await registerClient(env.DB, metadata, epoch());
+  const result = await registerClient(env.DB, metadata, epoch(), new URL(request.url).origin);
   return result.ok ? oauthJson(result.response, 201) : oauthError(result.error, result.description);
 }
 
@@ -67,6 +80,13 @@ async function revokeEndpoint(request: Request, env: Env): Promise<Response> {
 }
 
 /**
+ * What the consent screen showed, as a keyed digest: Allow is accepted only for exactly that app, destination, Site and
+ * scopes, so a metadata document that changes between showing and deciding cannot swap in another destination.
+ */
+const reviewOf = (env: Env, request: AuthorizationRequest) => keyedDigest(env.BETTER_AUTH_SECRET, 'mcp-consent-review',
+  JSON.stringify([request.client.clientId, request.client.clientName, request.host, request.redirectUri, request.scopes, request.slug]));
+
+/**
  * The consent screen's API. The Member's bearer session comes first, so only a signed-in Member makes Login look up an
  * app (and fetch its metadata document); the session must be bound to the Site the request names.
  */
@@ -77,7 +97,7 @@ async function consent(request: Request, env: Env, origin: string, path: string,
   if (!member.siteSlug) return denied('Not allowed', 403);
   if (!await claimCode(env.DB, env.BETTER_AUTH_SECRET, member.id, BUDGETS.consent)) return denied('Try later', 429);
   const raw = await readBounded(request, MAX_FORM_BYTES);
-  let body: { query?: unknown; decision?: unknown; write?: unknown } | null = null;
+  let body: { query?: unknown; decision?: unknown; write?: unknown; review?: unknown } | null = null;
   try { body = raw === null ? null : JSON.parse(raw); } catch { /* refused below */ }
   const params = typeof body?.query === 'string' ? readParams(new URLSearchParams(body.query)) : null;
   if (!params) return json({ error: 'invalid_request' }, 400);
@@ -86,12 +106,16 @@ async function consent(request: Request, env: Env, origin: string, path: string,
   const { request: authorization } = checked;
   if (authorization.slug !== member.siteSlug) return denied('Not allowed', 403);
   if (path === '/oauth/authorize/request') {
-    return json({ client: { name: authorization.client.clientName, host: authorization.host }, site: { slug: authorization.slug, label: authorization.label }, scopes: authorization.scopes, email: member.email });
+    return json({
+      client: { name: authorization.client.clientName, host: authorization.host }, site: { slug: authorization.slug, label: authorization.label },
+      scopes: authorization.scopes, email: member.email, review: await reviewOf(env, authorization)
+    });
   }
   if (body?.decision === 'deny') return json({ redirect: responseUrl(origin, authorization.redirectUri, authorization.state, { error: 'access_denied', description: 'The Member denied access' }) });
   if (body?.decision !== 'approve') return json({ error: 'invalid_request' }, 400);
+  if (body.review !== await reviewOf(env, authorization)) return json({ error: 'changed' }, 409);
   const scopes: Scope[] = body.write === true && authorization.scopes.includes(SCOPE_WRITE) ? [SCOPE_READ, SCOPE_WRITE] : [SCOPE_READ];
-  const code = await issueCode(env.DB, env.BETTER_AUTH_SECRET, authorization, member.id, scopes, now);
+  const code = await issueCode(env.DB, env.BETTER_AUTH_SECRET, authorization, member.id, scopes, now, emailLanguage(request.headers.get('X-Login-Language')));
   return code ? json({ redirect: responseUrl(origin, authorization.redirectUri, authorization.state, { code }) }) : denied('Not allowed', 403);
 }
 
@@ -120,7 +144,8 @@ async function mcp(request: Request, env: Env, ctx: ExecutionContext, origin: st
     return unauthorized(wwwAuthenticate(origin, slug, auth === 'invalid' ? 'invalid_token' : undefined));
   }
   if (!await claimCode(env.DB, env.BETTER_AUTH_SECRET, auth.grantId, BUDGETS.call)) return rateLimited();
-  return serve(request, endpoint({ env, ctx, origin, site, userId: auth.userId, clientName: auth.clientName, clientHost: auth.clientHost }, auth.scopes, wwwAuthenticate(origin, slug, 'insufficient_scope')));
+  const claimWrite = async () => !!await claimCode(env.DB, env.BETTER_AUTH_SECRET, auth.grantId, BUDGETS.write);
+  return serve(request, endpoint({ env, ctx, origin, site, userId: auth.userId, clientName: auth.clientName, clientHost: auth.clientHost, claimWrite }, auth.scopes, wwwAuthenticate(origin, slug, 'insufficient_scope')));
 }
 
 export async function route(request: Request, url: URL, env: Env, ctx: ExecutionContext, resolveMember: ResolveMember): Promise<Response | undefined> {
@@ -137,7 +162,7 @@ export async function route(request: Request, url: URL, env: Env, ctx: Execution
   if (path === PATHS.token || path === PATHS.register || path === PATHS.revoke) {
     if (request.method === 'OPTIONS') return preflight('POST, OPTIONS');
     if (request.method !== 'POST') return oauthError('invalid_request', 'use POST', 405);
-    return path === PATHS.token ? tokenEndpoint(request, env, origin) : path === PATHS.register ? registerEndpoint(request, env) : revokeEndpoint(request, env);
+    return path === PATHS.token ? tokenEndpoint(request, env, ctx, origin) : path === PATHS.register ? registerEndpoint(request, env) : revokeEndpoint(request, env);
   }
   if (path === PATHS.authorize) {
     // The consent screen is the sign-in app: the browser must load it to supply the Member's bearer session.

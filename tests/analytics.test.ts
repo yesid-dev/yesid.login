@@ -26,7 +26,7 @@ test('the page and the Worker agree on the one site and the relay path', () => {
 });
 
 test('only fixed paths reach Plausible, never a client name or a typed address', () => {
-  for (const path of ['/', '/account', '/auth/popup', '/legal/privacy', '/legal/terms']) expect(client.analyticsPath(path, false)).toBe(path);
+  for (const path of ['/', '/account', '/auth/popup', '/legal/privacy', '/legal/terms', '/oauth/authorize']) expect(client.analyticsPath(path, false)).toBe(path);
   expect(client.analyticsPath('/vitreva/people', false)).toBe('/site/people');
   expect(client.analyticsPath('/someone%40example.com', false)).toBe('/404');
   expect(client.analyticsPath('/vitreva/', false)).toBe('/404');

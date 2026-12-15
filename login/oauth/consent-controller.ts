@@ -41,12 +41,12 @@ export function resourceSlug(resource: string | null, origin: string): string | 
 
 export type ConsentState =
   | { stage: 'loading' }
-  | { stage: 'consent'; app: string; host: string; site: string; email: string; canWrite: boolean; busy: boolean; failed?: 'failed' | 'rate' }
+  | { stage: 'consent'; app: string; host: string; site: string; email: string; canWrite: boolean; busy: boolean; review: string; failed?: 'failed' | 'rate' | 'changed' }
   | { stage: 'leaving'; app: string }
   | { stage: 'stopped'; reason: 'invalid' | 'failed' | 'rate' | 'noAccess' | 'sessionEnded' };
 
 export interface ConsentPorts {
-  search: string; origin: string; fetch: FetchLike; localStorage: Store; sessionStorage: Store;
+  search: string; origin: string; locale: string; fetch: FetchLike; localStorage: Store; sessionStorage: Store;
   assign: (url: string) => void; replace: (url: string) => void; now?: () => number;
 }
 
@@ -64,7 +64,8 @@ class ConsentController {
 
   private emit(state: ConsentState) { this.state = state; this.update(state); }
   private post(path: string, body: Record<string, unknown>) {
-    return this.ports.fetch(path, { method: 'POST', headers: { Authorization: 'Bearer ' + this.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ query: this.query, ...body }) });
+    const headers = { Authorization: 'Bearer ' + this.token, 'Content-Type': 'application/json', 'X-Login-Language': this.ports.locale };
+    return this.ports.fetch(path, { method: 'POST', headers, body: JSON.stringify({ query: this.query, ...body }) });
   }
 
   /** Sends the person through sign-in once; after a round trip that still ends signed out, they choose to try again. */
@@ -89,7 +90,7 @@ class ConsentController {
     return true;
   }
 
-  async load(): Promise<void> {
+  async load(changed = false): Promise<void> {
     if (!this.slug) { this.emit({ stage: 'stopped', reason: 'invalid' }); return; }
     try { this.token = JSON.parse(this.ports.localStorage.getItem(sessionKey(this.slug)) || 'null')?.token || ''; } catch { this.token = ''; }
     if (!this.token) { this.signIn(); return; }
@@ -98,12 +99,13 @@ class ConsentController {
       const response = await this.post('/oauth/authorize/request', {});
       if (response.status === 429) { this.emit({ stage: 'stopped', reason: 'rate' }); return; }
       if (response.ok) {
-        const data = await response.clone().json() as { client?: { name?: unknown; host?: unknown }; site?: { label?: unknown }; scopes?: unknown; email?: unknown };
-        if (typeof data.client?.name === 'string' && typeof data.site?.label === 'string' && Array.isArray(data.scopes)) {
+        const data = await response.clone().json() as { client?: { name?: unknown; host?: unknown }; site?: { label?: unknown }; scopes?: unknown; email?: unknown; review?: unknown };
+        if (typeof data.client?.name === 'string' && typeof data.site?.label === 'string' && Array.isArray(data.scopes) && typeof data.review === 'string') {
           try { this.ports.sessionStorage.removeItem(RETURN_KEY); } catch { /* Expires on its own. */ }
           this.emit({
             stage: 'consent', app: data.client.name, host: typeof data.client.host === 'string' ? data.client.host : '', site: data.site.label,
-            email: typeof data.email === 'string' ? data.email : '', canWrite: data.scopes.includes('content:write'), busy: false
+            email: typeof data.email === 'string' ? data.email : '', canWrite: data.scopes.includes('content:write'), busy: false, review: data.review,
+            ...(changed ? { failed: 'changed' as const } : {})
           });
           return;
         }
@@ -117,8 +119,10 @@ class ConsentController {
     const current = this.state;
     this.emit({ ...current, busy: true, failed: undefined });
     try {
-      const response = await this.post('/oauth/authorize/decision', { decision: approve ? 'approve' : 'deny', write: approve && write && current.canWrite });
+      const response = await this.post('/oauth/authorize/decision', { decision: approve ? 'approve' : 'deny', write: approve && write && current.canWrite, review: current.review });
       if (response.status === 429) { this.emit({ ...current, busy: false, failed: 'rate' }); return; }
+      // The app's details changed since they were shown: show them again, and nothing is allowed until the person looks.
+      if (response.status === 409) { await this.load(true); return; }
       if (await this.answer(response)) return;
     } catch { /* Reported below. */ }
     this.emit({ ...current, busy: false, failed: 'failed' });

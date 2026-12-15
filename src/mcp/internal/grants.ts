@@ -65,7 +65,7 @@ export function responseUrl(origin: string, redirectUri: string, state: string |
  * `response_type=code`, a PKCE `S256` challenge, the scopes, and the resource, which must name a live Site.
  */
 export async function checkAuthorization(db: D1Database, params: OAuthParams, origin: string, now: number, fetchFn: typeof fetch): Promise<AuthorizationCheck> {
-  const client = await resolveClient(db, params.client_id ?? '', now, fetchFn);
+  const client = await resolveClient(db, params.client_id ?? '', now, fetchFn, origin);
   if (!client) return { ok: false, redirect: false };
   const requested = params.redirect_uri;
   let redirectUri: string;
@@ -74,6 +74,8 @@ export async function checkAuthorization(db: D1Database, params: OAuthParams, or
     redirectUri = client.redirectUris[0];
   } else if (isAllowedRedirectUri(requested) && matchesRegisteredRedirectUri(client.redirectUris, requested)) redirectUri = requested;
   else return { ok: false, redirect: false };
+  // A loopback variant of a registered URI may differ by port, which could land on Login itself.
+  if (new URL(redirectUri).host === new URL(origin).host) return { ok: false, redirect: false };
   if ((params.state?.length ?? 0) > MAX_STATE) return { ok: false, redirect: false };
   const state = params.state ? params.state : null;
   const fail = (error: RedirectableError, description: string): AuthorizationCheck => ({ ok: false, redirect: true, url: responseUrl(origin, redirectUri, state, { error, description }) });
@@ -97,22 +99,24 @@ export async function checkAuthorization(db: D1Database, params: OAuthParams, or
  * Issues a five-minute single-use code once the Member approved, for `approved` scopes within those requested. Nothing
  * is issued unless the Member is eligible on that Site now.
  */
-export async function issueCode(db: D1Database, secret: string, request: AuthorizationRequest, userId: string, approved: Scope[], now: number): Promise<string | null> {
+export async function issueCode(db: D1Database, secret: string, request: AuthorizationRequest, userId: string, approved: Scope[], now: number, language: string): Promise<string | null> {
   if (!approved.length || approved.some(scope => !request.scopes.includes(scope))) return null;
   const code = newSecret('code');
   const result = await db.prepare(`INSERT INTO mcp_code (code_digest, client_id, client_name, client_host, user_id, site_slug, redirect_uri,
-      code_challenge, scopes, resource, expires_at)
-    SELECT ?1, ?2, ?3, ?4, m.user_id, m.site_slug, ?7, ?8, ?9, ?10, ?11 FROM membership m JOIN site s ON s.slug = m.site_slug AND s.retired_at IS NULL
+      code_challenge, scopes, resource, expires_at, language)
+    SELECT ?1, ?2, ?3, ?4, m.user_id, m.site_slug, ?7, ?8, ?9, ?10, ?11, ?12 FROM membership m JOIN site s ON s.slug = m.site_slug AND s.retired_at IS NULL
     WHERE m.site_slug = ?6 AND m.user_id = ?5 AND ${eligible}`)
     .bind(await secretDigest(secret, 'code', code), request.client.clientId, request.client.clientName, request.host, userId, request.slug,
-      request.redirectUri, request.codeChallenge, JSON.stringify(request.scopes.filter(scope => approved.includes(scope))), request.resource, now + CODE_SECONDS)
+      request.redirectUri, request.codeChallenge, JSON.stringify(request.scopes.filter(scope => approved.includes(scope))), request.resource, now + CODE_SECONDS, language)
     .run();
   return result.meta.changes === 1 ? code : null;
 }
 
 export interface TokenResponse { access_token: string; token_type: 'Bearer'; expires_in: number; refresh_token: string; scope: string }
 type TokenError = 'invalid_request' | 'invalid_grant' | 'invalid_scope' | 'invalid_target' | 'unsupported_grant_type';
-export type TokenResult = { ok: true; response: TokenResponse } | { ok: false; error: TokenError; description: string };
+/** A Connection the code exchange just opened, for its notice to the Member. */
+export interface Granted { id: string; userId: string; slug: string; clientName: string; clientHost: string; write: boolean; language: string }
+export type TokenResult = { ok: true; response: TokenResponse; granted?: Granted } | { ok: false; error: TokenError; description: string };
 const tokenError = (error: TokenError, description: string): TokenResult => ({ ok: false, error, description });
 
 /** One token for live grant `?2` whose Member is still eligible; applied only when the statement before it changed a row. */
@@ -141,7 +145,7 @@ async function revokeFamily(db: D1Database, grantId: string, now: number): Promi
 
 interface CodeRow {
   client_id: string; client_name: string; client_host: string; user_id: string; site_slug: string; redirect_uri: string;
-  code_challenge: string; scopes: string; resource: string; expires_at: number; consumed_at: number | null; grant_id: string | null;
+  code_challenge: string; scopes: string; resource: string; expires_at: number; consumed_at: number | null; grant_id: string | null; language: string;
 }
 
 /**
@@ -155,7 +159,7 @@ export async function exchangeCode(db: D1Database, secret: string, params: OAuth
   if (!hasSecretShape('code', code)) return tokenError('invalid_grant', 'invalid code');
   const digest = await secretDigest(secret, 'code', code);
   const row = await db.prepare(`SELECT client_id, client_name, client_host, user_id, site_slug, redirect_uri, code_challenge, scopes, resource,
-    expires_at, consumed_at, grant_id FROM mcp_code WHERE code_digest = ?`).bind(digest).first<CodeRow>();
+    expires_at, consumed_at, grant_id, language FROM mcp_code WHERE code_digest = ?`).bind(digest).first<CodeRow>();
   if (!row) return tokenError('invalid_grant', 'invalid code');
   const replayed = async () => {
     const raced = await db.prepare('SELECT grant_id FROM mcp_code WHERE code_digest = ?').bind(digest).first<{ grant_id: string | null }>();
@@ -186,7 +190,10 @@ export async function exchangeCode(db: D1Database, secret: string, params: OAuth
   ]);
   if (results[0].meta.changes !== 1) return replayed();
   if (results[3].meta.changes !== 1) return tokenError('invalid_grant', 'access to this Site has ended');
-  return pair.response(scopes);
+  return {
+    ...pair.response(scopes) as { ok: true; response: TokenResponse },
+    granted: { id: grantId, userId: row.user_id, slug: row.site_slug, clientName: row.client_name, clientHost: row.client_host, write: scopes.includes('content:write'), language: row.language }
+  };
 }
 
 interface RefreshRow {
