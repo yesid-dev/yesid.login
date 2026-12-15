@@ -35,9 +35,11 @@ export interface BrowserTurnstileOptions {
 
 let scriptLoad: Promise<TurnstileWidgetApi> | undefined;
 
+/** The Turnstile API only if it has the methods used here: an element with `id="turnstile"` is not it. */
 function windowTurnstile(): TurnstileWidgetApi | undefined {
-  return typeof window !== 'undefined'
-    ? (window as unknown as { turnstile?: TurnstileWidgetApi }).turnstile
+  const candidate = typeof window !== 'undefined' ? (window as unknown as { turnstile?: Partial<TurnstileWidgetApi> }).turnstile : undefined;
+  return candidate && (['render', 'execute', 'reset', 'remove'] as const).every(name => typeof candidate[name] === 'function')
+    ? candidate as TurnstileWidgetApi
     : undefined;
 }
 
@@ -46,12 +48,12 @@ function windowTurnstile(): TurnstileWidgetApi | undefined {
  * soon as the script's load event fires. `turnstile.ready()` is only for a script written into the page synchronously:
  * called after a dynamic load it warns and throws, which made every token request fail.
  */
-export function loadTurnstileScript(forceReload = false): Promise<TurnstileWidgetApi> {
+export function loadTurnstileScript(forceReload = false, timeoutMs = LOAD_TIMEOUT_MS): Promise<TurnstileWidgetApi> {
   const existing = windowTurnstile();
   if (existing) return Promise.resolve(existing);
   if (scriptLoad && !forceReload) return scriptLoad;
+  if (typeof document === 'undefined') return Promise.reject(new Error('Turnstile unavailable'));
   const promise = new Promise<TurnstileWidgetApi>((resolve, reject) => {
-    if (typeof document === 'undefined') { reject(new Error('Turnstile unavailable')); return; }
     let script = document.querySelector<HTMLScriptElement>(`script[src="${TURNSTILE_SCRIPT_SRC}"]`);
     if (script && forceReload) { script.remove(); script = null; }
     let settled = false;
@@ -63,7 +65,7 @@ export function loadTurnstileScript(forceReload = false): Promise<TurnstileWidge
       el?.remove();
       reject(new Error('Turnstile unavailable'));
     };
-    const timer = setTimeout(() => fail(script), LOAD_TIMEOUT_MS);
+    const timer = setTimeout(() => fail(script), timeoutMs);
     if (!script) {
       script = document.createElement('script');
       script.src = TURNSTILE_SCRIPT_SRC;
@@ -77,6 +79,8 @@ export function loadTurnstileScript(forceReload = false): Promise<TurnstileWidge
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      // Later callers find window.turnstile itself, so nothing stays cached here.
+      if (scriptLoad === promise) scriptLoad = undefined;
       resolve(loaded);
     }, { once: true });
     target.addEventListener('error', () => fail(target), { once: true });
