@@ -229,7 +229,7 @@ export async function log11Acceptance(browser: Browser, origin: string, check: C
       for (const status of [200, 403, 502]) {
         await page.route('**/example/people/members', route => route.fulfill({ status, json: status === 200 ? [] : {} }));
         await page.goto(`${origin}/example/people?lang=${lang}`, { waitUntil: 'domcontentloaded' });
-        await page.locator(status === 200 ? '#email' : '[data-slot="error-page"]').waitFor();
+        await page.locator(status === 200 ? '#email:enabled' : '[data-slot="error-page"]').waitFor();
         await audit(page, name + status); await page.unroute('**/example/people/members');
       }
       await page.goto(`${origin}/account?site=example&lang=${lang}`, { waitUntil: 'domcontentloaded' }); await page.locator('#email:enabled').waitFor();

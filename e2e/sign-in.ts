@@ -103,7 +103,7 @@ async function switchActionsFit(page: Page) {
     await page.setViewportSize({ width, height: 844 });
     for (const [screen, path, ready] of [
       ['switch', '/?site=example&switch=1&', '.sites'],
-      ['people', '/example/people?', '#email']
+      ['people', '/example/people?', '#email:enabled']
     ]) {
       await page.goto(`${ORIGIN}${path}lang=${lang}`);
       await page.locator(ready).waitFor();
@@ -587,6 +587,16 @@ async function navbarIsWhole(page: Page) {
   });
   check('the sign-in content takes what it needs and the footer follows the props', fold.minHeights.every(value => value === 'auto' || value === '0px')
     && Math.abs(fold.main - fold.shellBottom) < 1 && Math.abs(fold.ground[0] - fold.shellBottom) < 1 && Math.abs(fold.footer - fold.ground[1]) < 1, JSON.stringify(fold));
+  // A short laptop screen shows the header, the form, the props and the top of the footer at once.
+  check('the footer starts on the first screen at 1366x768', fold.footer < fold.innerHeight, JSON.stringify(fold));
+  await page.reload(); await page.locator('#email').waitFor();
+  const shift = await page.evaluate(() => new Promise<number>(done => {
+    let total = 0;
+    new PerformanceObserver(list => { for (const entry of list.getEntries() as (PerformanceEntry & { value: number; hadRecentInput: boolean })[]) if (!entry.hadRecentInput) total += entry.value; })
+      .observe({ type: 'layout-shift', buffered: true });
+    setTimeout(() => done(total), 500);
+  }));
+  check('the first load does not shift the layout', shift === 0, String(shift));
   await page.setViewportSize(viewport);
 }
 
@@ -1028,14 +1038,14 @@ async function visualMatrix(page: Page) {
     const stored = await page.evaluate(() => localStorage.getItem('login.session.example'));
     await view.evaluate(value => { if(value) localStorage.setItem('login.session.example',value); },stored);
     await view.goto(`${ORIGIN}/?site=example&switch=1&lang=${lang}`); await view.locator('.sites').waitFor(); await capture(view,prefix+'-chooser');
-    await view.goto(`${ORIGIN}/example/people?lang=${lang}`); await view.locator('#email').waitFor();
+    await view.goto(`${ORIGIN}/example/people?lang=${lang}`); await view.locator('#email:enabled').waitFor();
     await log10Focus(view, view.locator('form button[type=submit]'), prefix+'-people', check);
     await capture(view,prefix+'-people');
     check('no construction props on People: '+prefix, await view.locator('.construction-ground').count() === 0);
     await view.locator('#email').fill('doublecheck@example.test'); await view.locator('form button[type="submit"]').click();
     await capture(view,prefix+'-doublecheck');
     await peopleStates(view, prefix, lang);
-    await view.goto(`${ORIGIN}/account?site=example&lang=${lang}`); await view.locator('#email').waitFor(); await capture(view,prefix+'-account1');
+    await view.goto(`${ORIGIN}/account?site=example&lang=${lang}`); await view.locator('#email:enabled').waitFor(); await capture(view,prefix+'-account1');
     await view.locator('#email').fill('visual@example.test'); await view.locator('form button[type="submit"]').click(); await codeField(view).waitFor(); await capture(view,prefix+'-account2');
     await setPendingCode('changed@example.test',CODE,'email-verification');
     await view.locator('#code').fill(CODE); await view.locator('form button[type="submit"]').click();
@@ -1049,7 +1059,7 @@ async function visualMatrix(page: Page) {
 async function peopleStates(view: Page, prefix: string, lang: string) {
   const url = `${ORIGIN}/example/people?lang=${lang}`;
   await view.route('**/example/people/members', route => route.fulfill({ json: [] }));
-  await view.goto(url); await view.locator('#email').waitFor(); await capture(view,prefix+'-people-empty');
+  await view.goto(url); await view.locator('#email:enabled').waitFor(); await capture(view,prefix+'-people-empty');
   await view.unroute('**/example/people/members');
   await view.route('**/example/people/members', route => route.fulfill({ status: 403, json: { message: 'Not allowed' } }));
   await view.goto(url); await view.locator('[data-slot="error-page"]').waitFor(); await capture(view,prefix+'-people-refused');

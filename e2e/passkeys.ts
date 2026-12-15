@@ -33,8 +33,10 @@ INSERT INTO membership(site_slug,user_id,role) VALUES ('example','passkey-owner'
 
     const text = accountCopy.en;
     await page.goto(origin + '/account?site=example&lang=en');
+    // The section heading is on the page from the start; its list fills in once the session is restored.
     await page.getByRole('heading', { name: text.passkeys, exact: true }).waitFor();
-    check('P-2: Account lists no passkey yet', await page.getByText(text.passkeysNone, { exact: true }).isVisible());
+    await page.getByText(text.passkeysNone, { exact: true }).waitFor();
+    check('P-2: Account lists no passkey yet', await page.locator('.passkey-list li').count() === 0);
     await page.getByRole('button', { name: text.passkeyAdd, exact: true }).click();
     await page.getByRole('heading', { name: text.confirmTitle, exact: true }).waitFor();
     check('P-2: adding a passkey asks to confirm by email first', (await page.locator('.confirm-step').innerText()).includes(EMAIL));

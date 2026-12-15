@@ -1,15 +1,17 @@
 <script lang="ts">
-  import { onMount, tick, untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { encode } from 'uqr';
   import { Button } from '@yesid/ui/button';
   import { Card } from '@yesid/ui/card';
   import { Input } from '@yesid/ui/input';
+  import { Skeleton } from '@yesid/ui/skeleton';
+  import { CopyButton, StatusDot } from '@yesid/ui/brand';
   import { copy, accountCopy, type Locale } from './copy.ts';
   import { browserWebAuthn, passkeysAvailable } from './passkey.ts';
   import { browserStorage } from './step.ts';
   import { createSecurityController, type PasskeyRow, type SecurityState } from './security-controller.ts';
 
-  let { slug, locale }: { slug: string; locale: Locale } = $props();
+  let { slug, locale, ready }: { slug: string; locale: Locale; ready: boolean } = $props();
   const common = $derived(copy[locale]), text = $derived(accountCopy[locale]);
   // The page reads its Site and language once; a change reloads it.
   const controller = createSecurityController({
@@ -18,7 +20,7 @@
     localStorage: browserStorage('localStorage'), replace: url => location.replace(url)
   }, value => { view = value; });
 
-  let view = $state<SecurityState>(controller.state), code = $state(''), setupCode = $state(''), newPassword = $state(''), editingPassword = $state(false), copied = $state(false);
+  let view = $state<SecurityState>(controller.state), code = $state(''), setupCode = $state(''), newPassword = $state(''), editingPassword = $state(false);
   let newPhone = $state(''), phoneCode = $state(''), editingPhone = $state(false);
   let codeInput = $state<HTMLInputElement | null>(null), sendButton = $state<HTMLButtonElement | null>(null), setupInput = $state<HTMLInputElement | null>(null), passwordInput = $state<HTMLInputElement | null>(null);
   let phoneInput = $state<HTMLInputElement | null>(null), phoneCodeInput = $state<HTMLInputElement | null>(null);
@@ -35,6 +37,16 @@
     const path = matrix.data.flatMap((row, y) => row.flatMap((on, x) => on ? [`M${x} ${y}h1v1h-1z`] : [])).join('');
     return { size: matrix.size, path };
   });
+  /** The Confirmation opens inside the section whose change asked for it. */
+  const confirmIn = $derived.by(() => {
+    const kind = view.confirm?.pending.kind;
+    if (!kind) return undefined;
+    return kind === 'add' || kind === 'remove' ? 'passkeys' : kind === 'password' || kind === 'passwordRemove' ? 'password' : kind.startsWith('phone') ? 'phone' : 'twoStep';
+  });
+
+  // Account restores the session first (A-1); the sections wait for it with their place already held.
+  let started = false;
+  $effect(() => { if (ready && !started) { started = true; void controller.load(); } });
 
   async function ask(action: () => Promise<void>) {
     await action(); await tick();
@@ -71,159 +83,192 @@
     if (result === 'invalid') { await tick(); phoneCodeInput?.focus(); phoneCodeInput?.select(); }
     else if (result === 'done') { phoneCode = ''; newPhone = ''; }
   }
-  async function copyCodes() {
-    try { await navigator.clipboard.writeText((view.recoveryCodes ?? []).join('\n')); copied = true; } catch { copied = false; }
-  }
-  onMount(() => { void controller.load(); });
 </script>
-<section class="account-section" aria-labelledby="passkeys-heading">
-  <h2 id="passkeys-heading">{text.passkeys}</h2>
-  <p class="lead">{text.passkeysLead}</p>
-  <Card edge="neutral" textSize="inherit" class="form-card">
+
+{#snippet pending()}
+  <Skeleton class="skeleton-action" />
+{/snippet}
+
+{#snippet confirmation()}
+  {#if view.confirm}
+    <div class="confirm-step" role="group" aria-labelledby="confirm-heading">
+      <h3 id="confirm-heading">{text.confirmTitle}</h3>
+      {#if view.confirm.stage === 'send'}
+        <p>{text.confirmLead.replace('{email}', view.email)}</p>
+        <div class="card-actions"><Button size="cta" disabled={view.busy} bind:ref={sendButton} onclick={() => void send()}>{text.confirmSend}</Button></div>
+      {:else}
+        {#if view.twoStep === 'on'}<p>{text.confirmAppLead}</p>{/if}
+        <form onsubmit={event => { event.preventDefault(); void confirm(); }}>
+          <div class="field">
+            <label for="security-code">{view.twoStep === 'on' ? common.secondCode : common.code}</label>
+            <Input id="security-code" name="security-code" textSize="body" inputmode={view.twoStep === 'on' ? 'text' : 'numeric'} autocomplete="one-time-code" autocapitalize="none" spellcheck={false} disabled={view.busy}
+              aria-describedby={view.confirm.fieldMessage ? 'security-code-error' : undefined} invalid={Boolean(view.confirm.fieldMessage)} bind:value={code} bind:ref={codeInput} />
+            {#key view.confirm.codeAttempt}{#if view.confirm.fieldMessage}<p id="security-code-error" class="field-error" role="alert">{view.confirm.fieldMessage}</p>{/if}{/key}
+          </div>
+          <div class="card-actions"><Button type="submit" size="cta" disabled={view.busy}>{text.confirmAction}</Button></div>
+        </form>
+      {/if}
+      <div class="step-actions">
+        {#if view.confirm.stage === 'code' && view.twoStep !== 'on'}<Button type="button" variant="ghost" class="quiet-action" wrap disabled={view.busy} onclick={() => void send()}>{common.resend}</Button>{/if}
+        <Button type="button" variant="ghost" class="quiet-action" wrap disabled={view.busy} onclick={() => controller.cancel()}>{text.confirmCancel}</Button>
+      </div>
+    </div>
+  {/if}
+{/snippet}
+
+<Card edge="neutral" textSize="inherit" class="settings-card">
+  <section class="settings-body" aria-labelledby="passkeys-heading">
+    <h2 id="passkeys-heading">{text.passkeys}</h2>
+    <p class="lead">{text.passkeysLead}</p>
     {#if !view.loaded}
-      <p role="status">{view.failed ? '' : text.loading}</p>
+      {#if !view.failed}{@render pending()}{/if}
     {:else}
       {#if view.passkeys.length}
         <ul class="passkey-list">
           {#each view.passkeys as row (row.id)}
             <li>
               <div class="passkey-meta"><strong>{label(row)}</strong><span>{added(row)}{row.backedUp ? ' · ' + text.passkeySynced : ''}</span></div>
-              <Button variant="ghost" wrap disabled={view.busy} aria-label={text.passkeyRemoveLabel.replace('{name}', label(row))} onclick={() => ask(() => controller.remove(row.id))}>{text.passkeyRemove}</Button>
+              <Button variant="ghost" class="quiet-action" wrap disabled={view.busy} aria-label={text.passkeyRemoveLabel.replace('{name}', label(row))} onclick={() => ask(() => controller.remove(row.id))}>{text.passkeyRemove}</Button>
             </li>
           {/each}
         </ul>
       {:else}
-        <p>{text.passkeysNone}</p>
+        <p class="settings-note">{text.passkeysNone}</p>
       {/if}
-      <Button size="cta" variant="outline" wrap disabled={view.busy || !!view.confirm || !!view.setup} onclick={() => ask(() => controller.add())}>{view.adding ? text.passkeyAdding : text.passkeyAdd}</Button>
+      <div class="card-actions"><Button size="cta" variant="outline" wrap disabled={view.busy || !!view.confirm || !!view.setup} onclick={() => ask(() => controller.add())}>{view.adding ? text.passkeyAdding : text.passkeyAdd}</Button></div>
+      {#if confirmIn === 'passkeys'}{@render confirmation()}{/if}
     {/if}
-  </Card>
-</section>
+  </section>
+</Card>
 
-{#if view.loaded}
-  <section class="account-section" aria-labelledby="two-step-heading">
+<Card edge="neutral" textSize="inherit" class="settings-card">
+  <section class="settings-body" aria-labelledby="two-step-heading">
     <h2 id="two-step-heading">{text.twoStep}</h2>
     <p class="lead">{text.twoStepLead}</p>
-    <Card edge="neutral" textSize="inherit" class="form-card">
-      {#if view.recoveryCodes}
-        <div class="confirm-step" role="group" aria-labelledby="recovery-heading">
-          <h3 id="recovery-heading">{text.recoveryTitle}</h3>
-          <p>{text.recoveryLead}</p>
-          <ul class="recovery-codes">{#each view.recoveryCodes as recoveryCode}<li>{recoveryCode}</li>{/each}</ul>
-          <div class="step-actions">
-            <Button type="button" variant="ghost" wrap onclick={() => void copyCodes()}>{copied ? text.recoveryCopied : text.recoveryCopy}</Button>
-            <Button type="button" wrap onclick={() => { copied = false; controller.dismissRecovery(); }}>{text.recoverySaved}</Button>
+    {#if !view.loaded}
+      {#if !view.failed}{@render pending()}{/if}
+    {:else if view.recoveryCodes}
+      <div class="confirm-step" role="group" aria-labelledby="recovery-heading">
+        <h3 id="recovery-heading">{text.recoveryTitle}</h3>
+        <p>{text.recoveryLead}</p>
+        <ul class="recovery-codes">{#each view.recoveryCodes as recoveryCode}<li>{recoveryCode}</li>{/each}</ul>
+        <div class="card-actions">
+          <Button type="button" size="cta" wrap onclick={() => controller.dismissRecovery()}>{text.recoverySaved}</Button>
+          <CopyButton text={view.recoveryCodes.join('\n')} label={text.recoveryCopy} copiedLabel={text.recoveryCopied} />
+        </div>
+      </div>
+    {:else if view.setup}
+      <div class="confirm-step" role="group" aria-labelledby="setup-heading">
+        <h3 id="setup-heading">{text.twoStepTurnOn}</h3>
+        <p>{text.scanLead}</p>
+        <div class="setup-grid">
+          {#if qr}<svg class="totp-qr" viewBox="0 0 {qr.size} {qr.size}" role="img" aria-label={text.scanLead} shape-rendering="crispEdges"><rect width={qr.size} height={qr.size} fill="#fff" /><path d={qr.path} fill="#000" /></svg>{/if}
+          <div class="setup-form">
+            <p class="totp-secret">{text.secretLabel} <code>{view.setup.secret.match(/.{1,4}/g)?.join(' ')}</code></p>
+            <form onsubmit={event => { event.preventDefault(); void finishSetup(); }}>
+              <div class="field">
+                <label for="setup-code">{text.setupCode}</label>
+                <Input id="setup-code" name="setup-code" textSize="body" inputmode="numeric" autocomplete="one-time-code" disabled={view.busy}
+                  aria-describedby={view.setup.fieldMessage ? 'setup-code-error' : undefined} invalid={Boolean(view.setup.fieldMessage)} bind:value={setupCode} bind:ref={setupInput} />
+                {#key view.setup.codeAttempt}{#if view.setup.fieldMessage}<p id="setup-code-error" class="field-error" role="alert">{view.setup.fieldMessage}</p>{/if}{/key}
+              </div>
+              <div class="card-actions"><Button type="submit" size="cta" disabled={view.busy}>{text.confirmAction}</Button></div>
+            </form>
           </div>
         </div>
-      {:else if view.setup}
-        <div class="confirm-step" role="group" aria-labelledby="setup-heading">
-          <h3 id="setup-heading">{text.twoStepTurnOn}</h3>
-          <p>{text.scanLead}</p>
-          {#if qr}<svg class="totp-qr" viewBox="0 0 {qr.size} {qr.size}" role="img" aria-label={text.scanLead} shape-rendering="crispEdges"><rect width={qr.size} height={qr.size} fill="#fff" /><path d={qr.path} fill="#000" /></svg>{/if}
-          <p class="totp-secret">{text.secretLabel} <code>{view.setup.secret.match(/.{1,4}/g)?.join(' ')}</code></p>
-          <form onsubmit={event => { event.preventDefault(); void finishSetup(); }}>
-            <label for="setup-code">{text.setupCode}</label>
-            <Input id="setup-code" name="setup-code" textSize="body" inputmode="numeric" autocomplete="one-time-code" disabled={view.busy}
-              aria-describedby={view.setup.fieldMessage ? 'setup-code-error' : undefined} invalid={Boolean(view.setup.fieldMessage)} bind:value={setupCode} bind:ref={setupInput} />
-            {#key view.setup.codeAttempt}{#if view.setup.fieldMessage}<p id="setup-code-error" role="alert">{view.setup.fieldMessage}</p>{/if}{/key}
-            <Button type="submit" size="cta" disabled={view.busy}>{text.confirmAction}</Button>
-          </form>
-          <div class="step-actions"><Button type="button" variant="ghost" wrap disabled={view.busy} onclick={() => controller.cancel()}>{text.confirmCancel}</Button></div>
-        </div>
-      {:else if view.twoStep === 'on'}
-        <p>{text.twoStepIsOn} {text.recoveryLeft.replace('{n}', String(view.recoveryLeft))}</p>
-        <div class="step-actions">
-          <Button type="button" variant="ghost" wrap disabled={view.busy || !!view.confirm} onclick={() => ask(() => controller.renewRecovery())}>{text.recoveryRenew}</Button>
-          <Button type="button" variant="ghost" wrap disabled={view.busy || !!view.confirm} onclick={() => ask(() => controller.turnOffTwoStep())}>{text.twoStepTurnOff}</Button>
-        </div>
-      {:else}
-        <Button size="cta" variant="outline" wrap disabled={view.busy || !!view.confirm} onclick={() => ask(() => controller.startTwoStep())}>{text.twoStepTurnOn}</Button>
-      {/if}
-    </Card>
+        <div class="step-actions"><Button type="button" variant="ghost" class="quiet-action" wrap disabled={view.busy} onclick={() => controller.cancel()}>{text.confirmCancel}</Button></div>
+      </div>
+    {:else if view.twoStep === 'on'}
+      <p class="settings-state"><StatusDot color="green" />{text.twoStepIsOn} {text.recoveryLeft.replace('{n}', String(view.recoveryLeft))}</p>
+      <div class="step-actions">
+        <Button type="button" variant="ghost" class="quiet-action" wrap disabled={view.busy || !!view.confirm} onclick={() => ask(() => controller.renewRecovery())}>{text.recoveryRenew}</Button>
+        <Button type="button" variant="ghost" class="quiet-action" wrap disabled={view.busy || !!view.confirm} onclick={() => ask(() => controller.turnOffTwoStep())}>{text.twoStepTurnOff}</Button>
+      </div>
+    {:else}
+      <div class="card-actions"><Button size="cta" variant="outline" wrap disabled={view.busy || !!view.confirm} onclick={() => ask(() => controller.startTwoStep())}>{text.twoStepTurnOn}</Button></div>
+    {/if}
+    {#if confirmIn === 'twoStep'}{@render confirmation()}{/if}
   </section>
+</Card>
 
-  <section class="account-section" aria-labelledby="password-heading">
+<Card edge="neutral" textSize="inherit" class="settings-card">
+  <section class="settings-body" aria-labelledby="password-heading">
     <h2 id="password-heading">{text.passwordHeading}</h2>
     <p class="lead">{text.passwordLead}</p>
-    <Card edge="neutral" textSize="inherit" class="form-card">
-      {#if view.password}<p>{text.passwordIsSet}</p>{/if}
+    {#if !view.loaded}
+      {#if !view.failed}{@render pending()}{/if}
+    {:else}
+      {#if view.password}<p class="settings-state"><StatusDot color="green" />{text.passwordIsSet}</p>{/if}
       {#if editingPassword}
         <form onsubmit={event => { event.preventDefault(); void savePassword(); }}>
-          <label for="new-password">{text.passwordNew}</label>
-          <Input id="new-password" name="new-password" type="password" textSize="body" autocomplete="new-password" minlength={12} maxlength={128} required disabled={view.busy}
-            aria-describedby={view.passwordMessage ? 'password-hint password-error' : 'password-hint'} invalid={Boolean(view.passwordMessage)} bind:value={newPassword} bind:ref={passwordInput} />
-          <p id="password-hint" class="field-hint">{text.passwordHint}</p>
-          {#if view.passwordMessage}<p id="password-error" role="alert">{view.passwordMessage}</p>{/if}
-          <Button type="submit" size="cta" disabled={view.busy}>{text.passwordSave}</Button>
+          <div class="field">
+            <label for="new-password">{text.passwordNew}</label>
+            <Input id="new-password" name="new-password" type="password" textSize="body" autocomplete="new-password" minlength={12} maxlength={128} required disabled={view.busy}
+              aria-describedby={view.passwordMessage ? 'password-hint password-error' : 'password-hint'} invalid={Boolean(view.passwordMessage)} bind:value={newPassword} bind:ref={passwordInput} />
+            <p id="password-hint" class="field-hint">{text.passwordHint}</p>
+            {#if view.passwordMessage}<p id="password-error" class="field-error" role="alert">{view.passwordMessage}</p>{/if}
+          </div>
+          <div class="card-actions">
+            <Button type="submit" size="cta" disabled={view.busy}>{text.passwordSave}</Button>
+            <Button type="button" variant="ghost" class="quiet-action" wrap disabled={view.busy} onclick={() => { editingPassword = false; newPassword = ''; }}>{text.confirmCancel}</Button>
+          </div>
         </form>
-        <div class="step-actions"><Button type="button" variant="ghost" wrap disabled={view.busy} onclick={() => { editingPassword = false; newPassword = ''; }}>{text.confirmCancel}</Button></div>
       {:else}
-        <Button type="button" size="cta" variant="outline" wrap disabled={view.busy || !!view.confirm} onclick={() => void editPassword()}>{view.password ? text.passwordChange : text.passwordAdd}</Button>
-        {#if view.password}<div class="step-actions"><Button type="button" variant="ghost" wrap disabled={view.busy || !!view.confirm} onclick={() => ask(() => controller.removePassword())}>{text.passwordRemove}</Button></div>{/if}
+        <div class="card-actions">
+          <Button type="button" size="cta" variant="outline" wrap disabled={view.busy || !!view.confirm} onclick={() => void editPassword()}>{view.password ? text.passwordChange : text.passwordAdd}</Button>
+          {#if view.password}<Button type="button" variant="ghost" class="quiet-action" wrap disabled={view.busy || !!view.confirm} onclick={() => ask(() => controller.removePassword())}>{text.passwordRemove}</Button>{/if}
+        </div>
       {/if}
-    </Card>
+      {#if confirmIn === 'password'}{@render confirmation()}{/if}
+    {/if}
   </section>
+</Card>
 
-  {#if view.sms || view.phone}
-    <section class="account-section" aria-labelledby="phone-heading">
+{#if view.sms || view.phone}
+  <Card edge="neutral" textSize="inherit" class="settings-card">
+    <section class="settings-body" aria-labelledby="phone-heading">
       <h2 id="phone-heading">{text.phoneHeading}</h2>
       <p class="lead">{text.phoneLead}</p>
-      <Card edge="neutral" textSize="inherit" class="form-card">
-        {#if view.phone}<p>{text.phoneCurrent.replace('{phone}', view.phone)}</p>{/if}
-        {#if view.phoneSetup}
-          <div class="confirm-step" role="group" aria-labelledby="phone-heading">
-            <p>{text.phoneCodeLead}</p>
-            <form onsubmit={event => { event.preventDefault(); void finishPhone(); }}>
+      {#if view.phone}<p class="settings-state"><StatusDot color="green" />{text.phoneCurrent.replace('{phone}', view.phone)}</p>{/if}
+      {#if view.phoneSetup}
+        <div class="confirm-step" role="group" aria-labelledby="phone-heading">
+          <p>{text.phoneCodeLead}</p>
+          <form onsubmit={event => { event.preventDefault(); void finishPhone(); }}>
+            <div class="field">
               <label for="phone-code">{common.code}</label>
               <Input id="phone-code" name="phone-code" textSize="body" inputmode="numeric" autocomplete="one-time-code" disabled={view.busy}
                 aria-describedby={view.phoneSetup.fieldMessage ? 'phone-code-error' : undefined} invalid={Boolean(view.phoneSetup.fieldMessage)} bind:value={phoneCode} bind:ref={phoneCodeInput} />
-              {#key view.phoneSetup.codeAttempt}{#if view.phoneSetup.fieldMessage}<p id="phone-code-error" role="alert">{view.phoneSetup.fieldMessage}</p>{/if}{/key}
+              {#key view.phoneSetup.codeAttempt}{#if view.phoneSetup.fieldMessage}<p id="phone-code-error" class="field-error" role="alert">{view.phoneSetup.fieldMessage}</p>{/if}{/key}
+            </div>
+            <div class="card-actions">
               <Button type="submit" size="cta" disabled={view.busy}>{text.confirmAction}</Button>
-            </form>
-            <div class="step-actions"><Button type="button" variant="ghost" wrap disabled={view.busy} onclick={() => { phoneCode = ''; controller.cancel(); }}>{text.confirmCancel}</Button></div>
-          </div>
-        {:else if editingPhone}
-          <form onsubmit={event => { event.preventDefault(); void requestPhoneCode(); }}>
+              <Button type="button" variant="ghost" class="quiet-action" wrap disabled={view.busy} onclick={() => { phoneCode = ''; controller.cancel(); }}>{text.confirmCancel}</Button>
+            </div>
+          </form>
+        </div>
+      {:else if editingPhone}
+        <form onsubmit={event => { event.preventDefault(); void requestPhoneCode(); }}>
+          <div class="field">
             <label for="new-phone">{text.phoneNew}</label>
             <Input id="new-phone" name="new-phone" type="tel" textSize="body" inputmode="tel" autocomplete="tel" required disabled={view.busy}
               aria-describedby={view.phoneMessage ? 'new-phone-hint new-phone-error' : 'new-phone-hint'} invalid={Boolean(view.phoneMessage)} bind:value={newPhone} bind:ref={phoneInput} />
             <p id="new-phone-hint" class="field-hint">{common.phoneHint}</p>
-            {#if view.phoneMessage}<p id="new-phone-error" role="alert">{view.phoneMessage}</p>{/if}
+            {#if view.phoneMessage}<p id="new-phone-error" class="field-error" role="alert">{view.phoneMessage}</p>{/if}
+          </div>
+          <div class="card-actions">
             <Button type="submit" size="cta" disabled={view.busy}>{text.phoneSendCode}</Button>
-          </form>
-          <div class="step-actions"><Button type="button" variant="ghost" wrap disabled={view.busy} onclick={() => { editingPhone = false; newPhone = ''; controller.cancel(); }}>{text.confirmCancel}</Button></div>
-        {:else}
+            <Button type="button" variant="ghost" class="quiet-action" wrap disabled={view.busy} onclick={() => { editingPhone = false; newPhone = ''; controller.cancel(); }}>{text.confirmCancel}</Button>
+          </div>
+        </form>
+      {:else}
+        <div class="card-actions">
           {#if view.sms}<Button type="button" size="cta" variant="outline" wrap disabled={view.busy || !!view.confirm || !!view.setup} onclick={() => void editPhone()}>{view.phone ? text.phoneChange : text.phoneAdd}</Button>{/if}
-          {#if view.phone}<div class="step-actions"><Button type="button" variant="ghost" wrap disabled={view.busy || !!view.confirm || !!view.setup} onclick={() => ask(() => controller.removePhone())}>{text.phoneRemove}</Button></div>{/if}
-        {/if}
-      </Card>
-    </section>
-  {/if}
-
-  {#if view.confirm}
-    <section class="account-section" aria-labelledby="confirm-heading">
-      <Card edge="neutral" textSize="inherit" class="form-card">
-        <div class="confirm-step" role="group" aria-labelledby="confirm-heading">
-          <h3 id="confirm-heading">{text.confirmTitle}</h3>
-          {#if view.confirm.stage === 'send'}
-            <p>{text.confirmLead.replace('{email}', view.email)}</p>
-            <Button size="cta" disabled={view.busy} bind:ref={sendButton} onclick={() => void send()}>{text.confirmSend}</Button>
-          {:else}
-            {#if view.twoStep === 'on'}<p>{text.confirmAppLead}</p>{/if}
-            <form onsubmit={event => { event.preventDefault(); void confirm(); }}>
-              <label for="security-code">{view.twoStep === 'on' ? common.secondCode : common.code}</label>
-              <Input id="security-code" name="security-code" textSize="body" inputmode={view.twoStep === 'on' ? 'text' : 'numeric'} autocomplete="one-time-code" autocapitalize="none" spellcheck={false} disabled={view.busy}
-                aria-describedby={view.confirm.fieldMessage ? 'security-code-error' : undefined} invalid={Boolean(view.confirm.fieldMessage)} bind:value={code} bind:ref={codeInput} />
-              {#key view.confirm.codeAttempt}{#if view.confirm.fieldMessage}<p id="security-code-error" role="alert">{view.confirm.fieldMessage}</p>{/if}{/key}
-              <Button type="submit" size="cta" disabled={view.busy}>{text.confirmAction}</Button>
-            </form>
-            {#if view.twoStep !== 'on'}<div class="step-actions"><Button type="button" variant="ghost" wrap disabled={view.busy} onclick={() => void send()}>{common.resend}</Button></div>{/if}
-          {/if}
-          <div class="step-actions"><Button type="button" variant="ghost" wrap disabled={view.busy} onclick={() => controller.cancel()}>{text.confirmCancel}</Button></div>
+          {#if view.phone}<Button type="button" variant="ghost" class="quiet-action" wrap disabled={view.busy || !!view.confirm || !!view.setup} onclick={() => ask(() => controller.removePhone())}>{text.phoneRemove}</Button>{/if}
         </div>
-      </Card>
+      {/if}
+      {#if confirmIn === 'phone'}{@render confirmation()}{/if}
     </section>
-  {/if}
+  </Card>
 {/if}
 <p role="status" class="security-message state-panel">{view.message}</p>
-{#if view.failed && !view.loaded}<Button onclick={() => void controller.load()} disabled={view.busy}>{text.retry}</Button>{/if}
+{#if view.failed && !view.loaded}<div class="card-actions"><Button size="cta" onclick={() => void controller.load()} disabled={view.busy}>{text.retry}</Button></div>{/if}

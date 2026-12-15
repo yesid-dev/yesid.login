@@ -16,7 +16,6 @@
 <svelte:head><title>{text.title} | yesid.dev</title></svelte:head>
 <Chrome {locale}>
   <main id="main" class="legal-screen" tabindex="-1" data-testid="page-legal">
-    <a href={'/?lang=' + locale}>{legalLabels[locale].back}</a>
     <ReadingFrame title={text.title} updated={{ datetime: LEGAL_UPDATED, label: text.updatedLabel, text: legalDate(locale) }}>
       {#snippet summary()}<p>{@html legalIntro(text)}</p>{/snippet}
       {#snippet contents()}<nav class="legal-toc" aria-label={legalLabels[locale].contents}><p>{legalLabels[locale].contents}</p>{@html legalContents(text.sections)}</nav>{/snippet}
