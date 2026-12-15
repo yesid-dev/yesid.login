@@ -28,7 +28,7 @@ const commit = (repo = 'a', branch = 'main') => ({
 });
 beforeEach(() => {
   ({ db, d1 } = createTestDb());
-  db.exec(`INSERT INTO user VALUES ('a-user','A','a@example.test',1,NULL,0,0),('b-user','B','b@example.test',1,NULL,0,0);
+  db.exec(`INSERT INTO user (id,name,email,emailVerified,image,createdAt,updatedAt) VALUES ('a-user','A','a@example.test',1,NULL,0,0),('b-user','B','b@example.test',1,NULL,0,0);
     INSERT INTO site (slug,owner,repo,branch,label,installation_id) VALUES ('a','owner','a','main','Site A','fake-a'),('b','owner','b','draft','Site B','fake-b');
     INSERT INTO membership (site_slug,user_id,role) VALUES ('a','a-user','owner'),('b','b-user','employee')`);
   calls = [];
@@ -205,7 +205,7 @@ test('removal protects Owner and IT, preserves other sites, and revokes final se
   expect(db.query("SELECT * FROM people_log WHERE action='remove'").all()).toHaveLength(2);
 });
 test('capacity and hourly limits hold and no-op remains harmless at either limit', async () => {
-  for (let i = 0; i < 24; i++) db.exec(`INSERT INTO user VALUES ('p${i}','P','p${i}@example.test',1,NULL,0,0); INSERT INTO membership (site_slug,user_id,role,created_at) VALUES ('a','p${i}','employee',datetime('now'));`);
+  for (let i = 0; i < 24; i++) db.exec(`INSERT INTO user (id,name,email,emailVerified,image,createdAt,updatedAt) VALUES ('p${i}','P','p${i}@example.test',1,NULL,0,0); INSERT INTO membership (site_slug,user_id,role,created_at) VALUES ('a','p${i}','employee',datetime('now'));`);
   expect((await manage(undefined, 'POST', { email: 'extra@example.test' })).status).toBe(409);
   expect((await manage(undefined, 'POST', { email: 'a@example.test' })).status).toBe(200);
   db.exec("DELETE FROM membership WHERE user_id LIKE 'p%'");

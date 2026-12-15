@@ -1,3 +1,4 @@
+import { normalizePhone } from '../src/phone.ts';
 import { CODE_TTL_MS, validSlug } from '../src/shared.ts';
 import type { Locale, Message } from './copy.ts';
 import type { PasskeyOutcome } from './passkey.ts';
@@ -11,7 +12,8 @@ type Site = { slug: string; label: string };
 export type Handover = { retry: () => void; dispose: () => void };
 export type State = {
   step: 'ask' | 'enter' | 'second' | 'sites' | 'loadingSites' | 'sitesFailure' | 'opening';
-  busy: boolean; email: string; expired: boolean; expiresAt: number; storageWarning: boolean; codeAttempt: number;
+  channel: 'email' | 'sms';
+  busy: boolean; email: string; phone: string; expired: boolean; expiresAt: number; storageWarning: boolean; codeAttempt: number;
   empty?: boolean; switching?: boolean; opening?: string; openError?: string;
   operation?: 'send' | 'verify' | 'passkey' | 'password' | 'second'; retryMinutes?: number; sentAt?: number; message?: Message; sites: Site[];
 };
@@ -38,8 +40,8 @@ class LoginController {
     const pending = ports.sessionStorage ? readStep(ports.sessionStorage, this.now()) : undefined;
     const expired = !!pending && this.now() >= pending.expiresAt;
     this.state = pending
-      ? { step: 'enter', busy: false, email: pending.email, expired, expiresAt: pending.expiresAt, sentAt: pending.sentAt, storageWarning: false, codeAttempt: 0, message: 'neutral', sites: [] }
-      : { step: 'ask', busy: false, email: '', expired: false, expiresAt: 0, storageWarning: false, codeAttempt: 0, sites: [] };
+      ? { step: 'enter', channel: 'email', busy: false, email: pending.email, phone: '', expired, expiresAt: pending.expiresAt, sentAt: pending.sentAt, storageWarning: false, codeAttempt: 0, message: 'neutral', sites: [] }
+      : { step: 'ask', channel: 'email', busy: false, email: '', phone: '', expired: false, expiresAt: 0, storageWarning: false, codeAttempt: 0, sites: [] };
     if (pending && !expired) this.armExpiry(pending.expiresAt);
   }
 
@@ -84,7 +86,7 @@ class LoginController {
   private sessionEnded() {
     try { this.ports.storage.removeItem(siteKey(this.requested)); } catch { /* Server session has ended. */ }
     this.token = ''; this.dispose();
-    this.emit({ step: 'ask', sites: [], switching: false, message: 'sessionEnded', opening: undefined, openError: undefined });
+    this.emit({ step: 'ask', channel: 'email', sites: [], switching: false, message: 'sessionEnded', opening: undefined, openError: undefined });
   }
 
   back() {
@@ -143,7 +145,7 @@ class LoginController {
     this.emit({ busy: true });
     try { await work(); }
     catch (error) {
-      const known: Message[] = ['sitesError', 'sendError', 'invalid', 'checkError', 'passwordInvalid', 'secondInvalid'];
+      const known: Message[] = ['sitesError', 'sendError', 'invalid', 'smsInvalid', 'checkError', 'passwordInvalid', 'secondInvalid'];
       this.emit({ message: error instanceof Error && known.includes(error.message as Message) ? error.message as Message : fallback });
     } finally { this.emit({ busy: false }); }
   }
@@ -176,9 +178,56 @@ class LoginController {
       }
       if (!expired) this.armExpiry(expiresAt); else this.stopExpiry();
       succeeded = true;
-      this.emit({ step: 'enter', email: sentEmail, sentAt, expiresAt, expired, storageWarning, message: resending ? 'resent' : 'neutral' });
+      this.emit({ step: 'enter', channel: 'email', email: sentEmail, sentAt, expiresAt, expired, storageWarning, message: resending ? 'resent' : 'neutral' });
     }, 'sendError');
     return succeeded;
+  }
+
+  /** M-1, M-3: sends a 6-digit SMS code to a normalized +1 number, keeping the number in memory only. */
+  async sendSms(phone: string, locale: Locale, resending = false): Promise<boolean> {
+    if (this.state.busy) return false;
+    const normalized = normalizePhone(phone);
+    if (!normalized) { this.emit({ message: 'phoneInvalid', retryMinutes: undefined }); return false; }
+    let succeeded = false;
+    this.emit({ operation: 'send', message: undefined, retryMinutes: undefined });
+    await this.attempt(async () => {
+      const sentAt = this.now();
+      const response = await this.ports.fetch('/auth/sms/send', {
+        method: 'POST', body: JSON.stringify({ phone: normalized }),
+        headers: { 'Content-Type': 'application/json', 'X-Login-Language': locale }
+      });
+      if (response.status === 429) { this.emit({ message: 'rate', retryMinutes: retryMinutes(response) }); return; }
+      if (response.status === 400) { this.emit({ message: 'phoneInvalid' }); return; }
+      if (!response.ok) throw Error('sendError');
+      this.clearPending();
+      const expiresAt = sentAt + CODE_TTL_MS, expired = this.now() >= expiresAt;
+      if (!expired) this.armExpiry(expiresAt); else this.stopExpiry();
+      succeeded = true;
+      this.emit({ step: 'enter', channel: 'sms', phone: normalized, sentAt, expiresAt, expired, storageWarning: false, message: resending ? 'smsResent' : 'smsNeutral' });
+    }, 'sendError');
+    return succeeded;
+  }
+
+  /** M-2: checks a 6-digit SMS code, then runs the second step or loads the Site list. */
+  verifySms(phone: string, code: string) {
+    if (this.state.busy) return Promise.resolve();
+    if (this.state.expiresAt && this.now() >= this.state.expiresAt) { this.expire(); return Promise.resolve(); }
+    if (this.state.expired) return Promise.resolve();
+    const normalizedCode = normalizeCode(code), codeAttempt = this.state.codeAttempt + 1;
+    if (normalizedCode === undefined) { this.emit({ codeAttempt, message: 'smsFormat' }); return Promise.resolve(); }
+    const normalizedPhone = normalizePhone(phone) ?? this.state.phone;
+    this.emit({ codeAttempt, operation: 'verify', message: undefined, retryMinutes: undefined });
+    return this.attempt(async () => {
+      const response = await this.ports.fetch('/auth/sms/sign-in', {
+        method: 'POST', body: JSON.stringify({ phone: normalizedPhone, code: normalizedCode }),
+        headers: { 'Content-Type': 'application/json' }
+      });
+      if (response.status === 429) { this.emit({ message: 'rate', retryMinutes: retryMinutes(response) }); return; }
+      if (response.status === 400) throw Error('smsInvalid');
+      const value = response.ok ? response.headers.get('set-auth-token') : null;
+      if (!value) throw Error('checkError');
+      await this.signedIn(response, value);
+    }, 'checkError');
   }
 
   /**

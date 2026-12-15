@@ -88,6 +88,11 @@ const securityNotices = {
     fr: ['Vérification en deux étapes désactivée', 'La vérification en deux étapes a été désactivée pour votre compte. Si ce n’est pas vous, contactez la personne responsable de votre site.'],
     en: ['Two-step verification turned off', 'Two-step verification was turned off for your account. If this was not you, contact the person responsible for your site.'],
     es: ['Verificación en dos pasos desactivada', 'Se desactivó la verificación en dos pasos de tu cuenta. Si no fuiste tú, contacta a la persona responsable de tu sitio.']
+  },
+  'phone-added': {
+    fr: ['Numéro de téléphone ajouté', 'Un numéro de téléphone a été ajouté à votre compte pour recevoir des codes par texto. Si ce n’est pas vous, connectez-vous avec un code par courriel, retirez-le sur votre page Compte et contactez la personne responsable de votre site.'],
+    en: ['Phone number added', 'A phone number was added to your account for sign-in codes by text message. If this was not you, sign in with an email code, remove it on your Account page and contact the person responsible for your site.'],
+    es: ['Número de teléfono agregado', 'Se agregó un número de teléfono a tu cuenta para recibir códigos por mensaje de texto. Si no fuiste tú, inicia sesión con un código por correo, quítalo en tu página Cuenta y contacta a la persona responsable de tu sitio.']
   }
 } as const;
 export type SecurityNotice = keyof typeof securityNotices;

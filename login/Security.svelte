@@ -19,7 +19,9 @@
   }, value => { view = value; });
 
   let view = $state<SecurityState>(controller.state), code = $state(''), setupCode = $state(''), newPassword = $state(''), editingPassword = $state(false), copied = $state(false);
+  let newPhone = $state(''), phoneCode = $state(''), editingPhone = $state(false);
   let codeInput = $state<HTMLInputElement | null>(null), sendButton = $state<HTMLButtonElement | null>(null), setupInput = $state<HTMLInputElement | null>(null), passwordInput = $state<HTMLInputElement | null>(null);
+  let phoneInput = $state<HTMLInputElement | null>(null), phoneCodeInput = $state<HTMLInputElement | null>(null);
   const dates = $derived(new Intl.DateTimeFormat(locale === 'en' ? 'en-CA' : locale === 'es' ? 'es-CO' : 'fr-CA', { dateStyle: 'medium' }));
   const label = (row: PasskeyRow) => row.name || text.passkeyDefault;
   const added = (row: PasskeyRow) => {
@@ -39,12 +41,13 @@
     if (view.confirm?.stage === 'send') sendButton?.focus();
     else if (view.confirm?.stage === 'code') codeInput?.focus();
     else if (view.setup) setupInput?.focus();
+    else if (view.phoneSetup) phoneCodeInput?.focus();
   }
   async function send() { if (await controller.sendCode()) { code = ''; await tick(); codeInput?.focus(); } }
   async function confirm() {
     const result = await controller.confirmCode(code);
     if (result === 'invalid') { await tick(); codeInput?.focus(); codeInput?.select(); }
-    else if (result === 'confirmed') { code = ''; await tick(); if (view.setup) setupInput?.focus(); }
+    else if (result === 'confirmed') { code = ''; await tick(); if (view.setup) setupInput?.focus(); else if (view.phoneSetup) { editingPhone = false; phoneCode = ''; phoneCodeInput?.focus(); } }
   }
   async function finishSetup() {
     const result = await controller.finishSetup(setupCode);
@@ -57,6 +60,17 @@
     else if (view.passwordMessage) { await tick(); passwordInput?.focus(); }
   }
   async function editPassword() { editingPassword = true; newPassword = ''; await tick(); passwordInput?.focus(); }
+  async function editPhone() { editingPhone = true; newPhone = ''; phoneCode = ''; await tick(); phoneInput?.focus(); }
+  async function requestPhoneCode() {
+    await ask(() => controller.sendPhoneCode(newPhone));
+    if (view.phoneSetup) { editingPhone = false; phoneCode = ''; await tick(); phoneCodeInput?.focus(); }
+    else if (view.phoneMessage) { await tick(); phoneInput?.focus(); }
+  }
+  async function finishPhone() {
+    const result = await controller.confirmPhone(phoneCode);
+    if (result === 'invalid') { await tick(); phoneCodeInput?.focus(); phoneCodeInput?.select(); }
+    else if (result === 'done') { phoneCode = ''; newPhone = ''; }
+  }
   async function copyCodes() {
     try { await navigator.clipboard.writeText((view.recoveryCodes ?? []).join('\n')); copied = true; } catch { copied = false; }
   }
@@ -149,6 +163,42 @@
       {/if}
     </Card>
   </section>
+
+  {#if view.sms || view.phone}
+    <section class="account-section" aria-labelledby="phone-heading">
+      <h2 id="phone-heading">{text.phoneHeading}</h2>
+      <p class="lead">{text.phoneLead}</p>
+      <Card edge="neutral" textSize="inherit" class="form-card">
+        {#if view.phone}<p>{text.phoneCurrent.replace('{phone}', view.phone)}</p>{/if}
+        {#if view.phoneSetup}
+          <div class="confirm-step" role="group" aria-labelledby="phone-heading">
+            <p>{text.phoneCodeLead}</p>
+            <form onsubmit={event => { event.preventDefault(); void finishPhone(); }}>
+              <label for="phone-code">{common.code}</label>
+              <Input id="phone-code" name="phone-code" textSize="body" inputmode="numeric" autocomplete="one-time-code" disabled={view.busy}
+                aria-describedby={view.phoneSetup.fieldMessage ? 'phone-code-error' : undefined} invalid={Boolean(view.phoneSetup.fieldMessage)} bind:value={phoneCode} bind:ref={phoneCodeInput} />
+              {#key view.phoneSetup.codeAttempt}{#if view.phoneSetup.fieldMessage}<p id="phone-code-error" role="alert">{view.phoneSetup.fieldMessage}</p>{/if}{/key}
+              <Button type="submit" size="cta" disabled={view.busy}>{text.confirmAction}</Button>
+            </form>
+            <div class="step-actions"><Button type="button" variant="ghost" wrap disabled={view.busy} onclick={() => { phoneCode = ''; controller.cancel(); }}>{text.confirmCancel}</Button></div>
+          </div>
+        {:else if editingPhone}
+          <form onsubmit={event => { event.preventDefault(); void requestPhoneCode(); }}>
+            <label for="new-phone">{text.phoneNew}</label>
+            <Input id="new-phone" name="new-phone" type="tel" textSize="body" inputmode="tel" autocomplete="tel" required disabled={view.busy}
+              aria-describedby={view.phoneMessage ? 'new-phone-hint new-phone-error' : 'new-phone-hint'} invalid={Boolean(view.phoneMessage)} bind:value={newPhone} bind:ref={phoneInput} />
+            <p id="new-phone-hint" class="field-hint">{common.phoneHint}</p>
+            {#if view.phoneMessage}<p id="new-phone-error" role="alert">{view.phoneMessage}</p>{/if}
+            <Button type="submit" size="cta" disabled={view.busy}>{text.phoneSendCode}</Button>
+          </form>
+          <div class="step-actions"><Button type="button" variant="ghost" wrap disabled={view.busy} onclick={() => { editingPhone = false; newPhone = ''; controller.cancel(); }}>{text.confirmCancel}</Button></div>
+        {:else}
+          {#if view.sms}<Button type="button" size="cta" variant="outline" wrap disabled={view.busy || !!view.confirm || !!view.setup} onclick={() => void editPhone()}>{view.phone ? text.phoneChange : text.phoneAdd}</Button>{/if}
+          {#if view.phone}<div class="step-actions"><Button type="button" variant="ghost" wrap disabled={view.busy || !!view.confirm || !!view.setup} onclick={() => ask(() => controller.removePhone())}>{text.phoneRemove}</Button></div>{/if}
+        {/if}
+      </Card>
+    </section>
+  {/if}
 
   {#if view.confirm}
     <section class="account-section" aria-labelledby="confirm-heading">
