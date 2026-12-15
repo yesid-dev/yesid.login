@@ -132,7 +132,7 @@ export const notFoundCopy: Record<Locale, { heading: string; reason: string }> =
 
 export const peopleCopy = {
   fr: {
-    title: 'Personnes', lede: 'Gérez les accès à votre site.', back: 'Retour à l’éditeur', roleHelp: 'Les propriétaires et les membres IT gèrent les accès. Les employés modifient le contenu.',
+    title: 'Personnes', back: 'Retour à l’éditeur', roleHelp: 'Les propriétaires et les membres IT gèrent les accès. Les employés modifient le contenu.',
     singular: 'personne', plural: 'personnes', never: 'Aucune modification enregistrée', last: 'Dernière modification', pending: 'En attente', active: 'Confirmé', expired: 'Expiré',
     add: 'Ajouter un employé', addHeading: 'Ajouter', confirm: 'Confirmer', backAction: 'Retour', renew: 'Renouveler', remove: 'Retirer', removeConfirm: 'Retirer cet accès ?', cancel: 'Annuler',
     account: 'Mon compte', empty: 'Aucune personne pour le moment.', restrictedHeading: 'Accès réservé', unavailableHeading: 'Page indisponible',
@@ -144,7 +144,7 @@ export const peopleCopy = {
     rate: 'Trop d’invitations. Réessayez plus tard.', owner: 'Propriétaire', employee: 'Employé', it: 'IT', loading: 'Chargement…'
   },
   en: {
-    title: 'People', lede: 'Manage access to your site.', back: 'Back to the editor', roleHelp: 'Owners and IT manage access. Employees edit content.',
+    title: 'People', back: 'Back to the editor', roleHelp: 'Owners and IT manage access. Employees edit content.',
     singular: 'person', plural: 'people', never: 'No edit on record', last: 'Last edit', pending: 'Pending', active: 'Confirmed', expired: 'Expired',
     add: 'Add an Employee', addHeading: 'Add', confirm: 'Confirm', backAction: 'Back', renew: 'Renew', remove: 'Remove', removeConfirm: 'Remove this access?', cancel: 'Cancel',
     account: 'My account', empty: 'No people yet.', restrictedHeading: 'Restricted page', unavailableHeading: 'Page unavailable',
@@ -156,7 +156,7 @@ export const peopleCopy = {
     rate: 'Too many invitations. Try again later.', owner: 'Owner', employee: 'Employee', it: 'IT', loading: 'Loading…'
   },
   es: {
-    title: 'Personas', lede: 'Gestiona el acceso a tu sitio.', back: 'Volver al editor', roleHelp: 'Los propietarios y TI gestionan el acceso. Los empleados editan el contenido.',
+    title: 'Personas', back: 'Volver al editor', roleHelp: 'Los propietarios y TI gestionan el acceso. Los empleados editan el contenido.',
     singular: 'persona', plural: 'personas', never: 'Sin ediciones registradas', last: 'Última edición', pending: 'Pendiente', active: 'Confirmado', expired: 'Vencido',
     add: 'Agregar a una persona', addHeading: 'Agregar', confirm: 'Confirmar', backAction: 'Volver', renew: 'Renovar', remove: 'Quitar el acceso', removeConfirm: '¿Quitar este acceso?', cancel: 'Cancelar',
     account: 'Mi cuenta', empty: 'Aún no hay personas.', restrictedHeading: 'Página restringida', unavailableHeading: 'Página no disponible',

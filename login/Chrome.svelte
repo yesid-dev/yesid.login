@@ -46,7 +46,6 @@
         houseStyle="font-size: 1.125rem" productStyle="font-size: 1.5rem" dividerStyle="height: 18px"
         style="gap: 0.5rem; max-inline-size: 100%" />
     {/snippet}
-    {#snippet statusStart()}<span>login.yesid.dev</span>{/snippet}
   </SiteFooter>
 </div>
 </SiteRoot>

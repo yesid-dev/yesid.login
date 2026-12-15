@@ -5,7 +5,7 @@
   import { Card } from '@yesid/ui/card';
   import { Input } from '@yesid/ui/input';
   import { Skeleton } from '@yesid/ui/skeleton';
-  import { CopyButton, StatusDot } from '@yesid/ui/brand';
+  import { CopyButton } from '@yesid/ui/brand';
   import { copy, accountCopy, type Locale } from './copy.ts';
   import { browserWebAuthn, passkeysAvailable } from './passkey.ts';
   import { browserStorage } from './step.ts';
@@ -204,7 +204,7 @@
         <div class="step-actions"><Button type="button" variant="ghost" class="quiet-action" wrap disabled={view.busy} onclick={() => controller.cancel()}>{text.confirmCancel}</Button></div>
       </div>
     {:else if view.twoStep === 'on'}
-      <p class="settings-state"><StatusDot color="green" />{text.twoStepIsOn} {text.recoveryLeft.replace('{n}', String(view.recoveryLeft))}</p>
+      <p class="settings-state">{text.twoStepIsOn} {text.recoveryLeft.replace('{n}', String(view.recoveryLeft))}</p>
       <div class="step-actions">
         <Button type="button" variant="ghost" class="quiet-action" wrap disabled={view.busy || !!view.confirm} onclick={() => ask('twoStep', () => controller.renewRecovery())}>{text.recoveryRenew}</Button>
         <Button type="button" variant="ghost" class="quiet-action" wrap disabled={view.busy || !!view.confirm} onclick={() => ask('twoStep', () => controller.turnOffTwoStep())}>{text.twoStepTurnOff}</Button>
@@ -224,7 +224,7 @@
     {#if !view.loaded}
       {#if !view.failed}{@render pending()}{/if}
     {:else}
-      {#if view.password}<p class="settings-state"><StatusDot color="green" />{text.passwordIsSet}</p>{/if}
+      {#if view.password}<p class="settings-state">{text.passwordIsSet}</p>{/if}
       {#if editingPassword}
         <form onsubmit={event => { event.preventDefault(); void savePassword(); }}>
           <div class="field">
@@ -259,7 +259,7 @@
       {#if !view.loaded}
         {#if !view.failed}{@render pending()}{/if}
       {:else}
-      {#if view.phone}<p class="settings-state"><StatusDot color="green" />{text.phoneCurrent.replace('{phone}', view.phone)}</p>{/if}
+      {#if view.phone}<p class="settings-state">{text.phoneCurrent.replace('{phone}', view.phone)}</p>{/if}
       {#if view.phoneSetup}
         <div class="confirm-step" role="group" aria-labelledby="phone-heading">
           <p>{text.phoneCodeLead}</p>

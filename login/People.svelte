@@ -37,11 +37,10 @@
 <svelte:head><title>{text.title} | yesid.dev</title></svelte:head>
 <Chrome {locale}>
   <main id="main" class="wide-page" tabindex="-1" aria-busy={view.busy}>
-    {#if view.allowed || view.busy}<Masthead heading={text.title} lede={text.lede} tape={false} /><a class="text-link back-link" href={'/' + slug + '/'}>{text.back}</a>{/if}
+    {#if view.allowed || view.busy}<Masthead heading={text.title} lede={text.roleHelp} tape={false} /><a class="text-link back-link" href={'/' + slug + '/'}>{text.back}</a>{/if}
     {#if view.allowed || loading}
       <div class="people-layout">
         <section aria-labelledby="people-count">
-          <p class="people-intro">{text.roleHelp}</p>
           <h2 id="people-count" tabindex="-1" class="people-count">{loading ? text.title : peopleCount(view.members.length)}</h2>
           <Card edge="neutral" textSize="inherit" class="member-list">
             {#if loading}
