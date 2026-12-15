@@ -4,14 +4,22 @@
 @source '../node_modules/@yesid/ui/src';
 
 body { isolation: isolate; margin: 0; background: var(--background); color: var(--foreground); font-family: var(--font-body); font-size: var(--text-body); }
-.login-chrome { --ground-height: 240px; min-height: 100svh; display: flex; flex-direction: column; }
+/* The yesid.dev page grid: fixed behind the content, sized to the large viewport so phones do not jump. */
+.site-grid { position: fixed; inset: 0 0 auto; height: 100lvh; z-index: -1; pointer-events: none; contain: strict; }
+/* Header, content, ground and footer share the first screen; only the content area flexes. */
+.login-chrome { min-height: 100svh; display: flex; flex-direction: column; }
 .shell { width: 100%; padding: calc(var(--nav-clearance) + 1rem) var(--space-page-x) 0; flex: 1; }
-/* The sign-in form sits in the middle of the first screen, above the ground; the footer follows on scroll. */
-.shell-center { display: flex; align-items: center; flex: none; min-height: calc(100svh - var(--ground-height)); }
+/* The sign-in form sits in the middle of the room left above the ground and footer. */
+.shell-center { display: flex; align-items: center; }
+.shell-center main { padding-block: 0; }
+.shell-center main > h1:first-child { margin-block-start: 0; }
+.shell-center .task-help { margin-block-start: 1rem; }
 main { width: min(100%, 28rem); margin: auto; padding-block: 1rem; }
 #main > a:first-child { display: inline-block; margin-bottom: 1.5rem; }
 .wide-page { width: min(100%, 72rem); }
-.construction-ground { position: relative; height: var(--ground-height); flex-shrink: 0; overflow: clip; }
+/* Always-visible props on the kit's ground heights (240px, 100px below 768px). */
+.construction-ground { position: relative; height: var(--size-construction-ground); flex-shrink: 0; overflow: clip; }
+@media (max-width: 767px) { .construction-ground { height: var(--size-construction-ground-compact); } }
 .navbar-brand { font-size: 1.125rem; min-inline-size: 0; }
 .task-step { color: var(--muted-foreground); margin-block: 0.5rem 1rem; }
 .task-help { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1rem; margin-block-start: 1.5rem; font-size: var(--text-small); }
@@ -92,4 +100,11 @@ input:focus-visible, a:focus-visible { outline: 2px solid var(--ring); outline-o
 .legal-screen { width: min(100%, 54rem); --reading-gutter: 0px; }
 
 .startup-state { padding: var(--space-page-x); margin: 15svh auto; background: var(--card); border-top: 8px solid var(--accent); }
+/*
+ * While the app loads, the first paint is the page alone: the fallback card waits 1.5s so a normal load
+ * never swaps it for the mounted layout. A failure, no JavaScript or a blocked boot.js shows it at once.
+ * A delayed reveal is not motion, so it outranks the reduced-motion reset.
+ */
+html[data-startup='loading'] .startup-state { animation: startup-wait 1.5s step-end both !important; }
+@keyframes startup-wait { from { display: none; } }
 .startup-status { display: block; }

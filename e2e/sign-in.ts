@@ -449,6 +449,10 @@ async function startupEffectAndIsolation(browser: Browser) {
         window.dispatchEvent(new PromiseRejectionEvent('unhandledrejection', { promise: Promise.resolve(), reason: 'unrelated' }));
       });
       check('LOG-9 unrelated resource/rejection leaves loading intact', await page.locator('html').getAttribute('data-startup') === 'loading');
+      // A normal load paints only the page until the app mounts; the fallback card waits for a slow load.
+      check('a loading page shows no startup card at first', !await page.locator('.startup-state').isVisible());
+      await page.waitForTimeout(1_700);
+      check('a slow load shows the startup card', await page.locator('.startup-state').isVisible() && await page.getByRole('status').isVisible());
       await route.continue();
     });
     await page.goto(ORIGIN + '/?lang=en'); await page.locator('#email').waitFor();
@@ -570,6 +574,15 @@ async function navbarIsWhole(page: Page) {
   await page.screenshot({ path: resolve(SHOTS, 'home.png') });
   const box = await page.locator('[data-slot="theme-toggle"]').boundingBox();
   check('the theme toggle is a usable size', !!box && box.height >= TAP_MIN && box.width >= TAP_MIN);
+  // The first screen holds header, form, props and footer together; only the content area flexes.
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const fold = await page.evaluate(() => {
+    const footer = document.querySelector('[data-testid="footer"]')!.getBoundingClientRect(), ground = document.querySelector('.construction-ground')!.getBoundingClientRect();
+    return { ground: ground.bottom, footer: footer.bottom, innerHeight, main: document.querySelector('main')!.getBoundingClientRect().bottom };
+  });
+  check('the sign-in page fits one 1920x1080 screen with its footer', fold.main <= fold.ground && fold.footer <= fold.innerHeight + 0.5, JSON.stringify(fold));
+  await page.setViewportSize(viewport);
 }
 
 
