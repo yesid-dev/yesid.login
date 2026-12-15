@@ -17,7 +17,6 @@ export interface TurnstilePort {
 }
 
 export interface TurnstileWidgetApi {
-  ready?: (callback: () => void) => void;
   render(container: HTMLElement, options: Record<string, unknown>): string;
   execute(containerOrId: string | HTMLElement): void;
   reset(widgetId?: string): void;
@@ -42,18 +41,14 @@ function windowTurnstile(): TurnstileWidgetApi | undefined {
     : undefined;
 }
 
-function awaitReady(api: TurnstileWidgetApi, timeoutMs: number): Promise<TurnstileWidgetApi> {
-  if (typeof api.ready !== 'function') return Promise.resolve(api);
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('Turnstile ready timeout')), timeoutMs);
-    api.ready!(() => { clearTimeout(timer); resolve(api); });
-  });
-}
-
-/** Loads Cloudflare Turnstile lazily with explicit rendering; retries cleanly after a failed load. */
+/**
+ * Loads Cloudflare Turnstile lazily with explicit rendering; retries cleanly after a failed load. The API is usable as
+ * soon as the script's load event fires. `turnstile.ready()` is only for a script written into the page synchronously:
+ * called after a dynamic load it warns and throws, which made every token request fail.
+ */
 export function loadTurnstileScript(forceReload = false): Promise<TurnstileWidgetApi> {
   const existing = windowTurnstile();
-  if (existing) return awaitReady(existing, LOAD_TIMEOUT_MS);
+  if (existing) return Promise.resolve(existing);
   if (scriptLoad && !forceReload) return scriptLoad;
   const promise = new Promise<TurnstileWidgetApi>((resolve, reject) => {
     if (typeof document === 'undefined') { reject(new Error('Turnstile unavailable')); return; }
@@ -79,12 +74,10 @@ export function loadTurnstileScript(forceReload = false): Promise<TurnstileWidge
     target.addEventListener('load', () => {
       const loaded = windowTurnstile();
       if (!loaded) { fail(target); return; }
-      void awaitReady(loaded, LOAD_TIMEOUT_MS).then(readyApi => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        resolve(readyApi);
-      }, () => fail(target));
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(loaded);
     }, { once: true });
     target.addEventListener('error', () => fail(target), { once: true });
   });
