@@ -11,6 +11,7 @@
   import { validTarget } from './controller.ts';
   import { createAccountController, type AccountState } from './account-controller.ts';
   import Security from './Security.svelte';
+  import Connections from './oauth/Connections.svelte';
 
   const slug = new URLSearchParams(location.search).get('site') || '', locale = initialLocale();
   const common = copy[locale], text = accountCopy[locale];
@@ -90,6 +91,7 @@
         </section>
       </Card>
       {#if view.step !== 'done'}<Security {slug} {locale} ready={view.restored} unavailable={view.restoreFailed} />{/if}
+      {#if view.restored && view.step !== 'done'}<Connections {slug} {locale} />{/if}
     </div>
   </main>
 </Chrome>
