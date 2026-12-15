@@ -56,6 +56,20 @@ A Member invited by an Owner or IT, whose access starts as a pending invitation.
 **People**:
 The part of Login where an Owner or IT manages a Site's Employees.
 
+## Sign-in
+
+**Sign-in method**:
+How a person proves who they are to Login: a code by email, or a passkey. Methods belong to the person, not to a Site, so one method serves every Site and every yesid.dev service that signs in through Login.
+_Avoid_: factor, credential (in interface copy)
+
+**Passkey**:
+A sign-in method kept on the person's device or in their password manager and bound to Login's exact host. Login keeps only its public key.
+_Avoid_: security key, WebAuthn credential (in interface copy)
+
+**Confirmation**:
+A fresh code to the person's current address that lets one session change sign-in methods for ten minutes.
+_Avoid_: step-up, sudo mode, re-authentication (in interface copy)
+
 ## Content
 
 **Content file**:

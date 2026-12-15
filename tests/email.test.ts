@@ -116,6 +116,16 @@ test('Account codes name the email change, not the sign-in page, in every langua
   }
 });
 
+test('security codes say they confirm it is you on Account, never sign in or change the email', () => {
+  for (const language of ['fr', 'en', 'es'] as const) {
+    const message = passcodeEmail('123456', language, 'light', 'security');
+    expect(message.subject.endsWith(' 123456')).toBe(true);
+    for (const other of ['sign-in', 'account'] as const) expect(message.subject).not.toBe(passcodeEmail('123456', language, 'light', other).subject);
+    expect(message.text).toContain({ fr: 'page Compte', en: 'Account page', es: 'página Cuenta' }[language]);
+    expect(message.html).toContain('color-scheme" content="light"');
+  }
+});
+
 test('welcome escapes labels and contains only an editor link, no images or codes', async () => {
   for (const language of ['fr', 'en', 'es'] as const) {
     const email = welcomeEmail('<img src=x onerror="bad()">', 'a', language);

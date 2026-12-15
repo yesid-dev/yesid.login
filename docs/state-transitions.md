@@ -24,6 +24,13 @@ These come from the code at the time of writing (Better Auth 1.7.18). A change t
 | A refused Account code | can follow a correct code: `request-email-change` and `change-email` consume the code before their later checks, and a later failure still replies 400. A 400 never proves the code is still usable | Better Auth, `sameCodeFailure` |
 | Account proofs | a code to the current address, then a code to the new address. Both are required | `verifyCurrentEmail`, `src/account.ts` |
 | New address already in use | `request-email-change` replies success and sends nothing | Better Auth |
+| Passkey | bound to this exact host (`login.yesid.dev`), discoverable and user-verified, so it is a two-factor sign-in on its own. It belongs to the person, not to a site | `passkey()`, `src/auth.ts` |
+| Passkey challenge | 5 minutes, single use, carried in the `X-Login-Challenge` header both ways, never a cookie | `src/passkeys.ts` |
+| Passkey sign-in refusals | unknown key, wrong origin, missing, forged or used challenge, or a person with no eligible site: the same reply, 400 `Passkey not accepted` | `src/passkeys.ts`, trigger `session_needs_site` |
+| Confirmation | a current-address code checked by `/auth/security/confirm` lets that session change sign-in methods for 10 minutes. The code shares the Account budget | `src/security.ts` |
+| Current-address code | one slot (`email-verification`) serves both A1 and P-4: both prove the same mailbox, so a code sent with either wording works for either, and only the latest works. Both wordings say never to share it | Better Auth, `src/email.ts` |
+| Passkey added | the current address gets a "Passkey added" notice at once (best effort, `security-notice` alert on failure) | `src/passkeys.ts` |
+| Passkeys per person | 10 | `PASSKEY_LIMIT`, trigger `passkey_cap` |
 
 The app may never tell apart what the server keeps identical: unusable codes, known and unknown addresses, and in-budget and over-budget sign-in requests.
 
@@ -214,3 +221,15 @@ Account lives at `/account?site=<slug>` and needs the stored token for that site
 - A4 is never restored. The token is already gone, so A-1 sends the person to sign in.
 
 **A-9. 401 at any stage.** The session ended. Remove `login.account.<slug>` (a failure is ignored, and the `userId` check covers a stale record) and go to `/?site=<slug>`.
+
+## Passkeys
+
+Passkeys belong to the person, so one added from any site's Account signs in to every site and yesid.dev service. The page keeps nothing about them in the browser: no record, no flag, no remembered method.
+
+**P-1. Sign in with a passkey.** On Email, "Sign in with a passkey" appears below the form when the browser has `PublicKeyCredential`, decided before the first paint so nothing moves. It asks for options, runs the browser's passkey prompt and sends the answer with the challenge header. On success it goes straight to the site list (S-13), skipping Code. Closing the prompt changes nothing on screen. A 400 shows "That passkey did not work. Choose another one, or get a code by email." A 429 shows the S-12 message. Anything else shows "We could not use a passkey right now. Get a code by email instead." The email form stays usable throughout.
+
+**P-2. Passkey suggestions.** When the person enters the email field, and only then, the browser is asked to offer saved passkeys among its suggestions (`autocomplete="email webauthn"`). Loading the page makes no passkey request. Picking a suggestion follows P-1 without marking the page busy, and only a refusal of the picked passkey is shown; a suggestion ceremony that fails on its own stays silent. Sending a code cancels the waiting suggestion.
+
+**P-3. Add or remove a passkey.** Account lists the person's passkeys with their date and whether they are synced. Adding or removing one needs a confirmation (P-4) less than 10 minutes old; otherwise the action first asks to confirm, then carries on with what was asked. A refusal for a missing confirmation (403) asks again. At 10 passkeys, adding says to remove one first. Closing the browser prompt during an addition adds nothing and shows no error.
+
+**P-4. Confirm it is you.** "Confirm it is you" names the current address and sends it a security code (`send-verification-otp`, `type: 'email-verification'`, `X-Login-Purpose: security`), worded as a security code, under the Account budget. The code field follows S-4 and S-6. A correct code opens the 10-minute window for this session only and runs the waiting action. Cancel closes the confirmation without sending anything more.

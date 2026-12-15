@@ -9,6 +9,8 @@
   import { createController, popupHandover, type State } from './controller.ts';
   import { initialLocale } from './preferences.ts';
   import { browserStorage } from './step.ts';
+  import { browserSupportsWebAuthnAutofill } from '@simplewebauthn/browser';
+  import { browserWebAuthn, passkeySignIn, passkeysAvailable } from './passkey.ts';
 
   const locale = initialLocale(), text = copy[locale];
   const controller = createController({
@@ -24,14 +26,30 @@
   let view = $state<State>(controller.state), email = $state(controller.state.email), code = $state('');
   let messageElement = $state<HTMLParagraphElement>(), heading = $state<HTMLHeadingElement>();
   let codeInput = $state<HTMLInputElement | null>(null), emailInput = $state<HTMLInputElement | null>(null), resendButton = $state<HTMLButtonElement | null>(null);
+  // Known before the first paint, so the passkey choice never appears late or moves the form.
+  const passkeys = passkeysAvailable();
+  let autofill = false;
 
   const screenTitle = $derived(view.step === 'enter' ? text.codeTitle : view.step === 'opening' ? view.message === 'connected' ? text.connected : text.openingEditor : view.step === 'loadingSites' ? text.loadingSites : view.step === 'sitesFailure' ? text.sitesError : view.step === 'sites' ? view.empty ? text.empty : view.switching ? text.switchWebsites : text.choose : text.title);
   const fieldMessage = $derived(view.expired ? text.expired : view.message === 'format' || view.message === 'invalid' ? text[view.message] : '');
   const statusMessage = $derived(view.message === 'rate' ? throttleMessage(locale, view.retryMinutes) : view.message && !['neutral', 'format', 'invalid', 'empty', 'connected', 'reopen', 'openingEditor', 'handoverFailed'].includes(view.message) ? text[view.message] : '');
 
   async function back() { if (view.busy) return; code = ''; controller.back(); await tick(); emailInput?.focus(); }
+  /** Saved passkeys join the email field's suggestions once the person is in it, never on page load. */
+  async function offerAutofill() {
+    if (!passkeys || autofill || view.busy) return;
+    autofill = true;
+    try {
+      if (await browserSupportsWebAuthnAutofill()) await controller.usePasskey(() => passkeySignIn(window.fetch.bind(window), browserWebAuthn, true), true);
+    } finally { autofill = false; }
+  }
+  async function usePasskey() {
+    if (view.busy) return;
+    await controller.usePasskey(() => passkeySignIn(window.fetch.bind(window), browserWebAuthn));
+  }
   async function requestCode(resending = false) {
     if (view.busy) return;
+    if (passkeys) browserWebAuthn.cancel();
     const sent = await controller.send(email, locale, document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light', resending);
     if (!sent) { await tick(); (resending ? resendButton : emailInput)?.focus(); return; }
     email = view.email; code = ''; await tick(); codeInput?.focus({ preventScroll: true }); window.scrollTo({ top: 0 });
@@ -56,9 +74,11 @@
     {#if view.step === 'ask'}
       <Card edge="neutral" textSize="inherit" class="form-card"><form onsubmit={event => { event.preventDefault(); void requestCode(); }}>
         <label for="email">{text.email}</label>
-        <Input id="email" name="email" type="email" textSize="body" autocapitalize="none" autocorrect="off" spellcheck={false} autocomplete="email" required bind:value={email} bind:ref={emailInput} />
+        <Input id="email" name="email" type="email" textSize="body" autocapitalize="none" autocorrect="off" spellcheck={false} autocomplete={passkeys ? 'email webauthn' : 'email'} required bind:value={email} bind:ref={emailInput} onfocus={() => void offerAutofill()} />
         <Button type="submit" size="cta" disabled={view.busy}>{view.busy && view.operation === 'send' ? text.requesting : text.send}</Button>
-      </form></Card>
+      </form>
+      {#if passkeys}<div class="passkey-choice"><p>{text.or}</p><Button type="button" variant="outline" size="cta" wrap disabled={view.busy} onclick={() => void usePasskey()}>{view.busy && view.operation === 'passkey' ? text.passkeyChecking : text.passkey}</Button></div>{/if}
+      </Card>
     {:else if view.step === 'enter'}
       <Card edge="neutral" textSize="inherit" class="form-card"><form onsubmit={event => { event.preventDefault(); void verify(); }}>
         <label for="code">{text.code}</label>

@@ -1,3 +1,4 @@
+import { passkey } from '@better-auth/passkey';
 import { deliverMail } from './alerts.ts';
 import { betterAuth, type BetterAuthOptions } from 'better-auth';
 import { bearer, emailOTP } from 'better-auth/plugins';
@@ -47,7 +48,11 @@ export const authOptions = ({ database, origin, secret, sendCode }: AuthInput): 
       '/email-otp/send-verification-otp': { window: TEN_MINUTES, max: 5 },
       '/sign-in/email-otp': { window: TEN_MINUTES, max: 10 },
       '/email-otp/check-verification-otp': { window: TEN_MINUTES, max: 10 },
-      '/email-otp/verify-email': { window: TEN_MINUTES, max: 10 }
+      '/email-otp/verify-email': { window: TEN_MINUTES, max: 10 },
+      '/passkey/generate-authenticate-options': { window: TEN_MINUTES, max: 20 },
+      '/passkey/verify-authentication': { window: TEN_MINUTES, max: 10 },
+      '/passkey/generate-register-options': { window: TEN_MINUTES, max: 10 },
+      '/passkey/verify-registration': { window: TEN_MINUTES, max: 10 }
     }
   },
   databaseHooks: { session: { create: { before: async session => ({ data: { ...session, ipAddress: '', userAgent: '' } }) } } },
@@ -63,6 +68,14 @@ export const authOptions = ({ database, origin, secret, sendCode }: AuthInput): 
       async sendVerificationOTP({ email, otp, type }) {
         sendCode(email, otp, type);
       }
+    }),
+    // Bound to this exact host: a passkey made here never answers for another site, not even a sibling subdomain.
+    // Discoverable and user-verified, so a passkey alone is a phishing-resistant sign-in with two factors.
+    passkey({
+      rpID: new URL(origin).hostname,
+      rpName: 'yesid.dev',
+      origin,
+      authenticatorSelection: { residentKey: 'required', userVerification: 'required' }
     })
   ]
 });
@@ -91,7 +104,9 @@ export async function deliverCode(env: Env, email: string, code: string, languag
 export function codeDelivery(request: Request, env: Env, ctx: ExecutionContext): SendCode {
   const language = emailLanguage(request.headers.get('X-Login-Language'));
   const theme = emailTheme(request.headers.get('X-Login-Theme'));
+  // The same current-address code confirms an email change or a security change; only its wording differs.
+  const current = request.headers.get('X-Login-Purpose') === 'security' ? 'security' : 'account';
   return (email, code, type) => ctx.waitUntil(type === 'change-email' || type === 'email-verification'
-    ? deliverMail(env, { to: email, ...passcodeEmail(code, language, theme, 'account') }, { label: 'Resend email', alertKind: 'code-email' })
+    ? deliverMail(env, { to: email, ...passcodeEmail(code, language, theme, type === 'change-email' ? 'account' : current) }, { label: 'Resend email', alertKind: 'code-email' })
     : deliverCode(env, email, code, language, theme));
 }

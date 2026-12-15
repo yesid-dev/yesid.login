@@ -24,8 +24,8 @@ h1 { font-size: var(--text-title); line-height: 1.15; font-weight: 700; margin-b
 form, .sites { display: grid; gap: 1rem; }
 label { font-size: var(--text-small); font-weight: 600; }
 input:focus-visible, a:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
-.message { margin-top: 0.75rem; color: var(--foreground); }
-.message:empty { display: none; }
+.message, .security-message { margin-top: 0.75rem; color: var(--foreground); }
+.message:empty, .security-message:empty { display: none; }
 .state-panel:not(:empty) { padding: 1rem; border: 1px solid var(--border); border-left: 3px solid var(--accent-text); background: var(--card); border-radius: var(--radius-md); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
@@ -33,6 +33,18 @@ input:focus-visible, a:focus-visible { outline: 2px solid var(--ring); outline-o
 /* A long label under reader text spacing wraps instead of widening the form past its card (WCAG 1.4.12). */
 .form-card button { white-space: normal; overflow-wrap: break-word; text-align: center; }
 .confirm-address { font-size: var(--text-heading); font-weight: 700; margin-block: 1rem; overflow-wrap: anywhere; }
+.account-section { margin-block-start: 2.5rem; }
+.account-section h2 { font-size: var(--text-heading); line-height: 1.25; font-weight: 700; margin-block: 0 0.5rem; }
+.passkey-list { list-style: none; padding: 0; margin: 0 0 1rem; }
+.passkey-list li { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding-block: 0.75rem; }
+.passkey-list li + li { border-block-start: 1px solid var(--border); }
+.passkey-meta { display: grid; gap: 0.25rem; min-width: 0; overflow-wrap: anywhere; }
+.passkey-meta span { color: var(--muted-foreground); font-size: var(--text-small); }
+.confirm-step { display: grid; gap: 0.75rem; }
+.confirm-step h3 { font-size: 1.125rem; font-weight: 700; margin: 0; }
+.confirm-step p { margin: 0; overflow-wrap: anywhere; }
+.passkey-choice { display: grid; gap: 0.75rem; margin-block-start: 1rem; }
+.passkey-choice p { margin: 0; text-align: center; color: var(--muted-foreground); font-size: var(--text-small); }
 
 .people-layout { display: grid; gap: 2rem; margin-top: 2rem; }
 .people-layout > * { min-width: 0; }

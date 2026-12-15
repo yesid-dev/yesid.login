@@ -20,7 +20,7 @@ export interface LegalPage {
   sections: readonly LegalSection[];
 }
 
-export const LEGAL_UPDATED = '2026-12-01';
+export const LEGAL_UPDATED = '2026-12-15';
 export const LEGAL_CONTACT = 'contact@yesid.dev';
 
 export const privacy: Record<Locale, LegalPage> = {
@@ -37,6 +37,7 @@ export const privacy: Record<Locale, LegalPage> = {
         'Le site auquel vous avez accès et votre rôle.',
         'Des codes de connexion, conservés seulement sous forme hachée.',
         'Vos sessions de connexion.',
+        'Si vous ajoutez une clé d’accès : sa clé publique, sa date d’ajout et, s’il y en a un, son nom. La clé privée reste sur votre appareil ou dans votre gestionnaire de mots de passe.',
         'Un journal de ce qui a été modifié, quand et par quel identifiant interne, ainsi que des ajouts et retraits de personnes.',
         'Des données techniques comme votre adresse IP, pour limiter les tentatives et protéger le service.'
       ], subsections: [
@@ -68,6 +69,7 @@ export const privacy: Record<Locale, LegalPage> = {
       { id: 'retention', heading: 'Conservation', list: [
         'Codes de connexion : valides 5 minutes, puis supprimés au prochain nettoyage quotidien.',
         'Sessions : valides 8 heures au plus, puis supprimées au prochain nettoyage quotidien.',
+        'Clés d’accès : jusqu’à ce que vous les retiriez ou que votre compte soit supprimé.',
         'Données techniques servant à limiter les tentatives, comme votre adresse IP : supprimées après 1 jour.',
         'Journaux : supprimés automatiquement par ce nettoyage une fois qu’ils ont 12 mois.',
         'Invitations non utilisées : elles expirent après 7 jours.',
@@ -97,6 +99,7 @@ export const privacy: Record<Locale, LegalPage> = {
         'The site you can access and your role.',
         'Sign-in codes, kept only in hashed form.',
         'Your sign-in sessions.',
+        'If you add a passkey: its public key, when it was added and, if it has one, its name. The private key stays on your device or in your password manager.',
         'A log of what was edited, when and by which internal ID, and of people being added and removed.',
         'Technical data such as your IP address, to limit attempts and protect the service.'
       ], subsections: [
@@ -128,6 +131,7 @@ export const privacy: Record<Locale, LegalPage> = {
       { id: 'retention', heading: 'Retention', list: [
         'Sign-in codes: valid for 5 minutes, then deleted by the next daily cleanup.',
         'Sessions: valid for 8 hours at most, then deleted by the next daily cleanup.',
+        'Passkeys: until you remove them or your account is deleted.',
         'Technical data used to limit attempts, such as your IP address: deleted after 1 day.',
         'Logs: deleted automatically by the same cleanup once they are 12 months old.',
         'Unused invitations: they expire after 7 days.',
@@ -157,6 +161,7 @@ export const privacy: Record<Locale, LegalPage> = {
         'El sitio al que tiene acceso y su rol.',
         'Códigos de inicio de sesión, guardados solo en forma de hash.',
         'Sus sesiones.',
+        'Si agrega una llave de acceso: su clave pública, cuándo se agregó y, si tiene uno, su nombre. La clave privada se queda en su dispositivo o en su gestor de contraseñas.',
         'Un registro de qué se editó, cuándo y con qué identificador interno, y de las personas añadidas y quitadas.',
         'Datos técnicos como su dirección IP, para limitar los intentos y proteger el servicio.'
       ], subsections: [
@@ -188,6 +193,7 @@ export const privacy: Record<Locale, LegalPage> = {
       { id: 'retention', heading: 'Conservación', list: [
         'Códigos de inicio de sesión: válidos durante 5 minutos, luego se eliminan en la siguiente limpieza diaria.',
         'Sesiones: válidas 8 horas como máximo, luego se eliminan en la siguiente limpieza diaria.',
+        'Llaves de acceso: hasta que las quite o se elimine su cuenta.',
         'Datos técnicos usados para limitar los intentos, como su dirección IP: se eliminan después de 1 día.',
         'Registros: esa limpieza los elimina automáticamente cuando cumplen 12 meses.',
         'Invitaciones sin usar: vencen después de 7 días.',

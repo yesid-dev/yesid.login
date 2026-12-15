@@ -8,7 +8,7 @@ const colour = (token: Token) => (token.$value ?? token.value) as string;
 
 export type EmailTheme = 'light' | 'dark';
 export type EmailLanguage = Locale;
-export type CodePurpose = 'sign-in' | 'account';
+export type CodePurpose = 'sign-in' | 'account' | 'security';
 export interface Email { subject: string; html: string; text: string }
 export interface MailPayload { to: string; subject: string; text: string; html?: string }
 export const emailLanguage = defaultLocale;
@@ -31,14 +31,21 @@ const codeWords = {
   es: { subject: 'Tu código de inicio de sesión:', title: 'Tu código de inicio de sesión', note: 'Escribe este código en la página de inicio de sesión. Vence en 5 minutos. Si no lo solicitaste, ignora este mensaje.' }
 };
 const accountWords = {
-  fr: { subject: 'Votre code pour changer de courriel :', title: 'Votre code pour changer de courriel', note: 'Entrez ce code sur la page Changer mon courriel. Il expire dans 5 minutes. Si vous n’avez pas demandé ce changement, ignorez ce message.' },
-  en: { subject: 'Your code to change your email:', title: 'Your code to change your email', note: 'Enter this code on the Change my email page. It expires in 5 minutes. If you did not ask for this change, ignore this message.' },
-  es: { subject: 'Tu código para cambiar tu correo:', title: 'Tu código para cambiar tu correo', note: 'Escribe este código en la página Cambiar mi correo. Vence en 5 minutos. Si no pediste este cambio, ignora este mensaje.' }
+  fr: { subject: 'Votre code pour changer de courriel :', title: 'Votre code pour changer de courriel', note: 'Entrez ce code sur la page Changer mon courriel. Il expire dans 5 minutes. Ne le communiquez à personne. Si vous n’avez pas demandé ce changement, ignorez ce message.' },
+  en: { subject: 'Your code to change your email:', title: 'Your code to change your email', note: 'Enter this code on the Change my email page. It expires in 5 minutes. Never share it. If you did not ask for this change, ignore this message.' },
+  es: { subject: 'Tu código para cambiar tu correo:', title: 'Tu código para cambiar tu correo', note: 'Escribe este código en la página Cambiar mi correo. Vence en 5 minutos. No lo compartas. Si no pediste este cambio, ignora este mensaje.' }
 };
+
+const securityWords = {
+  fr: { subject: 'Votre code de sécurité :', title: 'Votre code de sécurité', note: 'Entrez ce code sur votre page Compte pour confirmer que c’est bien vous. Il expire dans 5 minutes. Ne le communiquez à personne. Si vous n’avez rien demandé, ignorez ce message.' },
+  en: { subject: 'Your security code:', title: 'Your security code', note: 'Enter this code on your Account page to confirm it is you. It expires in 5 minutes. Never share it. If you did not request it, ignore this message.' },
+  es: { subject: 'Tu código de seguridad:', title: 'Tu código de seguridad', note: 'Escribe este código en tu página Cuenta para confirmar que eres tú. Vence en 5 minutos. No lo compartas. Si no lo solicitaste, ignora este mensaje.' }
+};
+const purposeWords = { 'sign-in': codeWords, account: accountWords, security: securityWords };
 
 export function passcodeEmail(code: string, language: EmailLanguage = 'fr', theme: EmailTheme = 'dark', purpose: CodePurpose = 'sign-in'): Email {
   if (!/^\d{6}$/.test(code)) throw new Error('A passcode must be six digits');
-  const resolvedTheme = emailTheme(theme), c = colours(resolvedTheme), text = (purpose === 'account' ? accountWords : codeWords)[emailLanguage(language)];
+  const resolvedTheme = emailTheme(theme), c = colours(resolvedTheme), text = (purposeWords[purpose] ?? codeWords)[emailLanguage(language)];
   return {
     subject: `${text.subject} ${code}`,
     text: `${text.title}\n\n${code}\n\n${text.note}\n\nlogin.yesid.dev\n`,
@@ -63,6 +70,21 @@ export function emailChangedEmail(language: EmailLanguage): Email {
     en: ['Email changed', 'Your account email has changed. If you did not request this change, contact the person responsible for your site.'],
     es: ['Correo modificado', 'Cambió el correo de tu cuenta. Si no solicitaste este cambio, contacta a la persona responsable de tu sitio.']
   }[language];
+  return { subject, text: `${note}\n\nlogin.yesid.dev`, html: emailShell(subject, `<p>${note}</p>`, language, 'adaptive') };
+}
+
+const securityNotices = {
+  'passkey-added': {
+    fr: ['Clé d’accès ajoutée', 'Une clé d’accès a été ajoutée à votre compte. Si ce n’est pas vous, connectez-vous avec un code, retirez-la sur votre page Compte et contactez la personne responsable de votre site.'],
+    en: ['Passkey added', 'A passkey was added to your account. If this was not you, sign in with a code, remove it on your Account page and contact the person responsible for your site.'],
+    es: ['Llave de acceso agregada', 'Se agregó una llave de acceso a tu cuenta. Si no fuiste tú, inicia sesión con un código, quítala en tu página Cuenta y contacta a la persona responsable de tu sitio.']
+  }
+} as const;
+export type SecurityNotice = keyof typeof securityNotices;
+
+/** Tells the person's current address about a new way into their account. */
+export function securityNoticeEmail(kind: SecurityNotice, language: EmailLanguage): Email {
+  const [subject, note] = securityNotices[kind][language];
   return { subject, text: `${note}\n\nlogin.yesid.dev`, html: emailShell(subject, `<p>${note}</p>`, language, 'adaptive') };
 }
 

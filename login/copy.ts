@@ -7,7 +7,7 @@ export const language = parseLocale;
 const fr = {
   switchSite: 'Me déconnecter et continuer', switchWebsites: 'Changer de site', switchNotice: 'Pour changer de site, déconnectez-vous et reconnectez-vous avec un nouveau code.',
   step1: 'Étape 1 sur 2', step2: 'Étape 2 sur 2', codeTitle: 'Entrez le code reçu par courriel', codeLead: 'Si {email} a accès à un site, un code y a été envoyé. Il est valide pendant 5 minutes.', resend: 'Demander un autre code', change: 'Changer d’adresse courriel', resent: 'Demande reçue. Vérifiez votre boîte de réception et vos courriels indésirables. Utilisez le dernier code.', noRestore: 'Ce navigateur ne peut pas conserver cette étape si vous changez de langue. Vous devrez peut-être demander un autre code.', skip: 'Aller au contenu',
-  title: 'Connectez-vous pour modifier votre site', eyebrow: 'Éditeur du site', lead: 'Utilisez l’adresse courriel qui a accès à votre site. Connectez-vous avec un code, sans mot de passe.',
+  title: 'Connectez-vous pour modifier votre site', eyebrow: 'Éditeur du site', lead: 'Utilisez l’adresse courriel qui a accès à votre site. Connectez-vous avec un code ou une clé d’accès, sans mot de passe.',
   email: 'Adresse courriel', code: 'Code à 6 chiffres', send: 'M’envoyer un code', verify: 'Me connecter',
   theme: 'Thème sombre', language: 'Langue', brand: 'yesid.dev, nouvel onglet',
   footerTagline: 'connexion à l’éditeur de site', footerProduct: 'Login', footerSignIn: 'Se connecter', footerSite: 'Site web', footerContact: 'Contact',
@@ -22,6 +22,8 @@ const fr = {
   loadingSites: 'Chargement de vos sites…', openingEditor: 'Ouverture de l’éditeur…', openingSite: 'Ouverture de l’éditeur de {site}…',
   openFailure: 'Impossible d’ouvrir cet éditeur. Réessayez.', sessionEnded: 'Votre connexion a pris fin. Connectez-vous de nouveau.',
   handoverFailed: 'Impossible de joindre la fenêtre de votre éditeur.', editorStorage: 'Ce navigateur bloque le stockage nécessaire à l’éditeur. Autorisez les données du site pour login.yesid.dev, puis réessayez.',
+  or: 'ou', passkey: 'Me connecter avec une clé d’accès', passkeyChecking: 'Vérification de la clé d’accès…',
+  passkeyRefused: 'Cette clé d’accès n’a pas fonctionné. Choisissez-en une autre ou recevez un code par courriel.', passkeyError: 'Impossible d’utiliser une clé d’accès pour le moment. Recevez un code par courriel.',
 };
 type Copy = Record<keyof typeof fr, string>;
 export const copy: Record<Locale, Copy> = {
@@ -29,7 +31,7 @@ export const copy: Record<Locale, Copy> = {
   en: {
     switchSite: 'Sign out and continue', switchWebsites: 'Switch websites', switchNotice: 'To switch websites, sign out and sign in again with a new code.',
     step1: 'Step 1 of 2', step2: 'Step 2 of 2', codeTitle: 'Enter the code from your email', codeLead: 'If {email} has access to a site, a code has been sent there. It is valid for 5 minutes.', resend: 'Request another code', change: 'Change email address', resent: 'Request received. Check your inbox and junk mail. Use the latest code.', noRestore: 'This browser cannot keep this sign-in step when you change language. You may need to request another code.', skip: 'Skip to content',
-    title: 'Sign in to edit your website', eyebrow: 'Site editor', lead: 'Use the email address that has access to your site. Sign in with a code, without a password.',
+    title: 'Sign in to edit your website', eyebrow: 'Site editor', lead: 'Use the email address that has access to your site. Sign in with a code or a passkey, without a password.',
     email: 'Email address', code: '6-digit code', send: 'Send me a code', verify: 'Sign in',
     theme: 'Dark theme', language: 'Language', brand: 'yesid.dev, new tab',
     footerTagline: 'site editor sign-in', footerProduct: 'Login', footerSignIn: 'Sign in', footerSite: 'Website', footerContact: 'Contact',
@@ -44,11 +46,13 @@ export const copy: Record<Locale, Copy> = {
     loadingSites: 'Loading your websites…', openingEditor: 'Opening the editor…', openingSite: 'Opening the editor for {site}…',
     openFailure: 'We could not open this editor. Try again.', sessionEnded: 'Your sign-in has ended. Sign in again.',
     handoverFailed: 'We could not reach your editor window.', editorStorage: 'This browser is blocking the storage the editor needs. Allow site data for login.yesid.dev, then try again.',
+    or: 'or', passkey: 'Sign in with a passkey', passkeyChecking: 'Checking your passkey…',
+    passkeyRefused: 'That passkey did not work. Choose another one, or get a code by email.', passkeyError: 'We could not use a passkey right now. Get a code by email instead.',
   },
   es: {
     switchSite: 'Cerrar sesión y continuar', switchWebsites: 'Cambiar de sitio', switchNotice: 'Para cambiar de sitio, cierra sesión e inicia sesión de nuevo con un código nuevo.',
     step1: 'Paso 1 de 2', step2: 'Paso 2 de 2', codeTitle: 'Escribe el código de tu correo', codeLead: 'Si {email} tiene acceso a un sitio, se ha enviado un código a esa dirección. Es válido durante 5 minutos.', resend: 'Pedir otro código', change: 'Cambiar el correo', resent: 'Solicitud recibida. Revisa tu bandeja de entrada y el correo no deseado. Usa el código más reciente.', noRestore: 'Este navegador no puede conservar este paso si cambias de idioma. Puede que tengas que pedir otro código.', skip: 'Ir al contenido',
-    title: 'Inicia sesión para editar tu sitio', eyebrow: 'Editor del sitio', lead: 'Usa el correo que tiene acceso a tu sitio. Inicia sesión con un código, sin contraseña.',
+    title: 'Inicia sesión para editar tu sitio', eyebrow: 'Editor del sitio', lead: 'Usa el correo que tiene acceso a tu sitio. Inicia sesión con un código o una llave de acceso, sin contraseña.',
     email: 'Correo electrónico', code: 'Código de 6 dígitos', send: 'Enviarme un código', verify: 'Iniciar sesión',
     theme: 'Tema oscuro', language: 'Idioma', brand: 'yesid.dev, pestaña nueva',
     footerTagline: 'acceso al editor del sitio', footerProduct: 'Login', footerSignIn: 'Iniciar sesión', footerSite: 'Sitio web', footerContact: 'Contacto',
@@ -63,6 +67,8 @@ export const copy: Record<Locale, Copy> = {
     loadingSites: 'Cargando tus sitios…', openingEditor: 'Abriendo el editor…', openingSite: 'Abriendo el editor de {site}…',
     openFailure: 'No pudimos abrir este editor. Inténtalo de nuevo.', sessionEnded: 'Tu sesión ha terminado. Inicia sesión de nuevo.',
     handoverFailed: 'No pudimos contactar con la ventana de tu editor.', editorStorage: 'Este navegador bloquea el almacenamiento que necesita el editor. Permite los datos del sitio para login.yesid.dev e inténtalo de nuevo.',
+    or: 'o', passkey: 'Iniciar sesión con una llave de acceso', passkeyChecking: 'Verificando la llave de acceso…',
+    passkeyRefused: 'Esa llave de acceso no funcionó. Elige otra o recibe un código por correo.', passkeyError: 'No pudimos usar una llave de acceso ahora. Recibe un código por correo.',
   }
 };
 export type Message = keyof typeof fr;
@@ -122,7 +128,15 @@ export const accountCopy = {
     sentCurrent: 'Un code vient d’être envoyé à votre adresse actuelle. Il expire dans 5 minutes.', sent: 'Si cette adresse peut être utilisée, un code vient d’y être envoyé. Il expire dans 5 minutes.',
     done: 'Votre courriel a été modifié. Toutes vos sessions sont fermées. Reconnectez-vous avec la nouvelle adresse.', save: 'Confirmer mon courriel', back: 'Retour à la connexion', startAgain: 'Recommencer',
     again: 'Pour recevoir un nouveau code à votre nouvelle adresse, demandez d’abord un nouveau code à votre adresse actuelle.', lost: 'Nous n’avons pas reçu de réponse. Votre courriel a peut-être été modifié.',
-    signInNew: 'Me connecter avec ma nouvelle adresse', signInCurrent: 'Me connecter avec mon adresse actuelle'
+    signInNew: 'Me connecter avec ma nouvelle adresse', signInCurrent: 'Me connecter avec mon adresse actuelle',
+    heading: 'Mon compte', headingLead: 'Gérez votre adresse courriel et vos façons de vous connecter. Elles servent pour tous vos sites.',
+    passkeys: 'Clés d’accès', passkeysLead: 'Connectez-vous d’un geste avec Face ID, Touch ID, Windows Hello ou le verrouillage de votre téléphone. Le code par courriel fonctionne toujours aussi.',
+    passkeysNone: 'Aucune clé d’accès pour le moment.', passkeyAdd: 'Ajouter une clé d’accès', passkeyAdding: 'Ajout de la clé d’accès…', passkeyAdded: 'Clé d’accès ajoutée. Vous pouvez maintenant vous connecter avec elle.',
+    passkeyRemove: 'Retirer', passkeyRemoveLabel: 'Retirer la clé d’accès {name}', passkeyRemoved: 'Clé d’accès retirée.', passkeyDefault: 'Clé d’accès', passkeyAddedOn: 'Ajoutée le {date}', passkeySynced: 'Synchronisée',
+    passkeyLimit: 'Vous avez déjà 10 clés d’accès. Retirez-en une avant d’en ajouter une autre.', passkeyFailed: 'Impossible d’ajouter cette clé d’accès. Réessayez.', removeFailed: 'Impossible de retirer cette clé d’accès. Réessayez.',
+    passkeyUnsupported: 'Ce navigateur ne prend pas en charge les clés d’accès.', loading: 'Chargement…',
+    confirmTitle: 'Confirmez que c’est vous', confirmLead: 'Pour protéger votre compte, nous enverrons un code à {email}.', confirmSent: 'Un code vient d’être envoyé à {email}. Il expire dans 5 minutes.',
+    confirmSend: 'M’envoyer un code de sécurité', confirmAction: 'Confirmer', confirmCancel: 'Annuler', confirmed: 'C’est confirmé pour 10 minutes.'
   },
   en: {
     steps: ['New address', 'Code to current address', 'Code to new address'] as const,
@@ -133,7 +147,15 @@ export const accountCopy = {
     sentCurrent: 'A code has just been sent to your current address. It expires in 5 minutes.', sent: 'If this address can be used, a code has just been sent there. It expires in 5 minutes.',
     done: 'Your email has changed. All sessions are closed. Sign in again with your new address.', save: 'Confirm my email', back: 'Back to sign-in', startAgain: 'Start again',
     again: 'To get a new code at your new address, first request a new code at your current address.', lost: 'We did not get a reply. Your email may have changed.',
-    signInNew: 'Sign in with your new email', signInCurrent: 'Sign in with your current email'
+    signInNew: 'Sign in with your new email', signInCurrent: 'Sign in with your current email',
+    heading: 'My account', headingLead: 'Manage your email address and the ways you sign in. They work for all your sites.',
+    passkeys: 'Passkeys', passkeysLead: 'Sign in with one gesture using Face ID, Touch ID, Windows Hello or your phone’s screen lock. A code by email always works too.',
+    passkeysNone: 'No passkeys yet.', passkeyAdd: 'Add a passkey', passkeyAdding: 'Adding passkey…', passkeyAdded: 'Passkey added. You can now sign in with it.',
+    passkeyRemove: 'Remove', passkeyRemoveLabel: 'Remove passkey {name}', passkeyRemoved: 'Passkey removed.', passkeyDefault: 'Passkey', passkeyAddedOn: 'Added {date}', passkeySynced: 'Synced',
+    passkeyLimit: 'You already have 10 passkeys. Remove one before adding another.', passkeyFailed: 'We could not add this passkey. Try again.', removeFailed: 'We could not remove this passkey. Try again.',
+    passkeyUnsupported: 'This browser does not support passkeys.', loading: 'Loading…',
+    confirmTitle: 'Confirm it is you', confirmLead: 'To protect your account, we will send a code to {email}.', confirmSent: 'A code has just been sent to {email}. It expires in 5 minutes.',
+    confirmSend: 'Send me a security code', confirmAction: 'Confirm', confirmCancel: 'Cancel', confirmed: 'Confirmed for 10 minutes.'
   },
   es: {
     steps: ['Nueva dirección', 'Código a la dirección actual', 'Código a la nueva dirección'] as const,
@@ -144,7 +166,15 @@ export const accountCopy = {
     sentCurrent: 'Acabamos de enviar un código a tu dirección actual. Vence en 5 minutos.', sent: 'Si esta dirección se puede usar, acabamos de enviarle un código. Vence en 5 minutos.',
     done: 'Tu correo ha cambiado. Todas tus sesiones están cerradas. Inicia sesión con tu nueva dirección.', save: 'Confirmar mi correo', back: 'Volver al inicio de sesión', startAgain: 'Volver a empezar',
     again: 'Para recibir un nuevo código en tu nueva dirección, pide primero un nuevo código en tu dirección actual.', lost: 'No recibimos respuesta. Puede que tu correo haya cambiado.',
-    signInNew: 'Iniciar sesión con mi nuevo correo', signInCurrent: 'Iniciar sesión con mi correo actual'
+    signInNew: 'Iniciar sesión con mi nuevo correo', signInCurrent: 'Iniciar sesión con mi correo actual',
+    heading: 'Mi cuenta', headingLead: 'Gestiona tu correo y tus formas de iniciar sesión. Sirven para todos tus sitios.',
+    passkeys: 'Llaves de acceso', passkeysLead: 'Inicia sesión con un gesto usando Face ID, Touch ID, Windows Hello o el bloqueo de tu teléfono. El código por correo también funciona siempre.',
+    passkeysNone: 'Aún no hay llaves de acceso.', passkeyAdd: 'Agregar una llave de acceso', passkeyAdding: 'Agregando la llave de acceso…', passkeyAdded: 'Llave de acceso agregada. Ya puedes iniciar sesión con ella.',
+    passkeyRemove: 'Quitar', passkeyRemoveLabel: 'Quitar la llave de acceso {name}', passkeyRemoved: 'Llave de acceso quitada.', passkeyDefault: 'Llave de acceso', passkeyAddedOn: 'Agregada el {date}', passkeySynced: 'Sincronizada',
+    passkeyLimit: 'Ya tienes 10 llaves de acceso. Quita una antes de agregar otra.', passkeyFailed: 'No pudimos agregar esta llave de acceso. Inténtalo de nuevo.', removeFailed: 'No pudimos quitar esta llave de acceso. Inténtalo de nuevo.',
+    passkeyUnsupported: 'Este navegador no admite llaves de acceso.', loading: 'Cargando…',
+    confirmTitle: 'Confirma que eres tú', confirmLead: 'Para proteger tu cuenta, enviaremos un código a {email}.', confirmSent: 'Acabamos de enviar un código a {email}. Vence en 5 minutos.',
+    confirmSend: 'Enviarme un código de seguridad', confirmAction: 'Confirmar', confirmCancel: 'Cancelar', confirmed: 'Confirmado durante 10 minutos.'
   }
 };
 
