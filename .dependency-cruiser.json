@@ -1,0 +1,127 @@
+{
+  "forbidden": [
+    {
+      "name": "no-cross-domain-internal",
+      "comment": "A domain under src/<domain>/ may never reach into another domain's internal/ files; import only from that domain's index.ts.",
+      "severity": "error",
+      "from": {
+        "path": "^src/([^/]+)/.+"
+      },
+      "to": {
+        "path": "^src/([^/]+)/internal/",
+        "pathNot": "^src/$1/internal/"
+      }
+    },
+    {
+      "name": "no-external-to-domain-internal",
+      "comment": "Code outside a domain (top-level src files, login/, scripts/) may only import a domain through its index.ts; tests and e2e are excluded.",
+      "severity": "error",
+      "from": {
+        "pathNot": ["^src/[^/]+/", "^(tests|e2e)/"]
+      },
+      "to": {
+        "path": "^src/[^/]+/internal/"
+      }
+    },
+    {
+      "name": "login-src-surface",
+      "comment": "login/ may import from src/ only the isomorphic client-shared files (src/shared.ts, src/phone.ts, src/turnstile.ts).",
+      "severity": "error",
+      "from": {
+        "path": "^login/"
+      },
+      "to": {
+        "path": "^src/",
+        "pathNot": "^src/(shared|phone|turnstile)\\.ts$"
+      }
+    },
+    {
+      "name": "src-login-surface",
+      "comment": "src/ may import from login/ only the two pure modules needed for server-rendered pages (login/copy.ts and login/legal/render.ts).",
+      "severity": "error",
+      "from": {
+        "path": "^src/"
+      },
+      "to": {
+        "path": "^login/",
+        "pathNot": "^login/(copy|legal/render)\\.ts$"
+      }
+    },
+    {
+      "name": "only-pages-imports-login",
+      "comment": "Only src/pages/internal/pages.ts may import from login/ for server-rendered shells.",
+      "severity": "error",
+      "from": {
+        "path": "^src/",
+        "pathNot": "^src/pages/internal/pages\\.ts$"
+      },
+      "to": {
+        "path": "^login/"
+      }
+    },
+    {
+      "name": "src-no-svelte",
+      "comment": "Worker code in src/ stays framework-free and never imports svelte or .svelte files.",
+      "severity": "error",
+      "from": {
+        "path": "^src/"
+      },
+      "to": {
+        "path": "(^node_modules/svelte/|\\.svelte$|^svelte(?:/|$))"
+      }
+    },
+    {
+      "name": "no-circular",
+      "comment": "Keep dependencies acyclic across src/ and login/.",
+      "severity": "error",
+      "from": {
+        "path": "^(src|login)/"
+      },
+      "to": {
+        "circular": true
+      }
+    },
+    {
+      "name": "no-orphans",
+      "comment": "Flag unused modules under src/ and login/ (excluding known entry points).",
+      "severity": "error",
+      "from": {
+        "orphan": true,
+        "path": "^(src|login)/",
+        "pathNot": [
+          "^src/index\\.ts$",
+          "^login/main\\.ts$",
+          "\\.css$",
+          "\\.json$",
+          "\\.d\\.ts$"
+        ]
+      },
+      "to": {}
+    },
+    {
+      "name": "not-to-unresolvable",
+      "comment": "Every import in src/ and login/ must resolve cleanly.",
+      "severity": "error",
+      "from": {
+        "path": "^(src|login)/"
+      },
+      "to": {
+        "couldNotResolve": true
+      }
+    }
+  ],
+  "options": {
+    "doNotFollow": {
+      "path": ["node_modules"]
+    },
+    "tsPreCompilationDeps": true,
+    "tsConfig": {
+      "fileName": "tsconfig.json"
+    },
+    "enhancedResolveOptions": {
+      "exportsFields": ["exports"],
+      "conditionNames": ["import", "require", "node", "default", "types"],
+      "mainFields": ["module", "main", "types", "typings"]
+    }
+  }
+}
