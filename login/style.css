@@ -12,6 +12,8 @@ body { isolation: isolate; margin: 0; background: var(--background); color: var(
 /* The sign-in form sits in the middle of the room left above the ground and footer. */
 .shell-center { display: flex; align-items: center; }
 .shell-center main { padding-block: 0; }
+/* Without the ground below (the editor popup), keep room for the last focus ring above the footer. */
+.shell-center:not(:has(+ .construction-ground)) main { padding-block-end: 1rem; }
 .shell-center main > h1:first-child { margin-block-start: 0; }
 .shell-center .task-help { margin-block-start: 1rem; }
 main { width: min(100%, 28rem); margin: auto; padding-block: 1rem; }

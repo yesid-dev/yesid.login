@@ -14,7 +14,10 @@
       if (status) {
         root.lang = language;
         root.dataset.startup = 'failed';
-        status.textContent = status.dataset.startupFailure;
+        // The status was hidden until now: fill it after a paint, so screen readers announce it rather than find it.
+        status.textContent = '';
+        const announce = () => { status.textContent = status.dataset.startupFailure; };
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => setTimeout(announce, 0)); else announce();
       }
       stop();
     };
