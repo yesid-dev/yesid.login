@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test, expect } from 'bun:test';
 import tokens from '@yesid/tokens/tokens.json';
-import { passcodeEmail, emailLanguage, welcomeEmail, emailChangedEmail, ownerNoticeEmail } from '../src/mail/index.ts';
+import { passcodeEmail, emailLanguage, welcomeEmail, emailChangedEmail, ownerNoticeEmail, connectionNoticeEmail } from '../src/mail/index.ts';
 
 const email = passcodeEmail('482915');
 
@@ -155,4 +155,18 @@ test('unsolicited notices follow reader theme and escape all supplied content', 
     expect(message.html).toContain('prefers-color-scheme:dark');
     expect(message.html).not.toContain('<evil>'); expect(message.html).not.toContain('<site>');
   }
+});
+
+test('a Connection notice names the Site, app, host and access in every language, with the app name escaped', () => {
+  const details = { site: 'Site A', slug: 'site-a', app: '<b>Fake</b> & Co', host: 'app.example.test', write: false };
+  for (const language of ['fr', 'en', 'es'] as const) {
+    const notice = connectionNoticeEmail(details, language);
+    expect(notice.subject).toContain('Site A');
+    expect(notice.html).toContain('&lt;b&gt;Fake&lt;/b&gt; &amp; Co');
+    expect(notice.html).not.toContain('<b>Fake');
+    expect(notice.text).toContain('app.example.test');
+    expect(notice.html).toContain('https://login.yesid.dev/account?site=site-a');
+  }
+  expect(connectionNoticeEmail({ ...details, write: true }, 'en').text).toContain('read and change the content');
+  expect(connectionNoticeEmail(details, 'en').text).toContain('can now read the content of Site A');
 });

@@ -102,6 +102,25 @@ export function securityNoticeEmail(kind: SecurityNotice, language: EmailLanguag
   return { subject, text: `${note}\n\nlogin.yesid.dev`, html: emailShell(subject, `<p>${note}</p>`, language, 'adaptive') };
 }
 
+const connectionWords = {
+  fr: { subject: 'Application d’IA connectée à {site}', lead: '{app} ({host}) peut maintenant {access} de {site} en votre nom.', read: 'lire le contenu', write: 'lire et modifier le contenu',
+    note: 'Si ce n’est pas vous, déconnectez-la sur votre page Compte et contactez la personne responsable de votre site.', action: 'Ouvrir mon compte' },
+  en: { subject: 'AI app connected to {site}', lead: '{app} ({host}) can now {access} of {site} on your behalf.', read: 'read the content', write: 'read and change the content',
+    note: 'If this was not you, disconnect it on your Account page and contact the person responsible for your site.', action: 'Open my account' },
+  es: { subject: 'Aplicación de IA conectada a {site}', lead: '{app} ({host}) ahora puede {access} de {site} en tu nombre.', read: 'leer el contenido', write: 'leer y cambiar el contenido',
+    note: 'Si no fuiste tú, desconéctala en tu página Cuenta y contacta a la persona responsable de tu sitio.', action: 'Abrir mi cuenta' }
+};
+
+/** Tells the person's address that an AI app was connected to one of their Sites, once per Connection. */
+export function connectionNoticeEmail(details: { site: string; slug: string; app: string; host: string; write: boolean }, language: EmailLanguage): Email {
+  const words = connectionWords[language], url = `https://login.yesid.dev/account?site=${encodeURIComponent(details.slug)}`;
+  const fill = (template: string, values: Record<string, string>) => template.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? '');
+  const values = { app: details.app, host: details.host, site: details.site, access: details.write ? words.write : words.read };
+  const lead = fill(words.lead, values), subject = fill(words.subject, { site: details.site });
+  const html = fill(words.lead, Object.fromEntries(Object.entries(values).map(([key, value]) => [key, escapeHtml(value)])));
+  return { subject, text: `${lead}\n${words.note}\n${url}\n`, html: emailShell(subject, `<p>${html}</p><p>${words.note}</p><a href="${url}">${words.action}</a>`, language, 'adaptive') };
+}
+
 export function ownerNoticeEmail(email: string, label: string, slug: string): Email {
   // Owner notices stay French until a recipient language preference exists.
   const url = `https://login.yesid.dev/${encodeURIComponent(slug)}/people`;

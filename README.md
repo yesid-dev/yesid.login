@@ -9,6 +9,7 @@ This is the live sign-in service for [yesid.dev](https://yesid.dev) Client Sites
 - [Architecture](https://yesid-dev.notion.site/4113e863069081b99778facfd68548a6): system overview verified against this repository (routes, sign-in and sessions, GitHub relay, data model, testing, release, and known limits).
 - [Glossary](GLOSSARY.md): canonical terms for Login, Sites, Roles, and Content files.
 - [State transitions](docs/state-transitions.md): sign-in, code, Account, and Editor hand-off rules cited by tests.
+- [Remote MCP gateway](docs/mcp.md): the per-Site MCP endpoint, its OAuth server, tools and invariants.
 
 ## Routes
 
@@ -22,6 +23,10 @@ This is the live sign-in service for [yesid.dev](https://yesid.dev) Client Sites
 | `/<slug>/api/v3/*`, `/<slug>/api/graphql` | Session and membership required before any GitHub call |
 | `/<slug>/people` | FR/EN/ES People page; data and actions gated by the bearer API |
 | `/<slug>/people/members`, `/<slug>/people/members/<id>` | Owner and IT membership management |
+| `/<slug>/mcp` | Remote MCP endpoint for connected AI apps (OAuth bearer, see [docs/mcp.md](docs/mcp.md)) |
+| `/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource/<slug>/mcp` | OAuth discovery for the MCP endpoint |
+| `/oauth/authorize`, `/oauth/token`, `/oauth/register`, `/oauth/revoke` | FR/EN/ES consent screen and OAuth 2.1 endpoints for connected AI apps |
+| `/auth/connections`, `/auth/connections/<id>` | The signed-in Member's connected AI apps on the bound Site; DELETE disconnects one |
 | `/auth/sites` | All eligible Sites before binding; only the bound Site afterwards |
 | `/auth/bind` | POST a slug once with a signed bearer; eligible membership required |
 | `/auth/api/*` | Better Auth (code flow, passkey sign-in and registration, session, email change, sign-out) |
@@ -36,7 +41,7 @@ This is the live sign-in service for [yesid.dev](https://yesid.dev) Client Sites
 | `/admin`, `/admin/` | 302 redirect to `/` |
 | `/editor/*`, `/login/*`, `/favicon.ico` | Worker-hosted static files |
 
-Slugs match `^[a-z0-9][a-z0-9.-]{0,62}$`. Reserved slugs: `auth`, `api`, `admin`, `login`, `editor`, `account`, `privacy`, `terms`, `legal`, `relay`, and any Retired slug. Unknown or invalid Site routes return 404; relay routes return 401 without a session and 403 without membership. The GitHub App token is scoped to the Site's installation and repository. Guards restrict reads and writes to Content files (`src/lib/content/*.json`, one-level `src/lib/content/<name>/*.md` with `<name>` matching `^[a-z][a-z0-9-]*$`, and `static/images/uploads/*.{webp,png,jpg,jpeg,avif}`). One rule set applies to every Site, so Client Sites must not store private data under Content file folders.
+Slugs match `^[a-z0-9][a-z0-9.-]{0,62}$`. Reserved slugs: `auth`, `api`, `admin`, `login`, `editor`, `account`, `privacy`, `terms`, `legal`, `relay`, `oauth`, and any Retired slug. Unknown or invalid Site routes return 404; relay routes return 401 without a session and 403 without membership. The GitHub App token is scoped to the Site's installation and repository. Guards restrict reads and writes to Content files (`src/lib/content/*.json`, one-level `src/lib/content/<name>/*.md` with `<name>` matching `^[a-z][a-z0-9-]*$`, and `static/images/uploads/*.{webp,png,jpg,jpeg,avif}`). One rule set applies to every Site, so Client Sites must not store private data under Content file folders.
 
 ## Add or retire a Site
 
@@ -130,6 +135,7 @@ Per-Site bearer tokens live under `login.session.<slug>` (removing legacy `svelt
   - Delete expired `session` and `verification` rows (normalizing SQLite and ISO timestamps).
   - Delete `email_change_budget`, `code_budget`, and `sms_budget` rows older than 1 day, and expired `sms_code` rows.
   - Delete `rateLimit` rows older than 23 hours.
+  - Delete expired MCP codes, MCP tokens and grants revoked or expired (including Connections past 180 days) more than 7 days ago, and expired apps no grant names.
   - Delete retired `site` rows with no remaining `edit_log` or `people_log` references (trigger records the Retired slug).
   - Delete `user` rows with no `membership`, `edit_log`, `people_log`, or `invitation_notice` references.
 - **Hourly IP cleanup**: The hourly Cron Trigger (`47 * * * *`, `IP_CRON`) runs only the 23-hour `rateLimit` deletion so IP rows never outlive 24 hours.

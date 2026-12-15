@@ -11,7 +11,8 @@ async function start() {
   const component = document.documentElement.dataset.page === 'not-found' ? await import('./NotFound.svelte')
     : ['/legal/privacy', '/legal/terms'].includes(path) ? await import('./Legal.svelte')
     : /^\/[^/]+\/people$/.test(path) ? await import('./People.svelte')
-    : path === '/account' ? await import('./Account.svelte') : { default: App };
+    : path === '/account' ? await import('./Account.svelte')
+    : path === '/oauth/authorize' ? await import('./oauth/Consent.svelte') : { default: App };
   const target = document.getElementById('app')!;
   const language = document.documentElement.lang;
   const fallback = document.createDocumentFragment();

@@ -14,6 +14,7 @@
   import { browserWebAuthn, passkeySignIn, passkeysAvailable } from './passkey.ts';
   import { createBrowserTurnstile } from './turnstile.ts';
   import { arrive } from './motion.ts';
+  import { afterSignIn } from './oauth/consent-controller.ts';
 
   const locale = initialLocale(), text = copy[locale];
   const popup = location.pathname === '/auth/popup';
@@ -27,7 +28,7 @@
   }) : undefined;
   const controller = createController({
     fetch: (...args) => window.fetch(...args), storage: localStore, sessionStorage: browserStorage('sessionStorage'),
-    search: location.search, navigate: path => location.assign(path), handOver: (token, update) => popupHandover(window, token, update),
+    search: location.search, navigate: path => location.assign(afterSignIn(browserStorage('sessionStorage'), path)), handOver: (token, update) => popupHandover(window, token, update),
     turnstile,
     onExpire: () => { if (document.activeElement?.id === 'sign-in') void tick().then(() => resendButton?.focus({ preventScroll: true })); }
   }, popup, value => {

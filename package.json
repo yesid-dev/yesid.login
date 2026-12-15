@@ -38,6 +38,7 @@
     "satori": "0.33.5",
     "svelte": "5.57.2",
     "uqr": "0.1.2",
+    "yaml": "2.9.1",
     "zod": "4.6.7"
   },
   "devDependencies": {

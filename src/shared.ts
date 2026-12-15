@@ -4,7 +4,7 @@ export const parseLocale = (value: unknown): Locale | undefined =>
   value === 'fr' || value === 'en' || value === 'es' ? value : undefined;
 export const defaultLocale = (value: unknown): Locale => parseLocale(value) ?? 'fr';
 
-export const RESERVED = new Set(['auth', 'api', 'admin', 'login', 'editor', 'account', 'privacy', 'terms', 'legal', 'relay']);
+export const RESERVED = new Set(['auth', 'api', 'admin', 'login', 'editor', 'account', 'privacy', 'terms', 'legal', 'relay', 'oauth']);
 export const validSlug = (slug: string): boolean => /^[a-z0-9][a-z0-9.-]{0,62}$/.test(slug) && !RESERVED.has(slug);
 
 export const ANALYTICS_DOMAIN = 'login.yesid.dev';

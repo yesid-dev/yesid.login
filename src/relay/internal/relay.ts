@@ -22,7 +22,7 @@ const relay = (response: Response): Response => {
 
 /** Every Site shares one App installation, so one hourly budget: warn the Operator before Clients notice. */
 const RATE_FLOOR = 0.1;
-function watchBudget(response: Response, env: Env, ctx: ExecutionContext): void {
+export function watchBudget(response: Response, env: Env, ctx: ExecutionContext): void {
   const limit = Number(response.headers.get('x-ratelimit-limit')), remaining = response.headers.get('x-ratelimit-remaining');
   if (limit > 0 && remaining !== null && Number(remaining) < limit * RATE_FLOOR) ctx.waitUntil(alertFailure(env, 'github-rate'));
 }

@@ -8,6 +8,7 @@ import { sitesHandoff, editorLoading } from './sites-handoff.ts';
 import { accountNavigation } from './account-navigation.ts';
 import { passkeyJourney } from './passkeys.ts';
 import { twoStepJourney } from './two-step.ts';
+import { mcpConsentJourney } from './mcp-consent.ts';
 import { privacy, terms, LEGAL_UPDATED } from '../login/legal/copy.ts';
 import { accountCopy, copy, peopleCopy, throttleMessage, type Locale } from '../login/copy.ts';
 import { legalDate } from '../login/legal/render.ts';
@@ -729,6 +730,7 @@ async function accountCorrectness(browser: Browser) {
     await page.route('**/account', route => route.request().headers().authorization
       ? route.fulfill({ status: accessStatus, json: {} }) : route.continue());
     await page.route('**/auth/security', route => route.fulfill({ json: { email: 'current@example.test', confirmedFor: 0, passkeys: [] } }));
+    await page.route('**/auth/connections', route => route.fulfill({ json: [] }));
     await page.route('**/auth/sites', route => route.fulfill({ json: [{ slug: 'example' }] }));
     await page.route('**/auth/api/email-otp/*', route => {
       calls++; lastOtp = route.request().postDataJSON().otp || '';
@@ -743,6 +745,7 @@ async function accountCorrectness(browser: Browser) {
     check(`A-1 failed restore holds no sign-in method placeholders ${lang}`, await page.locator('main [data-slot="skeleton"]').count() === 0);
     restoreStatus = 200; await retry.click(); await page.locator('#email:enabled').waitFor();
     await page.getByRole('button', { name: accountCopy[lang].passkeyAdd, exact: true }).waitFor();
+    await page.locator('#connections-heading ~ .settings-note').waitFor();
     check(`A-1 retry loads the sign-in methods ${lang}`, await page.locator('main [data-slot="skeleton"]').count() === 0);
     await page.locator('#email').fill('new@example.test');
     await page.goto(`${ORIGIN}/account?site=example&lang=fr`);
@@ -825,6 +828,7 @@ async function accountStorageBlocked(browser: Browser) {
   await page.route('**/auth/api/get-session', route => route.fulfill({ json: { session: {}, user: { id: 'account-user', email: 'current@example.test' } } }));
   await page.route('**/account', route => route.fulfill({ json: {} }));
   await page.route('**/auth/security', route => route.fulfill({ json: { email: 'current@example.test', confirmedFor: 0, passkeys: [] } }));
+  await page.route('**/auth/connections', route => route.fulfill({ json: [] }));
   await page.route('**/auth/sites', route => route.fulfill({ json: [{ slug: 'example' }] }));
   await page.route('**/auth/api/email-otp/*', route => route.fulfill({ json: { success: true } }));
   await page.goto(`${ORIGIN}/account?site=example&lang=en`); await page.locator('#email:enabled').waitFor();
@@ -856,6 +860,7 @@ async function accountRecovery(browser: Browser) {
     await page.route('**/auth/api/get-session', route => route.fulfill({ json: { session: {}, user: { id: 'account-user', email: 'current@example.test' } } }));
     await page.route('**/account', route => route.request().headers().authorization ? route.fulfill({ json: {} }) : route.continue());
     await page.route('**/auth/security', route => route.fulfill({ json: { email: 'current@example.test', confirmedFor: 0, passkeys: [] } }));
+    await page.route('**/auth/connections', route => route.fulfill({ json: [] }));
     await page.route('**/auth/sites', route => route.fulfill({ json: [{ slug: 'example' }] }));
     await page.route('**/auth/api/email-otp/*', async route => {
       requests.push(route.request().url().split('/').pop()!);
@@ -1213,6 +1218,7 @@ try {
     emailSamples: () => emailSamples(launched),
     passkeyJourney: () => passkeyJourney(launched, sql, requestCode, setPendingCode, CODE, ORIGIN, SHOTS, check),
     twoStepJourney: () => twoStepJourney(launched, sql, requestCode, setPendingCode, CODE, ORIGIN, SHOTS, check),
+    mcpConsentJourney: () => mcpConsentJourney(launched, sql, setPendingCode, CODE, ORIGIN, SHOTS, check),
   } satisfies Record<ScenarioName, () => Promise<void>>;
   assertShardAssignment(Object.keys(scenarios), SHARDS);
   for (const name of SHARDS[shard - 1]) {

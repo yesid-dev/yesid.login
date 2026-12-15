@@ -7,7 +7,7 @@ import { initialLocale } from './preferences.ts';
 export { ANALYTICS_DOMAIN, ANALYTICS_ENDPOINT };
 
 const PRESET = defineAnalyticsPreset({ events: [], props: { locale: locales } });
-const KNOWN_PATHS = new Set(['/', '/account', '/auth/popup', '/legal/privacy', '/legal/terms']);
+const KNOWN_PATHS = new Set(['/', '/account', '/auth/popup', '/legal/privacy', '/legal/terms', '/oauth/authorize']);
 
 /** Reduces a page path to one of a few fixed paths, so no Client name or typed address leaves the browser. */
 export function analyticsPath(pathname: string, notFound: boolean): string {

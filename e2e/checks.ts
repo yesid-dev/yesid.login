@@ -226,6 +226,7 @@ export async function log11Acceptance(browser: Browser, origin: string, check: C
       await page.route('**/auth/sites', route => route.fulfill({ json: [{ slug: 'example' }] }));
       await page.route('**/account', route => route.request().headers().authorization ? route.fulfill({ json: {} }) : route.continue());
       await page.route('**/auth/security', route => route.fulfill({ json: { email: 'current@example.test', confirmedFor: 0, passkeys: [] } }));
+      await page.route('**/auth/connections', route => route.fulfill({ json: [] }));
       for (const status of [200, 403, 502]) {
         await page.route('**/example/people/members', route => route.fulfill({ status, json: status === 200 ? [] : {} }));
         await page.goto(`${origin}/example/people?lang=${lang}`, { waitUntil: 'domcontentloaded' });

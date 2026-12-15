@@ -1,5 +1,6 @@
 import { alertFailure } from './mail/index.ts';
 import type { Env } from './env.ts';
+import { mcpRetentionStatements } from './mcp/index.ts';
 
 /**
  * The hourly run deletes rate-limit rows, which hold IP addresses, once they are 23 hours old. With one run an hour,
@@ -22,6 +23,7 @@ function retentionStatements(db: D1Database, now: string) {
     db.prepare('DELETE FROM sms_code WHERE expires_at <= unixepoch(?)').bind(now),
     db.prepare("DELETE FROM sms_budget WHERE started_at < unixepoch(?, '-1 day')").bind(now),
     ipStatement(db, now),
+    ...mcpRetentionStatements(db, now),
     // A retired site's row goes once no log refers to it; deleting it records the slug as retired for good.
     db.prepare(`DELETE FROM site WHERE retired_at IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM edit_log WHERE site_slug = site.slug)

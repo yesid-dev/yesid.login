@@ -13,3 +13,4 @@ export {
 } from './internal/sites.ts';
 export { confirmInvitations, retryNotices } from './internal/invitations.ts';
 export { canManage, people } from './internal/people.ts';
+export { siteConfig } from './internal/config.ts';
