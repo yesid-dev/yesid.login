@@ -2,7 +2,7 @@ import { test, expect } from 'bun:test';
 import { runInNewContext } from 'node:vm';
 
 const source = await Bun.file('public/editor/boot.js').text();
-async function boot(options: { token?: string; member?: boolean; expired?: boolean; role?: string; language?: string; hash?: string; holdFrame?: boolean } = { token: 'fake' }) {
+async function boot(options: { token?: string; member?: boolean; expired?: boolean; role?: string; language?: string; label?: string; hash?: string; holdFrame?: boolean } = { token: 'fake' }) {
   let stored: string | null = options.token ? JSON.stringify({ backendName: 'github', token: options.token }) : null;
   const navigations: string[] = [], scripts: unknown[] = [], calls: { path: string; init?: RequestInit }[] = [];
   const panels: any[] = [];
@@ -18,12 +18,12 @@ async function boot(options: { token?: string; member?: boolean; expired?: boole
     JSON, URL, Request, Response, Headers, Date, encodeURIComponent,
     location: { pathname: '/a/', hash: options.hash ?? '', href: 'https://login.test/a/', origin: 'https://login.test', replace: (path: string) => navigations.push(path) },
     localStorage: { getItem: (key: string) => key === 'login.language' ? options.language : entries.get(key) ?? null, setItem: (key:string,value:string) => { entries.set(key,value); }, removeItem: (key:string) => { entries.delete(key); } },
-    document: { documentElement: { lang: 'fr' }, getElementById: () => null, body: { textContent: '', append: (element: any) => { if (element.id !== 'editor-start') scripts.push(element); else panels.push(element); } }, createElement: (tagName: string) => ({ tagName, children: [] as any[], append(...elements: any[]) { this.children.push(...elements); }, setAttribute() {} }) },
+    document: { title: 'Éditeur du site', documentElement: { lang: 'fr' }, getElementById: () => null, body: { textContent: '', append: (element: any) => { if (element.id !== 'editor-start') scripts.push(element); else panels.push(element); } }, createElement: (tagName: string) => ({ tagName, children: [] as any[], append(...elements: any[]) { this.children.push(...elements); }, setAttribute() {} }) },
     setInterval: (callback: () => Promise<void>) => { timer = callback; },
     window: { addEventListener: (name: string, callback: (event?: any) => void) => { (listeners[name] ??= []).push(callback); }, fetch: async (path: string, init?: RequestInit) => {
       calls.push({ path, init });
       if (path === '/auth/api/get-session') return Response.json(options.expired ? null : { session: {} });
-      if (path === '/auth/sites') return Response.json(options.member === false ? [] : [{ slug: 'a', role: options.role }]);
+      if (path === '/auth/sites') return Response.json(options.member === false ? [] : [{ slug: 'a', role: options.role, ...(options.label ? { label: options.label } : {}) }]);
       if (path === '/auth/api/sign-out') return Response.json({ success: true });
       return Response.json({ message: 'Sign in required' }, { status: 401 });
     } }
@@ -146,4 +146,15 @@ test('H-3 background tab has a heading before its first animation frame; only st
   expect(title.textContent).toBe('Ouverture de votre éditeur…');
   expect(status.textContent ?? '').toBe('');
   state.frame(); expect(status.textContent).toBe(title.textContent);
+});
+
+test('document title adopts the site label once validated, localized per language', async () => {
+  for (const [language, expected] of [
+    ['fr', 'FG Massages | Éditeur'],
+    ['en', 'FG Massages | Editor'],
+    ['es', 'FG Massages | Editor']
+  ]) {
+    const state = await boot({ token: 'fake', role: 'owner', language, label: 'FG Massages' });
+    expect(state.sandbox.document.title).toBe(expected);
+  }
 });

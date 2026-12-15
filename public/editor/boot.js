@@ -5,9 +5,9 @@
   try { storedLanguage = localStorage.getItem('login.language') || 'fr'; } catch { /* Default language. */ }
   const lang = ['fr', 'en', 'es'].includes(storedLanguage) ? storedLanguage : 'fr';
   const translations = {
-    fr: { loading: 'Ouverture de votre éditeur…', failed: 'Impossible d’ouvrir l’éditeur. Réessayez ou contactez Yesid.', retry: 'Réessayer', privacy: 'Confidentialité', terms: 'Conditions', loadingSite: 'Ouverture de l’éditeur de {site}…', contact: 'Contactez Yesid', people: 'Personnes', switchSite: 'Changer de site', account: 'Mon compte' },
-    en: { loading: 'Opening your editor…', failed: 'We could not open the editor. Try again or contact Yesid.', retry: 'Try again', privacy: 'Privacy', terms: 'Terms', loadingSite: 'Opening the editor for {site}…', contact: 'Contact Yesid', people: 'People', switchSite: 'Switch sites', account: 'My account' },
-    es: { loading: 'Abriendo tu editor…', failed: 'No pudimos abrir el editor. Inténtalo de nuevo o contacta con Yesid.', retry: 'Intentar de nuevo', privacy: 'Privacidad', terms: 'Condiciones', loadingSite: 'Abriendo el editor de {site}…', contact: 'Contacta con Yesid', people: 'Personas', switchSite: 'Cambiar de sitio', account: 'Mi cuenta' }
+    fr: { loading: 'Ouverture de votre éditeur…', failed: 'Impossible d’ouvrir l’éditeur. Réessayez ou contactez Yesid.', retry: 'Réessayer', privacy: 'Confidentialité', terms: 'Conditions', loadingSite: 'Ouverture de l’éditeur de {site}…', editorTitle: 'Éditeur', contact: 'Contactez Yesid', people: 'Personnes', switchSite: 'Changer de site', account: 'Mon compte' },
+    en: { loading: 'Opening your editor…', failed: 'We could not open the editor. Try again or contact Yesid.', retry: 'Try again', privacy: 'Privacy', terms: 'Terms', loadingSite: 'Opening the editor for {site}…', editorTitle: 'Editor', contact: 'Contact Yesid', people: 'People', switchSite: 'Switch sites', account: 'My account' },
+    es: { loading: 'Abriendo tu editor…', failed: 'No pudimos abrir el editor. Inténtalo de nuevo o contacta con Yesid.', retry: 'Intentar de nuevo', privacy: 'Privacidad', terms: 'Condiciones', loadingSite: 'Abriendo el editor de {site}…', editorTitle: 'Editor', contact: 'Contacta con Yesid', people: 'Personas', switchSite: 'Cambiar de sitio', account: 'Mi cuenta' }
   };
   const words = translations[lang];
   let siteLabel;
@@ -96,7 +96,11 @@
       if (!sitesRes.ok) throw Error('Sites indisponibles. Rechargez la page.');
       const site = (await sitesRes.json()).find(site => site.slug === slug);
       if (!site) { location.replace('/'); return; }
-      if (typeof site.label === 'string' && site.label) { siteLabel = site.label; showState(); }
+      if (typeof site.label === 'string' && site.label) {
+        siteLabel = site.label;
+        document.title = siteLabel + ' | ' + words.editorTitle;
+        showState();
+      }
       if (site.role === 'owner' || site.role === 'it') {
         addEditorLink('/' + slug + '/people', 'login-people', words.people, true);
       }
