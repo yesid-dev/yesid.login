@@ -129,6 +129,7 @@ async function reading({ page, origin, shots, lang, theme, width, name, check }:
   await page.route('**/auth/api/get-session', route => route.fulfill({ json: { session: {}, user: { id: 'layout-user', email: 'person@example.test' } } }));
   await page.route('**/account', route => route.request().headers().authorization ? route.fulfill({ json: {} }) : route.continue());
   await page.route('**/auth/security', route => route.fulfill({ json: { email: 'person@example.test', confirmedFor: 0, passkeys: [] } }));
+  await page.route('**/auth/connections', route => route.fulfill({ json: [] }));
   await page.goto(`${origin}/account?site=example&lang=${lang}`); await page.locator('#email:enabled').waitFor();
   check(`layouts account bounded ${name}`, await page.locator('main').evaluate(el => el.getBoundingClientRect().width <= 448.5));
   await fits(page, name + ' account', check);
