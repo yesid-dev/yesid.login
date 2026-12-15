@@ -8,7 +8,7 @@
  */
 import { eligible, findSite } from './host.ts';
 import { resolveClient, touchClient, type OAuthClient } from './clients.ts';
-import { appHost, isAllowedRedirectUri, matchesRegisteredRedirectUri } from './hosts.ts';
+import { appHost, isAllowedRedirectUri, isOwnHost, matchesRegisteredRedirectUri } from './hosts.ts';
 import { parseScopes, resourceSlug, resourceUri, storedScopes, type Scope } from './metadata.ts';
 import { hasSecretShape, newSecret, pkceChallenge, sameString, secretDigest } from './secrets.ts';
 
@@ -76,8 +76,8 @@ export async function checkAuthorization(db: D1Database, params: OAuthParams, or
     redirectUri = client.redirectUris[0];
   } else if (isAllowedRedirectUri(requested) && matchesRegisteredRedirectUri(client.redirectUris, requested)) redirectUri = requested;
   else return { ok: false, redirect: false };
-  // A loopback variant of a registered URI may differ by port, which could land on Login itself.
-  if (new URL(redirectUri).host === new URL(origin).host) return { ok: false, redirect: false };
+  // A loopback variant or alternate port could land on Login itself.
+  if (isOwnHost(new URL(redirectUri), origin)) return { ok: false, redirect: false };
   if ((params.state?.length ?? 0) > MAX_STATE) return { ok: false, redirect: false };
   const state = params.state ? params.state : null;
   const fail = (error: RedirectableError, description: string): AuthorizationCheck => ({ ok: false, redirect: true, url: responseUrl(origin, redirectUri, state, { error, description }) });

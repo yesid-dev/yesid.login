@@ -77,17 +77,40 @@ function sharedPaths(fields: readonly Field[], prefix: string[] = []): string[][
 }
 const valueAt = (data: Data | undefined, path: string[]) => path.reduce<unknown>((value, key) => typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Data)[key] : undefined, data);
 
-/** Fields shared by every language must change in every existing language file at once, to the same value. */
-function checkShared(schema: SiteSchema, snap: Snapshot, planned: Planned[]): Issue[] {
+/** Whether a planned edit touched a shared field or created the file or an ancestor object holding it. */
+function touchedShared(item: Planned, path: string[]): boolean {
+  if (item.previous === undefined) return true;
+  if (!same(valueAt(item.next, path), valueAt(item.previous, path))) return true;
+  for (let depth = 1; depth < path.length; depth++) {
+    const ancestor = path.slice(0, depth);
+    const before = valueAt(item.previous, ancestor), after = valueAt(item.next, ancestor);
+    if ((typeof before !== 'object' || before === null || Array.isArray(before)) && typeof after === 'object' && after !== null && !Array.isArray(after)) return true;
+  }
+  return false;
+}
+
+/** Fields shared by every language must match across every existing language file, including untouched siblings. */
+async function checkShared(context: ToolContext, schema: SiteSchema, snap: Snapshot, planned: Planned[]): Promise<Issue[]> {
   const issues: Issue[] = [], groups = new Map<string, Planned[]>();
   for (const item of planned) if (item.found.doc.localized) groups.set(docKey(item.found), [...groups.get(docKey(item.found)) ?? [], item]);
   for (const items of groups.values()) {
-    for (const path of sharedPaths(items[0].found.doc.fields)) {
-      const field = path.join('.'), next = (item: Planned) => valueAt(item.next, path);
-      if (!items.some(item => !same(next(item), valueAt(item.previous, path)))) continue;
-      if (items.some(item => !same(next(item), next(items[0])))) issues.push({ field, reason: 'is the same in every language: give it the same value in each file' });
-      for (const { path: file } of docPaths(schema, items[0].found)) {
-        if (snap.files.has(file) && !items.some(item => item.path === file)) issues.push({ field, reason: `is the same in every language: also change ${file} in this call` });
+    const paths = sharedPaths(items[0].found.doc.fields);
+    if (!paths.length || !paths.some(path => items.some(item => touchedShared(item, path)))) continue;
+    const untouched: { file: string; data: Data | undefined }[] = [];
+    for (const { path: file } of docPaths(schema, items[0].found)) {
+      if (!snap.files.has(file) || items.some(item => item.path === file)) continue;
+      untouched.push({ file, data: parseFile(items[0].found.doc.format, await readText(context, snap, file)) });
+    }
+    for (const path of paths) {
+      if (!items.some(item => touchedShared(item, path))) continue;
+      const field = path.join('.'), expected = valueAt(items[0].next, path);
+      if (items.some(item => !same(valueAt(item.next, path), expected))) {
+        issues.push({ field, reason: 'is the same in every language: give it the same value in each file' });
+      }
+      for (const sibling of untouched) {
+        if (!sibling.data || !same(valueAt(sibling.data, path), expected)) {
+          issues.push({ field, reason: `is the same in every language: also change ${sibling.file} in this call` });
+        }
       }
     }
   }
@@ -121,7 +144,7 @@ async function updateContent(context: ToolContext, schema: SiteSchema, changes: 
     planned.push({ path: change.path, found, next, previous, before, text: serializeFile(found.doc.format, found.doc.fields, next) });
   }
   if (conflicts.length) return failed('CONFLICT', 'A file changed since it was read, or does not match the sha given (null means a new file). Nothing was saved. Read the files again, reapply the change, then retry.', { conflicts });
-  issues.push(...checkShared(schema, snap, planned).map(issue => ({ path: '', ...issue })));
+  issues.push(...(await checkShared(context, schema, snap, planned)).map(issue => ({ path: '', ...issue })));
   if (issues.length) return failed('VALIDATION_FAILED', 'Nothing was saved. Fix these fields and retry.', { issues });
 
   const writes = planned.filter(item => item.text !== item.before);

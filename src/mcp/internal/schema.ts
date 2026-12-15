@@ -35,12 +35,15 @@ const count = (value: unknown) => typeof value === 'number' && Number.isInteger(
 const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
- * Whether a configured pattern could backtrack for a long time: a repeated group that itself holds a repetition or an
- * alternation, such as `(a+)+`, `(\d\D*){10}` or `(a|ab)*`. Such fields stay read-only here rather than risk a slow check.
+ * Whether a configured pattern could backtrack for a long time: backreferences, a repeated group holding a repetition or
+ * alternation (`(a+)+`, `(\d\D*){10}`, `(a|ab)*`), more than two variable-length quantifiers (`*`, `+`, `{m,n}` with
+ * `m !== n`, e.g. `^[a-z]+.*[a-z]+.*[a-z]+$`), or more than six optional `?` quantifiers. Such fields stay read-only.
  */
 export function riskyPattern(source: string): boolean {
+  if (/\\(?:[1-9]|k<)/.test(source)) return true;
   const plain = source.replace(/\\./g, 'x').replace(/\[(?:\\.|[^\]\\])*\]/g, 'x');
   const stack: { inner: boolean }[] = [];
+  let variable = 0, optional = 0;
   for (let index = 0; index < plain.length; index++) {
     const char = plain[index];
     if (char === '(') stack.push({ inner: false });
@@ -49,7 +52,22 @@ export function riskyPattern(source: string): boolean {
       const repeated = /^[*+{]/.test(plain.slice(index + 1));
       if (group?.inner && repeated) return true;
       if (group?.inner || repeated) { if (stack.length) stack[stack.length - 1].inner = true; }
-    } else if ((char === '*' || char === '+' || char === '{' || char === '|' || (char === '?' && plain[index - 1] !== '(')) && stack.length) stack[stack.length - 1].inner = true;
+    } else if (char === '*' || char === '+') {
+      if (++variable > 2) return true;
+      if (stack.length) stack[stack.length - 1].inner = true;
+    } else if (char === '{') {
+      const match = /^\{(\d+)(,(\d*))?\}/.exec(plain.slice(index));
+      if (match) {
+        if (match[2] && (!match[3] || Number(match[1]) !== Number(match[3])) && ++variable > 2) return true;
+        if (stack.length) stack[stack.length - 1].inner = true;
+        index += match[0].length - 1;
+      }
+    } else if (char === '|') {
+      if (stack.length) stack[stack.length - 1].inner = true;
+    } else if (char === '?' && !['(', '*', '+', '?', '}'].includes(plain[index - 1] ?? '')) {
+      if (++optional > 6) return true;
+      if (stack.length) stack[stack.length - 1].inner = true;
+    }
   }
   return false;
 }

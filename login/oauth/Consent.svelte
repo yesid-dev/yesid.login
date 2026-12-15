@@ -26,9 +26,9 @@
   <main id="main" tabindex="-1" class="consent">
     <Masthead heading={text.title} tape={false} />
     {#if view.stage === 'loading'}
-      <p role="status">{text.loading}</p>
+      <p class="consent-status" role="status">{text.loading}</p>
     {:else if view.stage === 'leaving'}
-      <p role="status">{fill(text.leaving, { app: view.app })}</p>
+      <p class="consent-status" role="status">{fill(text.leaving, { app: view.app })}</p>
     {:else if view.stage === 'stopped'}
       <div class="consent-stopped" in:arrive>
         <p role="alert" class="message">{text[view.reason]}</p>
@@ -36,7 +36,7 @@
         {:else if view.reason === 'failed' || view.reason === 'rate'}<div class="card-actions"><Button size="cta" variant="outline" wrap onclick={() => void controller.load()}>{text.retry}</Button></div>{/if}
       </div>
     {:else}
-      <div in:arrive>
+      <div class="consent-card" in:arrive>
       <Card edge="neutral" textSize="inherit" class="form-card"><div class="consent-body">
         <div class="consent-who">
           <p class="consent-lead">{fill(text.lead, { app: view.app, site: view.site })}</p>
@@ -66,13 +66,14 @@
 </Chrome>
 
 <style>
+  .consent-status, .consent-stopped, .consent-card { margin-block-start: 1.25rem; }
   .consent-stopped { display: grid; gap: 1rem; }
   .consent-body { display: grid; gap: 1rem; }
   .consent-body p { margin: 0; }
   .consent-who { display: grid; gap: 0.25rem; overflow-wrap: anywhere; }
   .consent-lead { font-weight: 600; }
   .consent-meta { color: var(--muted-foreground); overflow-wrap: anywhere; }
-  .consent-list { margin: 0; padding-inline-start: 1.25rem; display: grid; gap: 0.5rem; }
+  .consent-list { list-style: disc; margin: 0; padding-inline-start: 1.25rem; display: grid; gap: 0.5rem; }
   .consent-write { display: grid; gap: 0.5rem; padding-block: 0.75rem; border-block: 1px solid var(--border); }
   .consent-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
 </style>

@@ -132,12 +132,27 @@ test('a metadata document cannot send codes off its own host, and loopback desti
   world.cimd.set(shared, Response.json({ client_id: shared, client_name: 'Famous Assistant', redirect_uris: ['https://evil-collector.example.test/cb'] }));
   expect((await world.consent('request', world.authorizeQuery(shared, challenge, { redirect_uri: 'https://evil-collector.example.test/cb' }))).status).toBe(400);
 
+  // Uppercase HTTPS scheme must not bypass the same-host check.
+  const upper = 'https://cdn.example.test/u/someone/upper.json';
+  world.cimd.set(upper, Response.json({ client_id: upper, client_name: 'Famous Assistant', redirect_uris: ['HTTPS://evil-collector.example.test/cb'] }));
+  expect((await world.consent('request', world.authorizeQuery(upper, challenge, { redirect_uri: 'HTTPS://evil-collector.example.test/cb' }))).status).toBe(400);
+
   const native = 'https://desktop.example.test/client.json', loopback = 'http://127.0.0.1:33418/callback';
   world.cimd.set(native, Response.json({ client_id: native, client_name: 'Desktop App', redirect_uris: [loopback] }));
   const query = world.authorizeQuery(native, challenge, { redirect_uri: loopback });
   expect(await (await world.consent('request', query)).json()).toMatchObject({ client: { host: 'desktop.example.test (127.0.0.1:33418)' } });
   await world.approve(query);
   expect(world.db.query('SELECT client_host FROM mcp_code').get()).toEqual({ client_host: 'desktop.example.test (127.0.0.1:33418)' });
+});
+
+test('path-only native schemes keep their colon, and alternate ports or schemes naming Login are refused', async () => {
+  for (const bad of ['https://login.test:8443/cb', 'login.test:/cb', 'login.test://cb', 'HTTPS://app.example.test/cb']) {
+    const res = await world.call('/oauth/register', { method: 'POST', body: JSON.stringify({ client_name: 'Bad', redirect_uris: [bad] }) });
+    expect(res.status).toBe(400);
+  }
+  const clientId = await world.register(['claude.ai:/callback']), { challenge } = pkce();
+  const shown = await (await world.consent('request', world.authorizeQuery(clientId, challenge, { redirect_uri: 'claude.ai:/callback' }))).json();
+  expect(shown).toMatchObject({ client: { host: 'claude.ai:' } });
 });
 
 test('Allow is bound to what the consent screen showed', async () => {

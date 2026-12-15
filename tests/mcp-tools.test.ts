@@ -175,6 +175,7 @@ test('new files, list items and nested objects must give every required field', 
   ]);
   expect(await issuesOf([{ path: POST_FR, sha: shaOf(POST_FR), patch: { tags: [{}] } }])).toEqual([`${POST_FR}#tags[0].name`]);
   world.github.files.set(HOME_FR, JSON.stringify({ title: 'Accueil', theme: 'calm', steps: [{ title: 'Un' }, { title: 'Deux' }] }) + '\n');
+  world.github.files.set(HOME_EN, JSON.stringify({ title: 'Home', theme: 'calm', steps: [{ title: 'One' }, { title: 'Two' }] }) + '\n');
   expect(await issuesOf([{ path: HOME_FR, sha: shaOf(HOME_FR), patch: { hero: {} } }])).toEqual([`${HOME_FR}#hero.heading`]);
   // Optional, read-only and unsupported fields may stay out; an existing file missing an old required field stays editable.
   expect((await update([{ path: POST_FR, sha: shaOf(POST_FR), patch: { tags: [{ name: 'news' }] } }])).isError).toBe(false);
@@ -190,6 +191,35 @@ test('language rules hold inside objects: shared values change everywhere, untra
   ]);
   expect(both.isError).toBe(false);
   expect(JSON.parse(world.github.files.get(HOME_EN)!).hero).toEqual({ heading: 'Hello', badge: 'Nouveau' });
+
+  // Creating a secondary-locale translation matches untouched sibling shared fields, and omitting an optional shared field on a new object is refused.
+  expect((await update([{ path: 'src/lib/content/posts/second.fr.md', sha: null, patch: { title: 'Deux', date: '2026-03-01', body: 'Texte' } }])).isError).toBe(false);
+  expect(await issuesOf([{ path: 'src/lib/content/posts/second.en.md', sha: null, patch: { title: 'Two', date: '2026-03-02', body: 'Text' } }])).toEqual(['#date']);
+  expect((await update([{ path: 'src/lib/content/posts/second.en.md', sha: null, patch: { title: 'Two', date: '2026-03-01', body: 'Text' } }])).isError).toBe(false);
+
+  world.github.files.set(HOME_EN, JSON.stringify({ title: 'Home', theme: 'calm', steps: [{ title: 'One' }, { title: 'Two' }] }) + '\n');
+  expect(await issuesOf([{ path: HOME_EN, sha: shaOf(HOME_EN), patch: { hero: { heading: 'Hello' } } }])).toEqual(['#hero.badge']);
+});
+
+test('polynomial patterns, backreferences, required booleans and empty multi-image entries are checked', async () => {
+  const { riskyPattern } = await import('../src/mcp/internal/schema.ts');
+  expect(riskyPattern('^[a-z]+.*[a-z]+.*[a-z]+$')).toBe(true);
+  expect(riskyPattern('^([a-z]+)\\1$')).toBe(true);
+  expect(riskyPattern('^(?<x>[a-z]+)\\k<x>$')).toBe(true);
+  expect(riskyPattern('^\\d{3}-\\d{4}$')).toBe(false);
+  expect(riskyPattern('^https?://[a-z0-9.-]+$')).toBe(false);
+
+  const extra = createWorld();
+  extra.github.files.set('cms/config.yml', extra.github.files.get('cms/config.yml')!
+    .replace('      - { name: body, label: Body, widget: richtext, i18n: true }',
+      '      - { name: featured, label: Featured, widget: boolean, i18n: true }\n      - { name: gallery, label: Gallery, widget: image, multiple: true, i18n: true, required: false }\n      - { name: body, label: Body, widget: richtext, i18n: true }'));
+  const t = (await extra.connect({ write: true })).access_token;
+  const missingBool = await extra.tool(t, 'update_content', { files: [{ path: 'src/lib/content/posts/new-post.fr.md', sha: null, patch: { title: 'T', date: '2026-03-01', body: 'B' } }] });
+  expect(missingBool.data.issues.map((i: { field: string }) => i.field)).toEqual(['featured']);
+  const emptyGallery = await extra.tool(t, 'update_content', { files: [{ path: 'src/lib/content/posts/new-post.fr.md', sha: null, patch: { title: 'T', date: '2026-03-01', featured: false, gallery: [''], body: 'B' } }] });
+  expect(emptyGallery.data.issues.map((i: { field: string }) => i.field)).toEqual(['gallery[0]']);
+  const ok = await extra.tool(t, 'update_content', { files: [{ path: 'src/lib/content/posts/new-post.fr.md', sha: null, patch: { title: 'T', date: '2026-03-01', featured: false, gallery: ['/images/uploads/photo.webp'], body: 'B' } }] });
+  expect(ok.isError).toBe(false);
 });
 
 test('slow patterns stay read-only and patterned values have a length cap', async () => {

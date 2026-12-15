@@ -73,8 +73,7 @@ const validDate = (value: string) => DATE.test(value) && !Number.isNaN(Date.pars
 const validDateTime = (value: string) => { const match = DATE_TIME.exec(value); return !!match && validDate(match[1]) && !Number.isNaN(Date.parse(value)); };
 /** A patterned value is tested only up to this length, so even a slow pattern cannot run for long. */
 const patternLimit = (field: Field) => Math.min(field.maxLength ?? 1024, 4096);
-/** Booleans always have a value in the Editor (false), so leaving one out is never a missing answer. */
-const mustBeGiven = (field: Field) => field.required && field.supported && !field.readonly && field.widget !== 'boolean';
+const mustBeGiven = (field: Field) => field.required && field.supported && !field.readonly;
 
 function checkCount(field: Field, length: number, at: string, issues: Issue[]) {
   if (field.min !== undefined && length < field.min) issues.push({ field: at, reason: `needs at least ${field.min} items` });
@@ -95,7 +94,7 @@ function checkScalar(field: Field, value: unknown, at: string, issues: Issue[], 
       return;
     }
     case 'image': case 'file': {
-      if (typeof value !== 'string' || (value && !context.media.has(value))) issues.push({ field: at, reason: 'must be the public path of an existing media file (see list_media), or empty when optional' });
+      if (typeof value !== 'string' || !value || !context.media.has(value)) issues.push({ field: at, reason: 'must be the public path of an existing media file (see list_media), or empty when optional' });
       return;
     }
     case 'datetime': case 'date': {

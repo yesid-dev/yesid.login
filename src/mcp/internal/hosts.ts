@@ -5,7 +5,7 @@
  */
 const MAX_URI_LENGTH = 1024;
 const CONTROL_OR_SPACE = /[\u0000- \u007f-\u009f]/;
-const SCHEME = /^([A-Za-z][A-Za-z0-9+.-]*):/;
+const SCHEME = /^([a-z][a-z0-9+.-]*):/;
 const NATIVE_SCHEME = /^[a-z][a-z0-9+.-]*:/;
 const BLOCKED_SCHEMES = new Set(['http', 'https', 'javascript', 'data', 'vbscript', 'file', 'blob', 'about', 'ftp', 'ws', 'wss']);
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
@@ -38,7 +38,7 @@ function isPublicIpv4(hostname: string): boolean {
  */
 export function isAllowedRedirectUri(uri: string): boolean {
   if (!uri || uri.length > MAX_URI_LENGTH || CONTROL_OR_SPACE.test(uri) || uri.includes('#')) return false;
-  const scheme = SCHEME.exec(uri)?.[1]?.toLowerCase();
+  const scheme = SCHEME.exec(uri)?.[1];
   if (!scheme) return false;
   let url: URL;
   try { url = new URL(uri); } catch { return false; }
@@ -46,6 +46,20 @@ export function isAllowedRedirectUri(uri: string): boolean {
   if (scheme === 'https') return isPublicDnsName(url.hostname) || isPublicIpv4(url.hostname);
   if (scheme === 'http') return LOOPBACK_HOSTS.has(url.hostname);
   return !BLOCKED_SCHEMES.has(scheme) && NATIVE_SCHEME.test(uri);
+}
+
+/**
+ * Whether a URL points back to Login itself (exact host, any alternate port on a non-loopback Login hostname such as
+ * Cloudflare's proxied HTTPS ports, or a native URI scheme matching Login's hostname).
+ */
+export function isOwnHost(url: URL, origin: string): boolean {
+  try {
+    const own = new URL(origin);
+    if (url.host === own.host) return true;
+    if (!LOOPBACK_HOSTS.has(own.hostname) && url.hostname === own.hostname) return true;
+    if (url.protocol !== 'http:' && url.protocol !== 'https:' && url.protocol.slice(0, -1) === own.hostname) return true;
+    return false;
+  } catch { return true; }
 }
 
 function loopback(uri: string): URL | null {
@@ -90,7 +104,7 @@ export function safeMetadataDocumentUrl(clientId: string): URL | null {
 export function appHost(kind: 'dcr' | 'cimd', clientId: string, redirectUri: string): string {
   try {
     const url = new URL(redirectUri);
-    const destination = url.protocol === 'https:' || url.protocol === 'http:' ? url.host : url.host ? `${url.protocol}//${url.host}` : url.protocol.replace(/:$/, '');
+    const destination = url.protocol === 'https:' || url.protocol === 'http:' ? url.host : url.host ? `${url.protocol}//${url.host}` : url.protocol;
     if (kind !== 'cimd') return destination;
     const proven = new URL(clientId).host;
     return destination === proven ? proven : `${proven} (${destination})`;
