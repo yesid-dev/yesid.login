@@ -1,7 +1,9 @@
 /** Every code request and code check takes at least this long, so its duration cannot reveal whether the address has an account. */
 export const CODE_FLOOR_MS = 1000;
-const CODES_PER_HOUR = 5;
-const CODES_PER_DAY = 10;
+/** Sign-in codes per address: 5 an hour and 10 a day. Password attempts per address: 10 an hour and 20 a day. */
+export const CODE_BUDGET = { domain: 'code-budget', hour: 5, day: 10 } as const;
+export const PASSWORD_BUDGET = { domain: 'password-budget', hour: 10, day: 20 } as const;
+type Budget = { domain: string; hour: number; day: number };
 
 let cachedSecret = '';
 let cachedKey: Promise<CryptoKey> | undefined;
@@ -20,9 +22,9 @@ export async function atLeast<T>(started: number, value: T, floor = CODE_FLOOR_M
   return value;
 }
 
-/** A keyed hash of the address: the budget can count requests without storing the address. */
-async function budgetKey(secret: string, email: string): Promise<string> {
-  const mac = await crypto.subtle.sign('HMAC', await hmacKey(secret), new TextEncoder().encode('code-budget:' + email.trim().toLowerCase()));
+/** A keyed hash, labelled by purpose: a budget can count requests, or a recovery code be checked, without storing the value. */
+export async function keyedDigest(secret: string, domain: string, value: string): Promise<string> {
+  const mac = await crypto.subtle.sign('HMAC', await hmacKey(secret), new TextEncoder().encode(domain + ':' + value));
   return [...new Uint8Array(mac)].map(byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
@@ -32,12 +34,12 @@ async function budgetKey(secret: string, email: string): Promise<string> {
  * so simultaneous requests cannot all see an empty budget. Undefined means the budget is spent; otherwise the
  * caller releases the claim when the library refuses the request, so refusals cost nothing.
  */
-export async function claimCode(db: D1Database, secret: string, email: string): Promise<{ release(): Promise<void> } | undefined> {
-  const key = await budgetKey(secret, email);
+export async function claimCode(db: D1Database, secret: string, email: string, budget: Budget = CODE_BUDGET): Promise<{ release(): Promise<void> } | undefined> {
+  const key = await keyedDigest(secret, budget.domain, email.trim().toLowerCase());
   const claimed = await db.prepare(`INSERT INTO code_budget (key, started_at) SELECT ?1, unixepoch()
     WHERE (SELECT count(*) FROM code_budget WHERE key = ?1 AND started_at > unixepoch() - 3600) < ?2
       AND (SELECT count(*) FROM code_budget WHERE key = ?1 AND started_at > unixepoch() - 86400) < ?3
-    RETURNING rowid`).bind(key, CODES_PER_HOUR, CODES_PER_DAY).first<{ rowid: number }>();
+    RETURNING rowid`).bind(key, budget.hour, budget.day).first<{ rowid: number }>();
   if (!claimed) return undefined;
   return { release: async () => { await db.prepare('DELETE FROM code_budget WHERE rowid = ?').bind(claimed.rowid).run(); } };
 }

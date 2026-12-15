@@ -36,6 +36,7 @@
     "graphql": "17.1.0",
     "satori": "0.33.5",
     "svelte": "5.57.2",
+    "uqr": "0.1.2",
     "zod": "4.6.7"
   },
   "devDependencies": {

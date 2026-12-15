@@ -29,10 +29,12 @@
   // Known before the first paint, so the passkey choice never appears late or moves the form.
   const passkeys = passkeysAvailable();
   let autofill = false;
+  let passwordMode = $state(false), password = $state(''), recovery = $state(false), secondCode = $state('');
+  let passwordInput = $state<HTMLInputElement | null>(null), secondInput = $state<HTMLInputElement | null>(null);
 
-  const screenTitle = $derived(view.step === 'enter' ? text.codeTitle : view.step === 'opening' ? view.message === 'connected' ? text.connected : text.openingEditor : view.step === 'loadingSites' ? text.loadingSites : view.step === 'sitesFailure' ? text.sitesError : view.step === 'sites' ? view.empty ? text.empty : view.switching ? text.switchWebsites : text.choose : text.title);
-  const fieldMessage = $derived(view.expired ? text.expired : view.message === 'format' || view.message === 'invalid' ? text[view.message] : '');
-  const statusMessage = $derived(view.message === 'rate' ? throttleMessage(locale, view.retryMinutes) : view.message && !['neutral', 'format', 'invalid', 'empty', 'connected', 'reopen', 'openingEditor', 'handoverFailed'].includes(view.message) ? text[view.message] : '');
+  const screenTitle = $derived(view.step === 'second' ? text.secondTitle : view.step === 'enter' ? text.codeTitle : view.step === 'opening' ? view.message === 'connected' ? text.connected : text.openingEditor : view.step === 'loadingSites' ? text.loadingSites : view.step === 'sitesFailure' ? text.sitesError : view.step === 'sites' ? view.empty ? text.empty : view.switching ? text.switchWebsites : text.choose : text.title);
+  const fieldMessage = $derived(view.expired ? text.expired : view.message === 'format' || view.message === 'invalid' || view.message === 'secondInvalid' ? text[view.message] : '');
+  const statusMessage = $derived(view.message === 'rate' ? throttleMessage(locale, view.retryMinutes) : view.message && !['neutral', 'format', 'invalid', 'secondInvalid', 'empty', 'connected', 'reopen', 'openingEditor', 'handoverFailed'].includes(view.message) ? text[view.message] : '');
 
   async function back() { if (view.busy) return; code = ''; controller.back(); await tick(); emailInput?.focus(); }
   /** Saved passkeys join the email field's suggestions once the person is in it, never on page load. */
@@ -58,7 +60,22 @@
     if (view.busy) return;
     await controller.verify(email, code); await tick();
     if (view.message === 'format' || view.message === 'invalid') { codeInput?.focus(); if (view.message === 'invalid') codeInput?.select(); }
+    else if (view.step === 'second') { secondCode = ''; secondInput?.focus(); }
   }
+  async function submitAsk() {
+    if (!passwordMode) return requestCode();
+    if (view.busy) return;
+    if (passkeys) browserWebAuthn.cancel();
+    await controller.signInWithPassword(email, password); await tick();
+    if (view.step === 'second') { password = ''; secondCode = ''; secondInput?.focus(); }
+    else if (view.message === 'passwordInvalid') { passwordInput?.focus(); passwordInput?.select(); }
+  }
+  async function togglePassword() { passwordMode = !passwordMode; password = ''; await tick(); (passwordMode ? passwordInput : emailInput)?.focus(); }
+  async function finishSecond() {
+    await controller.secondStep(secondCode); await tick();
+    if (view.message === 'secondInvalid') { secondInput?.focus(); secondInput?.select(); }
+  }
+  async function toggleRecovery() { recovery = !recovery; secondCode = ''; await tick(); secondInput?.focus(); }
   onMount(() => {
     void controller.restore();
     const leave = (event: PageTransitionEvent) => { if (!event.persisted) controller.dispose(); };
@@ -70,15 +87,30 @@
 <Chrome {locale} center>
   <main id="main" tabindex="-1">
     {#if view.step !== 'loadingSites' && view.step !== 'sitesFailure'}<h1 tabindex="-1" bind:this={heading}>{screenTitle}</h1>{/if}
-    {#if view.step === 'ask' || view.step === 'enter'}<p class="task-step">{view.step === 'ask' ? text.step1 : text.step2}</p><p class="lead">{view.step === 'enter' ? text.codeLead.replace('{email}', view.email) : text.lead}</p>{/if}
+    {#if view.step === 'ask' || view.step === 'enter'}{#if !passwordMode || view.step === 'enter'}<p class="task-step">{view.step === 'ask' ? text.step1 : text.step2}</p>{/if}<p class="lead">{view.step === 'enter' ? text.codeLead.replace('{email}', view.email) : text.lead}</p>{/if}
     {#if view.step === 'ask'}
-      <Card edge="neutral" textSize="inherit" class="form-card"><form onsubmit={event => { event.preventDefault(); void requestCode(); }}>
+      <Card edge="neutral" textSize="inherit" class="form-card"><form onsubmit={event => { event.preventDefault(); void submitAsk(); }}>
         <label for="email">{text.email}</label>
         <Input id="email" name="email" type="email" textSize="body" autocapitalize="none" autocorrect="off" spellcheck={false} autocomplete={passkeys ? 'email webauthn' : 'email'} required bind:value={email} bind:ref={emailInput} onfocus={() => void offerAutofill()} />
-        <Button type="submit" size="cta" disabled={view.busy}>{view.busy && view.operation === 'send' ? text.requesting : text.send}</Button>
+        {#if passwordMode}
+          <label for="password">{text.password}</label>
+          <Input id="password" name="password" type="password" textSize="body" autocomplete="current-password" required maxlength={128} bind:value={password} bind:ref={passwordInput} />
+        {/if}
+        <Button type="submit" size="cta" disabled={view.busy}>{view.busy && (view.operation === 'send' || view.operation === 'password') ? passwordMode ? text.signingIn : text.requesting : passwordMode ? text.verify : text.send}</Button>
       </form>
       {#if passkeys}<div class="passkey-choice"><p>{text.or}</p><Button type="button" variant="outline" size="cta" wrap disabled={view.busy} onclick={() => void usePasskey()}>{view.busy && view.operation === 'passkey' ? text.passkeyChecking : text.passkey}</Button></div>{/if}
       </Card>
+      <div class="step-actions"><Button type="button" variant="ghost" wrap disabled={view.busy} onclick={() => void togglePassword()}>{passwordMode ? text.useCode : text.usePassword}</Button></div>
+    {:else if view.step === 'second'}
+      <p class="lead">{recovery ? text.recoveryLead : text.secondLead}</p>
+      <Card edge="neutral" textSize="inherit" class="form-card"><form onsubmit={event => { event.preventDefault(); void finishSecond(); }}>
+        <label for="second-code">{recovery ? text.recoveryCode : text.secondCode}</label>
+        <Input id="second-code" name="second-code" textSize="body" inputmode={recovery ? 'text' : 'numeric'} autocomplete="one-time-code" autocapitalize="none" spellcheck={false}
+          aria-describedby={fieldMessage ? 'second-error' : undefined} invalid={Boolean(fieldMessage)} bind:value={secondCode} bind:ref={secondInput} />
+        {#key view.codeAttempt}{#if fieldMessage}<p id="second-error" role="alert">{fieldMessage}</p>{/if}{/key}
+        <Button type="submit" size="cta" disabled={view.busy}>{view.busy && view.operation === 'second' ? text.checking : text.verify}</Button>
+      </form></Card>
+      <div class="step-actions"><Button type="button" variant="ghost" wrap disabled={view.busy} onclick={() => void toggleRecovery()}>{recovery ? text.useApp : text.useRecovery}</Button><Button type="button" variant="ghost" wrap disabled={view.busy} onclick={back}>{text.change}</Button></div>
     {:else if view.step === 'enter'}
       <Card edge="neutral" textSize="inherit" class="form-card"><form onsubmit={event => { event.preventDefault(); void verify(); }}>
         <label for="code">{text.code}</label>

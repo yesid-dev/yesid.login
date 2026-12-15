@@ -4,6 +4,7 @@ import { betterAuth, type BetterAuthOptions } from 'better-auth';
 import { bearer, emailOTP } from 'better-auth/plugins';
 import { emailLanguage, emailTheme, passcodeEmail, type EmailLanguage, type EmailTheme } from './email.ts';
 import type { Env } from './env.ts';
+import { hashPassword, PASSWORD_MAX, PASSWORD_MIN, verifyPassword } from './password.ts';
 import { CODE_TTL_SECONDS } from './shared.ts';
 import { hasSite } from './sites.ts';
 
@@ -22,8 +23,8 @@ interface AuthInput {
 }
 
 /**
- * Only people already in the database can sign in, by a short-lived hashed code. These settings
- * are not Better Auth's defaults: by default it stores codes in plain text and signs up strangers.
+ * Only people already in the database can sign in: by a short-lived hashed code, a passkey, or a password they chose
+ * to add. These settings are not Better Auth's defaults: by default it stores codes in plain text and signs up strangers.
  */
 export const authOptions = ({ database, origin, secret, sendCode }: AuthInput): BetterAuthOptions => ({
   database,
@@ -31,7 +32,11 @@ export const authOptions = ({ database, origin, secret, sendCode }: AuthInput): 
   baseURL: origin,
   basePath: AUTH_BASE_PATH,
   trustedOrigins: [origin],
-  emailAndPassword: { enabled: false },
+  // A password is optional and set only from Account; no sign-up, no reset by link (a code always signs in instead).
+  emailAndPassword: {
+    enabled: true, disableSignUp: true, autoSignIn: false, minPasswordLength: PASSWORD_MIN, maxPasswordLength: PASSWORD_MAX,
+    password: { hash: hashPassword, verify: verifyPassword }
+  },
   session: { expiresIn: SESSION_SECONDS, updateAge: SESSION_SECONDS },
   // The schema comes from our own migrations, so the library need not inspect the database on every request.
   advanced: { ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] }, database: { validateSchema: false } },
@@ -52,7 +57,8 @@ export const authOptions = ({ database, origin, secret, sendCode }: AuthInput): 
       '/passkey/generate-authenticate-options': { window: TEN_MINUTES, max: 20 },
       '/passkey/verify-authentication': { window: TEN_MINUTES, max: 10 },
       '/passkey/generate-register-options': { window: TEN_MINUTES, max: 10 },
-      '/passkey/verify-registration': { window: TEN_MINUTES, max: 10 }
+      '/passkey/verify-registration': { window: TEN_MINUTES, max: 10 },
+      '/sign-in/email': { window: TEN_MINUTES, max: 10 }
     }
   },
   databaseHooks: { session: { create: { before: async session => ({ data: { ...session, ipAddress: '', userAgent: '' } }) } } },

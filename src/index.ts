@@ -10,10 +10,12 @@ import { handleRest, handleGraphql } from './relay.ts';
 import { siteConfig } from './config.ts';
 import { confirmSignOut, page, denied, json, sameCodeFailure } from './responses.ts';
 import { canManage, people } from './people.ts';
-import { atLeast, claimCode, CODE_FLOOR_MS } from './code-requests.ts';
+import { atLeast, claimCode, CODE_FLOOR_MS, PASSWORD_BUDGET } from './code-requests.ts';
 import { ANALYTICS_ENDPOINT, relayAnalytics } from './analytics.ts';
 import { PASSKEY_PATHS, passkeyRoute } from './passkeys.ts';
 import { security } from './security.ts';
+import { markSecondStep, secondStep } from './second-factor.ts';
+import { PASSWORD_MAX } from './password.ts';
 
 type SessionMember = Member & { sessionId?: string; siteSlug?: string | null };
 type SessionLookup = (request: Request, env: Env, ctx: ExecutionContext) => Promise<SessionMember | undefined>;
@@ -72,15 +74,36 @@ async function authRoute(request: Request, url: URL, env: Env, ctx: ExecutionCon
     if (claim && !response.ok) await claim.release();
     return atLeast(started, response, codeFloorMs);
   }
-  if (subPath === '/sign-in/email-otp') {
-    const started = Date.now(), response = await getAuth().handler(request);
-    const token = response.ok ? response.headers.get('set-auth-token') : null;
-    if (token) {
-      const payload = await response.clone().json().catch(() => null) as { user?: { id?: string } } | null;
+  if (subPath === '/sign-in/email-otp' || subPath === '/sign-in/email') {
+    const started = Date.now();
+    let response: Response;
+    if (subPath === '/sign-in/email') {
+      // A password sign-in reads the same for every refusal, takes as long, and has its own per-address budget.
+      const refused = () => atLeast(started, denied('Invalid email or password', 400), codeFloorMs);
+      let body: { email?: unknown; password?: unknown } | null;
+      try { body = await request.clone().json() as typeof body; } catch { return refused(); }
+      const email = body?.email, password = body?.password;
+      if (typeof email !== 'string' || typeof password !== 'string' || !password || password.length > PASSWORD_MAX || email.length > 254) return refused();
+      const claim = await claimCode(env.DB, env.BETTER_AUTH_SECRET, email, PASSWORD_BUDGET);
+      if (!claim) return refused();
+      const headers = new Headers(request.headers); headers.delete('Content-Length');
+      // Only the two fields: no callback URL or remember-me choice reaches the library.
+      response = await getAuth().handler(new Request(request.url, { method: 'POST', headers, body: JSON.stringify({ email, password }) }));
+      if (response.status === 429) { await claim.release(); return atLeast(started, response, codeFloorMs); }
+      if (!response.ok) {
+        if (response.status >= 500) console.error('Password sign-in failed', response.status);
+        return refused();
+      }
+    } else response = sameCodeFailure(await getAuth().handler(request));
+    // Two-step verification: the session exists but works nowhere until /auth/second-factor accepts a code.
+    const marked = await markSecondStep(env.DB, response);
+    const token = marked.response.ok ? marked.response.headers.get('set-auth-token') : null;
+    if (token && !marked.due) {
+      const payload = await marked.response.clone().json().catch(() => null) as { user?: { id?: string } } | null;
       const userId = typeof payload?.user?.id === 'string' ? payload.user.id : (await getAuth().api.getSession({ headers: new Headers({ Authorization: `Bearer ${token}` }) }))?.user.id;
       if (userId) ctx.waitUntil(confirmInvitations(env, userId));
     }
-    return atLeast(started, sameCodeFailure(response), codeFloorMs);
+    return atLeast(started, marked.response, codeFloorMs);
   }
   return subPath === '/get-session' ? getAuth().handler(request) : denied('Not allowed', 403);
 }
@@ -118,11 +141,12 @@ async function route(request: Request, url: URL, env: Env, ctx: ExecutionContext
     await env.DB.prepare('UPDATE session SET site_slug = ? WHERE id = ? AND site_slug IS NULL').bind(slug, member.sessionId).run();
     return (await sessionSite(env.DB, member.sessionId))?.site_slug === slug ? json({ success: true }) : denied('Not allowed', 403);
   }
+  if (path === '/auth/second-factor') return secondStep(request, env, ctx, getAuth());
   if (path === '/auth/security' || path.startsWith('/auth/security/')) {
     const member = await resolveMember();
     if (!member) return denied('Sign in required', 401);
     if (!member.siteSlug || !member.sessionId) return denied('Not allowed', 403);
-    return security(request, env, getAuth(), { id: member.id, email: member.email, sessionId: member.sessionId, siteSlug: member.siteSlug }, path.slice('/auth/security'.length));
+    return security(request, env, ctx, getAuth(), { id: member.id, email: member.email, sessionId: member.sessionId, siteSlug: member.siteSlug }, path.slice('/auth/security'.length));
   }
   if (path === '/auth/sites') {
     if (request.method !== 'GET') return denied('Not allowed', 405);

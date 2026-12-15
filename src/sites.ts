@@ -30,7 +30,8 @@ export async function sitesFor(db: D1Database, userId: string) {
  * Member is still eligible on that Site; an unbound one, only for its first ten minutes.
  */
 export async function sessionSite(db: D1Database, id: string): Promise<{ site_slug: string | null } | null> {
-  return db.prepare(`SELECT site_slug FROM session WHERE id = ? AND (
+  // A session that still owes its second step counts as signed out everywhere (see /auth/second-factor).
+  return db.prepare(`SELECT site_slug FROM session WHERE id = ? AND second_factor_due IS NULL AND (
       (site_slug IS NOT NULL AND EXISTS (SELECT 1 FROM membership m WHERE m.site_slug = session.site_slug AND m.user_id = session.userId AND ${eligible}))
       OR (site_slug IS NULL AND julianday(createdAt) >= julianday('now', '-10 minutes')))`).bind(id).first<{ site_slug: string | null }>();
 }

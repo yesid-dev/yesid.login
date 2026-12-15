@@ -24,6 +24,11 @@ const fr = {
   handoverFailed: 'Impossible de joindre la fenêtre de votre éditeur.', editorStorage: 'Ce navigateur bloque le stockage nécessaire à l’éditeur. Autorisez les données du site pour login.yesid.dev, puis réessayez.',
   or: 'ou', passkey: 'Me connecter avec une clé d’accès', passkeyChecking: 'Vérification de la clé d’accès…',
   passkeyRefused: 'Cette clé d’accès n’a pas fonctionné. Choisissez-en une autre ou recevez un code par courriel.', passkeyError: 'Impossible d’utiliser une clé d’accès pour le moment. Recevez un code par courriel.',
+  password: 'Mot de passe', usePassword: 'Utiliser mon mot de passe', useCode: 'Recevoir plutôt un code par courriel', signingIn: 'Connexion…',
+  passwordInvalid: 'Ce courriel et ce mot de passe n’ont pas fonctionné. Vérifiez-les ou recevez un code par courriel.',
+  secondTitle: 'Vérification en deux étapes', secondLead: 'Entrez le code à 6 chiffres de votre application d’authentification.', recoveryLead: 'Entrez un de vos codes de secours. Chacun ne fonctionne qu’une fois.',
+  secondCode: 'Code de l’application', recoveryCode: 'Code de secours', useRecovery: 'Utiliser un code de secours', useApp: 'Utiliser le code de l’application',
+  secondInvalid: 'Ce code n’a pas fonctionné. Utilisez le code le plus récent de votre application ou un code de secours.',
 };
 type Copy = Record<keyof typeof fr, string>;
 export const copy: Record<Locale, Copy> = {
@@ -48,6 +53,11 @@ export const copy: Record<Locale, Copy> = {
     handoverFailed: 'We could not reach your editor window.', editorStorage: 'This browser is blocking the storage the editor needs. Allow site data for login.yesid.dev, then try again.',
     or: 'or', passkey: 'Sign in with a passkey', passkeyChecking: 'Checking your passkey…',
     passkeyRefused: 'That passkey did not work. Choose another one, or get a code by email.', passkeyError: 'We could not use a passkey right now. Get a code by email instead.',
+    password: 'Password', usePassword: 'Use my password', useCode: 'Get a code by email instead', signingIn: 'Signing in…',
+    passwordInvalid: 'That email and password did not work. Check them, or get a code by email.',
+    secondTitle: 'Two-step verification', secondLead: 'Enter the 6-digit code from your authenticator app.', recoveryLead: 'Enter one of your recovery codes. Each one works once.',
+    secondCode: 'App code', recoveryCode: 'Recovery code', useRecovery: 'Use a recovery code', useApp: 'Use the app code',
+    secondInvalid: 'That code did not work. Use the newest code from your app, or a recovery code.',
   },
   es: {
     switchSite: 'Cerrar sesión y continuar', switchWebsites: 'Cambiar de sitio', switchNotice: 'Para cambiar de sitio, cierra sesión e inicia sesión de nuevo con un código nuevo.',
@@ -69,6 +79,11 @@ export const copy: Record<Locale, Copy> = {
     handoverFailed: 'No pudimos contactar con la ventana de tu editor.', editorStorage: 'Este navegador bloquea el almacenamiento que necesita el editor. Permite los datos del sitio para login.yesid.dev e inténtalo de nuevo.',
     or: 'o', passkey: 'Iniciar sesión con una llave de acceso', passkeyChecking: 'Verificando la llave de acceso…',
     passkeyRefused: 'Esa llave de acceso no funcionó. Elige otra o recibe un código por correo.', passkeyError: 'No pudimos usar una llave de acceso ahora. Recibe un código por correo.',
+    password: 'Contraseña', usePassword: 'Usar mi contraseña', useCode: 'Recibir mejor un código por correo', signingIn: 'Iniciando sesión…',
+    passwordInvalid: 'Ese correo y esa contraseña no funcionaron. Revísalos o recibe un código por correo.',
+    secondTitle: 'Verificación en dos pasos', secondLead: 'Escribe el código de 6 dígitos de tu aplicación de autenticación.', recoveryLead: 'Escribe uno de tus códigos de recuperación. Cada uno funciona una sola vez.',
+    secondCode: 'Código de la aplicación', recoveryCode: 'Código de recuperación', useRecovery: 'Usar un código de recuperación', useApp: 'Usar el código de la aplicación',
+    secondInvalid: 'Ese código no funcionó. Usa el código más reciente de tu aplicación o un código de recuperación.',
   }
 };
 export type Message = keyof typeof fr;
@@ -136,7 +151,17 @@ export const accountCopy = {
     passkeyLimit: 'Vous avez déjà 10 clés d’accès. Retirez-en une avant d’en ajouter une autre.', passkeyFailed: 'Impossible d’ajouter cette clé d’accès. Réessayez.', removeFailed: 'Impossible de retirer cette clé d’accès. Réessayez.',
     passkeyUnsupported: 'Ce navigateur ne prend pas en charge les clés d’accès.', loading: 'Chargement…',
     confirmTitle: 'Confirmez que c’est vous', confirmLead: 'Pour protéger votre compte, nous enverrons un code à {email}.', confirmSent: 'Un code vient d’être envoyé à {email}. Il expire dans 5 minutes.',
-    confirmSend: 'M’envoyer un code de sécurité', confirmAction: 'Confirmer', confirmCancel: 'Annuler', confirmed: 'C’est confirmé pour 10 minutes.'
+    confirmSend: 'M’envoyer un code de sécurité', confirmAction: 'Confirmer', confirmCancel: 'Annuler', confirmed: 'C’est confirmé pour 10 minutes.',
+    confirmAppLead: 'Entrez le code de votre application d’authentification ou un code de secours.', changeError: 'Impossible d’enregistrer ce changement. Réessayez.',
+    twoStep: 'Vérification en deux étapes', twoStepLead: 'Après votre code par courriel ou votre mot de passe, un code de votre application d’authentification est aussi demandé. Une clé d’accès compte déjà pour deux étapes.',
+    twoStepIsOn: 'Activée.', twoStepTurnOn: 'Activer la vérification en deux étapes', twoStepTurnOff: 'Désactiver', twoStepOn: 'La vérification en deux étapes est activée.', twoStepOffDone: 'La vérification en deux étapes est désactivée.',
+    scanLead: 'Scannez ce code avec votre application d’authentification, ou entrez la clé à la main. Entrez ensuite le code qu’elle affiche.', secretLabel: 'Clé :', setupCode: 'Code de l’application',
+    recoveryTitle: 'Vos codes de secours', recoveryLead: 'Gardez-les en lieu sûr. Chacun remplace une fois le code de l’application. Ils ne seront plus affichés.', recoverySaved: 'J’ai gardé ces codes', recoveryCopy: 'Copier les codes', recoveryCopied: 'Codes copiés.',
+    recoveryLeft: 'Codes de secours restants : {n}', recoveryRenew: 'Nouveaux codes de secours', recoveryNew: 'Nouveaux codes de secours créés. Les anciens ne fonctionnent plus.',
+    passwordHeading: 'Mot de passe', passwordLead: 'Facultatif. Le code par courriel et les clés d’accès fonctionnent toujours.', passwordIsSet: 'Un mot de passe est enregistré.',
+    passwordAdd: 'Ajouter un mot de passe', passwordChange: 'Changer le mot de passe', passwordRemove: 'Retirer le mot de passe', passwordNew: 'Nouveau mot de passe', passwordSave: 'Enregistrer le mot de passe',
+    passwordHint: 'De 12 à 128 caractères. Une phrase facile à retenir fonctionne bien.', passwordLength: 'Utilisez de 12 à 128 caractères.', passwordBreached: 'Ce mot de passe figure dans des fuites de données connues. Choisissez-en un autre.',
+    passwordSaved: 'Mot de passe enregistré. Si vous en aviez déjà un, vos autres sessions sont fermées.', passwordRemoved: 'Mot de passe retiré.'
   },
   en: {
     steps: ['New address', 'Code to current address', 'Code to new address'] as const,
@@ -155,7 +180,17 @@ export const accountCopy = {
     passkeyLimit: 'You already have 10 passkeys. Remove one before adding another.', passkeyFailed: 'We could not add this passkey. Try again.', removeFailed: 'We could not remove this passkey. Try again.',
     passkeyUnsupported: 'This browser does not support passkeys.', loading: 'Loading…',
     confirmTitle: 'Confirm it is you', confirmLead: 'To protect your account, we will send a code to {email}.', confirmSent: 'A code has just been sent to {email}. It expires in 5 minutes.',
-    confirmSend: 'Send me a security code', confirmAction: 'Confirm', confirmCancel: 'Cancel', confirmed: 'Confirmed for 10 minutes.'
+    confirmSend: 'Send me a security code', confirmAction: 'Confirm', confirmCancel: 'Cancel', confirmed: 'Confirmed for 10 minutes.',
+    confirmAppLead: 'Enter the code from your authenticator app, or a recovery code.', changeError: 'We could not save this change. Try again.',
+    twoStep: 'Two-step verification', twoStepLead: 'After your email code or password, a code from your authenticator app is also asked for. A passkey already counts as two steps.',
+    twoStepIsOn: 'On.', twoStepTurnOn: 'Turn on two-step verification', twoStepTurnOff: 'Turn off', twoStepOn: 'Two-step verification is on.', twoStepOffDone: 'Two-step verification is off.',
+    scanLead: 'Scan this code with your authenticator app, or type the key by hand. Then enter the code it shows.', secretLabel: 'Key:', setupCode: 'App code',
+    recoveryTitle: 'Your recovery codes', recoveryLead: 'Keep them somewhere safe. Each one replaces the app code once. They will not be shown again.', recoverySaved: 'I have saved these codes', recoveryCopy: 'Copy codes', recoveryCopied: 'Codes copied.',
+    recoveryLeft: 'Recovery codes left: {n}', recoveryRenew: 'New recovery codes', recoveryNew: 'New recovery codes created. The old ones no longer work.',
+    passwordHeading: 'Password', passwordLead: 'Optional. Email codes and passkeys always work too.', passwordIsSet: 'A password is saved.',
+    passwordAdd: 'Add a password', passwordChange: 'Change password', passwordRemove: 'Remove password', passwordNew: 'New password', passwordSave: 'Save password',
+    passwordHint: '12 to 128 characters. A phrase you can remember works well.', passwordLength: 'Use 12 to 128 characters.', passwordBreached: 'This password appears in known data breaches. Choose another one.',
+    passwordSaved: 'Password saved. If you had one before, your other sessions are closed.', passwordRemoved: 'Password removed.'
   },
   es: {
     steps: ['Nueva dirección', 'Código a la dirección actual', 'Código a la nueva dirección'] as const,
@@ -174,7 +209,17 @@ export const accountCopy = {
     passkeyLimit: 'Ya tienes 10 llaves de acceso. Quita una antes de agregar otra.', passkeyFailed: 'No pudimos agregar esta llave de acceso. Inténtalo de nuevo.', removeFailed: 'No pudimos quitar esta llave de acceso. Inténtalo de nuevo.',
     passkeyUnsupported: 'Este navegador no admite llaves de acceso.', loading: 'Cargando…',
     confirmTitle: 'Confirma que eres tú', confirmLead: 'Para proteger tu cuenta, enviaremos un código a {email}.', confirmSent: 'Acabamos de enviar un código a {email}. Vence en 5 minutos.',
-    confirmSend: 'Enviarme un código de seguridad', confirmAction: 'Confirmar', confirmCancel: 'Cancelar', confirmed: 'Confirmado durante 10 minutos.'
+    confirmSend: 'Enviarme un código de seguridad', confirmAction: 'Confirmar', confirmCancel: 'Cancelar', confirmed: 'Confirmado durante 10 minutos.',
+    confirmAppLead: 'Escribe el código de tu aplicación de autenticación o un código de recuperación.', changeError: 'No pudimos guardar este cambio. Inténtalo de nuevo.',
+    twoStep: 'Verificación en dos pasos', twoStepLead: 'Después de tu código por correo o tu contraseña, también se pide un código de tu aplicación de autenticación. Una llave de acceso ya cuenta como dos pasos.',
+    twoStepIsOn: 'Activada.', twoStepTurnOn: 'Activar la verificación en dos pasos', twoStepTurnOff: 'Desactivar', twoStepOn: 'La verificación en dos pasos está activada.', twoStepOffDone: 'La verificación en dos pasos está desactivada.',
+    scanLead: 'Escanea este código con tu aplicación de autenticación o escribe la clave a mano. Luego escribe el código que muestra.', secretLabel: 'Clave:', setupCode: 'Código de la aplicación',
+    recoveryTitle: 'Tus códigos de recuperación', recoveryLead: 'Guárdalos en un lugar seguro. Cada uno reemplaza una vez el código de la aplicación. No se volverán a mostrar.', recoverySaved: 'Ya guardé estos códigos', recoveryCopy: 'Copiar los códigos', recoveryCopied: 'Códigos copiados.',
+    recoveryLeft: 'Códigos de recuperación restantes: {n}', recoveryRenew: 'Nuevos códigos de recuperación', recoveryNew: 'Se crearon nuevos códigos de recuperación. Los anteriores ya no funcionan.',
+    passwordHeading: 'Contraseña', passwordLead: 'Opcional. El código por correo y las llaves de acceso siempre funcionan también.', passwordIsSet: 'Hay una contraseña guardada.',
+    passwordAdd: 'Agregar una contraseña', passwordChange: 'Cambiar la contraseña', passwordRemove: 'Quitar la contraseña', passwordNew: 'Nueva contraseña', passwordSave: 'Guardar la contraseña',
+    passwordHint: 'De 12 a 128 caracteres. Una frase fácil de recordar funciona bien.', passwordLength: 'Usa de 12 a 128 caracteres.', passwordBreached: 'Esta contraseña aparece en filtraciones de datos conocidas. Elige otra.',
+    passwordSaved: 'Contraseña guardada. Si ya tenías una, tus otras sesiones se cerraron.', passwordRemoved: 'Contraseña quitada.'
   }
 };
 

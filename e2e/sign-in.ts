@@ -7,6 +7,7 @@ import { SCENARIO_NAMES, SHARDS, assertShardAssignment, parseShard, type Scenari
 import { sitesHandoff, editorLoading } from './sites-handoff.ts';
 import { accountNavigation } from './account-navigation.ts';
 import { passkeyJourney } from './passkeys.ts';
+import { twoStepJourney } from './two-step.ts';
 import { privacy, terms, LEGAL_UPDATED } from '../login/legal/copy.ts';
 import { accountCopy, copy, peopleCopy, throttleMessage, type Locale } from '../login/copy.ts';
 import { legalDate } from '../login/legal/render.ts';
@@ -1178,6 +1179,7 @@ try {
     visualMatrix: () => visualMatrix(page),
     emailSamples: () => emailSamples(launched),
     passkeyJourney: () => passkeyJourney(launched, sql, requestCode, setPendingCode, CODE, ORIGIN, SHOTS, check),
+    twoStepJourney: () => twoStepJourney(launched, sql, requestCode, setPendingCode, CODE, ORIGIN, SHOTS, check),
   } satisfies Record<ScenarioName, () => Promise<void>>;
   assertShardAssignment(Object.keys(scenarios), SHARDS);
   for (const name of SHARDS[shard - 1]) {

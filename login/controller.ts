@@ -10,10 +10,10 @@ export const validTarget = validSlug;
 type Site = { slug: string; label: string };
 export type Handover = { retry: () => void; dispose: () => void };
 export type State = {
-  step: 'ask' | 'enter' | 'sites' | 'loadingSites' | 'sitesFailure' | 'opening';
+  step: 'ask' | 'enter' | 'second' | 'sites' | 'loadingSites' | 'sitesFailure' | 'opening';
   busy: boolean; email: string; expired: boolean; expiresAt: number; storageWarning: boolean; codeAttempt: number;
   empty?: boolean; switching?: boolean; opening?: string; openError?: string;
-  operation?: 'send' | 'verify' | 'passkey'; retryMinutes?: number; sentAt?: number; message?: Message; sites: Site[];
+  operation?: 'send' | 'verify' | 'passkey' | 'password' | 'second'; retryMinutes?: number; sentAt?: number; message?: Message; sites: Site[];
 };
 export interface Ports {
   fetch: FetchLike; storage: Store; sessionStorage?: Store; search: string;
@@ -87,7 +87,12 @@ class LoginController {
     this.emit({ step: 'ask', sites: [], switching: false, message: 'sessionEnded', opening: undefined, openError: undefined });
   }
 
-  back() { if (!this.state.busy) { this.clearPending(); this.emit({ step: 'ask', expired: false, expiresAt: 0, message: undefined }); } }
+  back() {
+    if (this.state.busy) return;
+    // Leaving the second step drops its unfinished session; it lapses on the server within ten minutes.
+    if (this.state.step === 'second') this.token = '';
+    this.clearPending(); this.emit({ step: 'ask', expired: false, expiresAt: 0, message: undefined });
+  }
   retrySites() { return this.attempt(() => this.choose(this.token), 'sitesError'); }
   retryHandover() { this.handoff?.retry(); }
   dispose() { this.stopExpiry(); this.stopExpiry = () => {}; this.handoff?.dispose(); this.handoff = undefined; }
@@ -138,7 +143,7 @@ class LoginController {
     this.emit({ busy: true });
     try { await work(); }
     catch (error) {
-      const known: Message[] = ['sitesError', 'sendError', 'invalid', 'checkError'];
+      const known: Message[] = ['sitesError', 'sendError', 'invalid', 'checkError', 'passwordInvalid', 'secondInvalid'];
       this.emit({ message: error instanceof Error && known.includes(error.message as Message) ? error.message as Message : fallback });
     } finally { this.emit({ busy: false }); }
   }
@@ -207,7 +212,50 @@ class LoginController {
       if (response.status === 400) throw Error('invalid');
       const value = response.ok ? response.headers.get('set-auth-token') : null;
       if (!value) throw Error('checkError');
-      this.clearPending(); await this.choose(value);
+      await this.signedIn(response, value);
+    }, 'checkError');
+  }
+
+  /** T-1: a password the person chose replaces the email code; every refusal reads the same. */
+  signInWithPassword(email: string, password: string) {
+    if (this.state.busy) return Promise.resolve();
+    this.emit({ operation: 'password', message: undefined, retryMinutes: undefined });
+    return this.attempt(async () => {
+      const response = await this.post('/sign-in/email', { email: email.trim(), password });
+      if (response.status === 429) { this.emit({ message: 'rate', retryMinutes: retryMinutes(response) }); return; }
+      if (response.status === 400) throw Error('passwordInvalid');
+      const value = response.ok ? response.headers.get('set-auth-token') : null;
+      if (!value) throw Error('checkError');
+      await this.signedIn(response, value);
+    }, 'checkError');
+  }
+
+  /** T-2: with two-step verification on, the new session works only after the app code; until then it stays in memory. */
+  private async signedIn(response: Response, token: string) {
+    this.clearPending();
+    if (response.headers.get('X-Login-Second-Factor') === 'required') {
+      this.token = token;
+      this.emit({ step: 'second', codeAttempt: 0, message: undefined });
+      return;
+    }
+    await this.choose(token);
+  }
+
+  /** T-3: an app code or a recovery code completes the sign-in. */
+  secondStep(code: string) {
+    if (this.state.busy || this.state.step !== 'second') return Promise.resolve();
+    const value = code.trim(), codeAttempt = this.state.codeAttempt + 1;
+    if (!value) { this.emit({ codeAttempt, message: 'secondInvalid' }); return Promise.resolve(); }
+    this.emit({ codeAttempt, operation: 'second', message: undefined, retryMinutes: undefined });
+    return this.attempt(async () => {
+      const response = await this.ports.fetch('/auth/second-factor', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + this.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ code: value })
+      });
+      if (response.status === 429) { this.emit({ message: 'rate', retryMinutes: retryMinutes(response) }); return; }
+      if (response.status === 401) { this.sessionEnded(); return; }
+      if (response.status === 400) throw Error('secondInvalid');
+      if (!response.ok) throw Error('checkError');
+      await this.choose(this.token);
     }, 'checkError');
   }
 }
