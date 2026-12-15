@@ -1,4 +1,4 @@
-import type { Env } from './env.ts';
+import type { Env } from '../../env.ts';
 import { postResend, type MailPayload } from './email.ts';
 
 export type AlertKind = 'retention' | 'code-email' | 'welcome-email' | 'owner-notice' | 'old-address-notice' | 'security-notice' | 'github-rate' | 'sms-cap' | 'sms-delivery';

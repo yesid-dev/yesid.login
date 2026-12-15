@@ -15,7 +15,7 @@ import { exampleSiteSql } from '../scripts/example-fixture.ts';
 // A real sign-in in a real browser, against the real Worker and a local database: type a code, press the button, land in the editor.
 // Unit tests can't catch a page that refuses a valid code, so run this before deploying any login change: `bun run test:e2e`.
 // Email isn't sent locally, so the script gives the pending code a known value in the local database, the way the Worker stores it.
-import { passcodeEmail, welcomeEmail, ownerNoticeEmail, emailChangedEmail } from '../src/email.ts';
+import { passcodeEmail, welcomeEmail, ownerNoticeEmail, emailChangedEmail } from '../src/mail/index.ts';
 import { createHash } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';

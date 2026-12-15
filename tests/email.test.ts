@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test, expect } from 'bun:test';
 import tokens from '@yesid/tokens/tokens.json';
-import { passcodeEmail, emailLanguage, welcomeEmail, emailChangedEmail, ownerNoticeEmail } from '../src/email.ts';
+import { passcodeEmail, emailLanguage, welcomeEmail, emailChangedEmail, ownerNoticeEmail } from '../src/mail/index.ts';
 
 const email = passcodeEmail('482915');
 
@@ -142,7 +142,7 @@ test('the welcome subject names the site in each language', () => {
 
 
 test('theme is allowlisted and changes only colours in code email', async () => {
-  const { emailTheme } = await import('../src/email.ts');
+  const { emailTheme } = await import('../src/mail/index.ts');
   expect(emailTheme('light')).toBe('light'); expect(emailTheme('dark')).toBe('dark');
   for (const value of [null, 'LIGHT', '<style>']) expect(emailTheme(value)).toBe('dark');
   const light = passcodeEmail('123456','en','light'), dark = passcodeEmail('123456','en','dark');
@@ -150,7 +150,7 @@ test('theme is allowlisted and changes only colours in code email', async () => 
   expect(light.html).toContain('content="light"'); expect(light.html).not.toBe(dark.html);
 });
 test('unsolicited notices follow reader theme and escape all supplied content', async () => {
-  const { ownerNoticeEmail, emailChangedEmail } = await import('../src/email.ts');
+  const { ownerNoticeEmail, emailChangedEmail } = await import('../src/mail/index.ts');
   for (const message of [welcomeEmail('<evil>','a','fr'),ownerNoticeEmail('<evil>','<site>','a'),emailChangedEmail('en')]) {
     expect(message.html).toContain('prefers-color-scheme:dark');
     expect(message.html).not.toContain('<evil>'); expect(message.html).not.toContain('<site>');

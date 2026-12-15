@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test';
 import type { Env } from '../src/env.ts';
-import { alertFailure } from '../src/alerts.ts';
+import { alertFailure } from '../src/mail/index.ts';
 import { scheduled } from '../src/retention.ts';
 import { createExecutionContext, createTestDb } from './d1.ts';
 

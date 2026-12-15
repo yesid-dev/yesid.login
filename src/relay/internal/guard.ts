@@ -1,24 +1,12 @@
 import { closedRead, closedCommitReturn } from './graphql-read.ts';
+import { isContentPath, type Site, type GraphqlBody } from './content.ts';
 import { Kind, parse, visit, type DocumentNode, type OperationDefinitionNode } from 'graphql';
 
-/** The one repository, branch and set of content files an editor session may touch. */
-export interface Site {
-  owner: string;
-  repo: string;
-  branch: string;
-  /** Whole-path patterns. Folders alone are not enough: code can sit beside content. */
-  contentFiles: readonly RegExp[];
-}
+export { isContentPath, type Site, type GraphqlBody };
 
 export type RestDecision = { kind: 'user' } | { kind: 'repository' } | { kind: 'forward' } | { kind: 'denied' };
 
 export type GraphqlDecision = { ok: true; paths: string[]; blobs?: string[] } | { ok: false; reason: string };
-
-export interface GraphqlBody {
-  query?: unknown;
-  variables?: Record<string, unknown>;
-  operationName?: unknown;
-}
 
 const READABLE = /^\/(git\/trees\/[\w.-]+|git\/blobs\/[0-9a-f]{40}|commits)$/;
 
@@ -27,11 +15,6 @@ const BRANCH_KEYS = new Set(['repositoryNameWithOwner', 'branchName']);
 const FILE_CHANGE_KEYS = new Set(['additions', 'deletions']);
 
 const hasOnlyKeys = (value: object, allowed: Set<string>) => Object.keys(value).every((key) => allowed.has(key));
-
-export function isContentPath(path: string, site: Site): boolean {
-  if (path.split('/').some((part) => part === '..' || part === '.')) return false;
-  return site.contentFiles.some((pattern) => pattern.test(path));
-}
 
 export function checkRest(method: string, path: string, site: Site): RestDecision {
   if (method !== 'GET') return { kind: 'denied' };

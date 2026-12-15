@@ -1,5 +1,5 @@
 import { Kind, parse, print, visit, type SelectionNode, type OperationDefinitionNode } from 'graphql';
-import { isContentPath, type Site, type GraphqlBody } from './guard.ts';
+import { isContentPath, type Site, type GraphqlBody } from './content.ts';
 
 const selection = (text: string) => (parse(`query { ${text} }`).definitions[0] as OperationDefinitionNode).selectionSet.selections[0];
 // Compare normalized ASTs, so whitespace and field/argument order do not affect the contract.

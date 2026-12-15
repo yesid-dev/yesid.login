@@ -1,13 +1,12 @@
-import { deliverMail } from './alerts.ts';
+import { deliverMail, emailLanguage, securityNoticeEmail } from '../../mail/index.ts';
 import type { createAuth } from './auth.ts';
-import { emailLanguage, securityNoticeEmail } from './email.ts';
-import type { Env } from './env.ts';
-import { confirmInvitations } from './invitations.ts';
-import { denied, json } from './responses.ts';
+import type { Env } from '../../env.ts';
+import { confirmInvitations } from '../../sites/index.ts';
+import { denied, json } from '../../responses.ts';
 import { isElevated, PASSKEY_LIMIT, passkeyCount } from './security.ts';
+import type { SessionMember } from './types.ts';
 
 type Auth = ReturnType<typeof createAuth>;
-export interface PasskeyMember { id: string; email: string; sessionId?: string; siteSlug?: string | null }
 
 export const PASSKEY_PATHS = new Set([
   '/passkey/generate-authenticate-options',
@@ -70,7 +69,7 @@ function passkeyName(value: unknown): string | undefined {
  * add a lasting way in. The database refuses a session to anyone without an eligible membership, so a passkey never
  * outlives its owner's access.
  */
-export async function passkeyRoute(request: Request, subPath: string, env: Env, ctx: ExecutionContext, auth: Auth, member: PasskeyMember | undefined): Promise<Response> {
+export async function passkeyRoute(request: Request, subPath: string, env: Env, ctx: ExecutionContext, auth: Auth, member: SessionMember | undefined): Promise<Response> {
   const origin = new URL(request.url).origin;
   if (subPath === '/passkey/generate-authenticate-options' || subPath === '/passkey/generate-register-options') {
     if (request.method !== 'GET') return denied('Not allowed', 405);
@@ -110,7 +109,7 @@ export async function passkeyRoute(request: Request, subPath: string, env: Env, 
   return response?.status === 429 ? response : denied('Passkey not added', 400);
 }
 
-async function registrationRefusal(env: Env, member: PasskeyMember | undefined): Promise<Response | undefined> {
+async function registrationRefusal(env: Env, member: SessionMember | undefined): Promise<Response | undefined> {
   if (!member?.sessionId) return denied('Sign in required', 401);
   if (!member.siteSlug) return denied('Not allowed', 403);
   if (!await isElevated(env.DB, member.sessionId)) return denied('Confirmation required', 403);

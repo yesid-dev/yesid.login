@@ -3,7 +3,7 @@ import type { Database } from 'bun:sqlite';
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { createHandler } from '../src/index.ts';
 import type { Env } from '../src/env.ts';
-import { CHALLENGE_HEADER } from '../src/passkeys.ts';
+import { CHALLENGE_HEADER } from '../src/auth/index.ts';
 import { createExecutionContext, createTestDb } from './d1.ts';
 import { softwarePasskey } from './webauthn.ts';
 

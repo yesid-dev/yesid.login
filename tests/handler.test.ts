@@ -1,7 +1,7 @@
 import type { Database } from 'bun:sqlite';
 import { beforeEach, afterEach, test, expect } from 'bun:test';
 import { createHmac, generateKeyPairSync } from 'node:crypto';
-import { EDITOR_HEADERS, LOGIN_HEADERS } from '../src/pages.ts';
+import { EDITOR_HEADERS, LOGIN_HEADERS } from '../src/pages/index.ts';
 import { createHandler } from '../src/index.ts';
 import type { Env } from '../src/env.ts';
 import { confirmSignOut } from '../src/responses.ts';
@@ -71,7 +71,7 @@ test('A cannot commit to B repo or another branch', async () => {
   expect((await request('/a/api/graphql', commit('a', 'other'))).status).toBe(403); expect(calls).toHaveLength(0);
 });
 test('invalid and reserved slugs never query site', async () => {
-  const { findSite } = await import('../src/sites.ts');
+  const { findSite } = await import('../src/sites/index.ts');
   const e = env(); e.DB = { prepare: () => { throw Error('lookup must not happen'); } } as unknown as D1Database;
   for (const slug of ['auth', 'api', 'admin', 'login', 'editor', 'account', 'privacy', 'terms', 'legal', 'Bad', '-bad', '%2f%2fevil.com', 'a'.repeat(64)]) {
     expect(await findSite(e.DB, slug)).toBeNull();
@@ -233,7 +233,7 @@ test('a new person is stored with the same date format as existing accounts', as
 });
 
 test('only the exact two native email-change paths are added', async () => {
-  const { ACCOUNT_PATHS } = await import('../src/account.ts');
+  const { ACCOUNT_PATHS } = await import('../src/auth/internal/account.ts');
   expect(ACCOUNT_PATHS).toEqual(['/email-otp/request-email-change', '/email-otp/change-email']);
   for (const suffix of ['/email-otp/request-email-change/extra', '/email-otp/change-email/', '/email-otp/get-verification-otp', '/email-otp/create-verification-otp']) {
     expect((await request('/auth/api' + suffix, {})).status).toBe(403);

@@ -2,8 +2,8 @@ import { test, expect, afterEach } from 'bun:test';
 import * as client from '../login/analytics.ts';
 import { ANALYTICS_DOMAIN, ANALYTICS_ENDPOINT, relayAnalytics } from '../src/analytics.ts';
 import { createHandler } from '../src/index.ts';
-import { validSlug } from '../src/sites.ts';
-import { EDITOR_HEADERS, LOGIN_HEADERS, PAGE_HEADERS } from '../src/pages.ts';
+import { validSlug } from '../src/sites/index.ts';
+import { EDITOR_HEADERS, LOGIN_HEADERS, PAGE_HEADERS } from '../src/pages/index.ts';
 import type { Env } from '../src/env.ts';
 
 const originalFetch = globalThis.fetch;

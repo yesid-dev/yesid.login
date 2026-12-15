@@ -1,6 +1,6 @@
 import { test, expect, jest } from 'bun:test';
 import { createController, popupHandover, USER_KEY, validTarget, type Ports, type State } from '../login/controller.ts';
-import { RESERVED } from '../src/sites.ts';
+import { RESERVED } from '../src/sites/index.ts';
 function fixture(search = '', responses: Response[] = []) {
   const navigations: string[] = [], calls: { url: string; init?: RequestInit }[] = [];
   const storage = new Map<string, string>();

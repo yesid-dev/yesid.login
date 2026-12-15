@@ -3,7 +3,7 @@
 // so a schema change becomes a new, additive migration written by hand from this output.
 import { Database } from 'bun:sqlite';
 import { getMigrations } from 'better-auth/db/migration';
-import { authOptions } from '../src/auth.ts';
+import { authOptions } from '../src/auth/index.ts';
 
 const options = authOptions({
   database: new Database(':memory:'),

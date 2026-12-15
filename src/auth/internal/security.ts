@@ -1,19 +1,17 @@
-import { deliverMail } from './alerts.ts';
+import { deliverMail, emailLanguage, securityNoticeEmail, type SecurityNotice } from '../../mail/index.ts';
 import type { createAuth } from './auth.ts';
-import { emailLanguage, securityNoticeEmail, type SecurityNotice } from './email.ts';
-import type { Env } from './env.ts';
+import type { Env } from '../../env.ts';
 import { hashPassword, PASSWORD_MAX, PASSWORD_MIN, passwordBreached } from './password.ts';
-import { maskPhone } from './phone.ts';
-import { denied, json, sameCodeFailure } from './responses.ts';
+import { maskPhone } from '../../phone.ts';
+import { denied, json, sameCodeFailure } from '../../responses.ts';
 import { claimCodeCheck } from './code-requests.ts';
 import { checkSecondFactor, confirmTwoStep, renewRecoveryCodes, startTwoStep, turnOffTwoStep, twoStepState } from './second-factor.ts';
 import { securityPhone, smsEnabled } from './sms.ts';
+import type { SecurityMember } from './types.ts';
 
 /** How long a confirmation lets this session change sign-in methods. */
-export const ELEVATION_SECONDS = 10 * 60;
+const ELEVATION_SECONDS = 10 * 60;
 export const PASSKEY_LIMIT = 10;
-
-export interface SecurityMember { id: string; email: string; sessionId: string; siteSlug: string }
 
 /** Whether this session confirmed it is the person within the last ten minutes. */
 export const isElevated = async (db: D1Database, sessionId: string): Promise<boolean> =>
