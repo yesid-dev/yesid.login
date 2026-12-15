@@ -3,6 +3,7 @@ import { buildRequestAuth, resolveSessionMember, routeAuth, smsEnabled, turnstil
 import type { Env } from './env.ts';
 import { LOGIN_HEADERS, homeHtml, loginHeaders, publicHtml } from './pages/index.ts';
 import { denied, page } from './responses.ts';
+import { mcpRoute } from './mcp/index.ts';
 import { siteRoute } from './sites/index.ts';
 
 /** True only when the client lists text/html with a quality above zero. */
@@ -32,6 +33,8 @@ export async function routeRequest(
 
   const authResponse = await routeAuth(request, url, env, ctx, { resolveMember, getAuth, trustedLookup: !lookup, codeFloorMs });
   if (authResponse) return authResponse;
+  const mcpResponse = await mcpRoute(request, url, env, ctx, resolveMember);
+  if (mcpResponse) return mcpResponse;
 
   const path = url.pathname, lang = url.searchParams.get('lang');
   if (path === '/legal/privacy' || path === '/legal/terms') return page(publicHtml(path === '/legal/privacy' ? 'privacy' : 'terms', lang), 'text/html; charset=utf-8', LOGIN_HEADERS);

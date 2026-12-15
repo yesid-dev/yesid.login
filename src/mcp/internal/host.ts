@@ -1,0 +1,10 @@
+/**
+ * Everything this module uses from the rest of the Worker, in one place, so a move of those files changes only here.
+ * Content reads and writes go through the guard's own checks; nothing here loosens them.
+ */
+export { appJwt, checkGraphql, checkRest, forward, githubToken, isContentPath, withEditor, type GraphqlBody } from '../../relay/index.ts';
+export { eligible, findSite, siteConfig, validSlug, type ClientSite } from '../../sites/index.ts';
+export { claimCode, keyedDigest } from '../../auth/index.ts';
+export { denied, json } from '../../responses.ts';
+export { homeHtml, LOGIN_HEADERS } from '../../pages/index.ts';
+export type { Env } from '../../env.ts';
