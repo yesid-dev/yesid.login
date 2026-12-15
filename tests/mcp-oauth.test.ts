@@ -243,3 +243,18 @@ test('the slug "oauth" is reserved', async () => {
   const { validSlug } = await import('../src/shared.ts');
   expect(validSlug('oauth')).toBe(false);
 });
+
+test('a Connection lasts at most 180 days from consent, then the app must ask again, and retention purges it', async () => {
+  const old = await world.connect();
+  world.db.exec(`UPDATE mcp_grant SET created_at = created_at - ${180 * 24 * 60 * 60}`);
+  const fresh = await world.connect();
+  expect(await tokenStatus(old.access_token)).toBe(401);
+  expect(await (await world.form('/oauth/token', { grant_type: 'refresh_token', refresh_token: old.refresh_token, client_id: old.clientId })).json()).toMatchObject({ error: 'invalid_grant' });
+  expect(await tokenStatus(fresh.access_token)).toBe(200);
+  const listed = await (await world.call('/auth/connections', { headers: { Authorization: 'Bearer member-a' } })).json() as unknown[];
+  expect(listed).toHaveLength(1);
+  const { retain } = await import('../src/retention.ts');
+  await retain(world.env.DB, new Date(Date.now() + 8 * 24 * 60 * 60 * 1000).toISOString());
+  expect(world.db.query('SELECT count(*) AS n FROM mcp_grant').get()).toEqual({ n: 1 });
+  expect(world.db.query('SELECT count(*) AS n FROM mcp_token t JOIN mcp_grant g ON g.id = t.grant_id').get()).toEqual(world.db.query('SELECT count(*) AS n FROM mcp_token').get());
+});

@@ -15,6 +15,8 @@ import { hasSecretShape, newSecret, pkceChallenge, sameString, secretDigest } fr
 const CODE_SECONDS = 5 * 60;
 const ACCESS_SECONDS = 60 * 60;
 const REFRESH_SECONDS = 30 * 24 * 60 * 60;
+/** However often it refreshes, a Connection lasts at most this long from consent; then the app must ask again. */
+export const MAX_GRANT_SECONDS = 180 * 24 * 60 * 60;
 const LAST_USED_INTERVAL = 5 * 60;
 const MAX_STATE = 1024;
 const CODE_CHALLENGE = /^[A-Za-z0-9_-]{43,128}$/;
@@ -198,7 +200,7 @@ export async function exchangeCode(db: D1Database, secret: string, params: OAuth
 
 interface RefreshRow {
   grant_id: string; expires_at: number; rotated_at: number | null; revoked_at: number | null; client_id: string; scopes: string;
-  resource: string; grant_revoked_at: number | null; live: number;
+  resource: string; grant_revoked_at: number | null; grant_created_at: number; live: number;
 }
 
 /**
@@ -211,12 +213,13 @@ export async function refresh(db: D1Database, secret: string, params: OAuthParam
   if (!hasSecretShape('refresh', token)) return tokenError('invalid_grant', 'invalid refresh_token');
   const digest = await secretDigest(secret, 'refresh', token);
   const row = await db.prepare(`SELECT t.grant_id, t.expires_at, t.rotated_at, t.revoked_at, g.client_id, g.scopes, g.resource,
-      g.revoked_at AS grant_revoked_at, ${LIVE_MEMBER} AS live
+      g.revoked_at AS grant_revoked_at, g.created_at AS grant_created_at, ${LIVE_MEMBER} AS live
     FROM mcp_token t JOIN mcp_grant g ON g.id = t.grant_id WHERE t.token_digest = ? AND t.kind = 'refresh'`).bind(digest).first<RefreshRow>();
   if (!row || row.client_id !== clientId) return tokenError('invalid_grant', 'invalid refresh_token');
   if (row.rotated_at !== null) { await revokeFamily(db, row.grant_id, now); return tokenError('invalid_grant', 'refresh_token already used'); }
   if (row.revoked_at !== null || row.grant_revoked_at !== null || row.expires_at <= now) return tokenError('invalid_grant', 'refresh_token expired or revoked');
   if (!row.live) return tokenError('invalid_grant', 'access to this Site has ended');
+  if (now - row.grant_created_at >= MAX_GRANT_SECONDS) return tokenError('invalid_grant', 'this connection has expired: ask for consent again');
   const scopes = storedScopes(row.scopes);
   if (params.scope?.trim()) {
     const asked = parseScopes(params.scope);
@@ -255,7 +258,7 @@ export async function revokeToken(db: D1Database, secret: string, params: OAuthP
 export interface Bearer { grantId: string; userId: string; slug: string; clientName: string; clientHost: string; scopes: Scope[] }
 interface BearerRow {
   grant_id: string; expires_at: number; revoked_at: number | null; client_name: string; client_host: string; user_id: string; site_slug: string;
-  scopes: string; resource: string; last_used_at: number | null; grant_revoked_at: number | null; live: number;
+  scopes: string; resource: string; last_used_at: number | null; grant_revoked_at: number | null; grant_created_at: number; live: number;
 }
 
 /**
@@ -267,10 +270,11 @@ export async function authenticate(db: D1Database, secret: string, authorization
   if (!token) return 'missing';
   if (!hasSecretShape('access', token)) return 'invalid';
   const row = await db.prepare(`SELECT t.grant_id, t.expires_at, t.revoked_at, g.client_name, g.client_host, g.user_id, g.site_slug, g.scopes,
-      g.resource, g.last_used_at, g.revoked_at AS grant_revoked_at, ${LIVE_MEMBER} AS live
+      g.resource, g.last_used_at, g.revoked_at AS grant_revoked_at, g.created_at AS grant_created_at, ${LIVE_MEMBER} AS live
     FROM mcp_token t JOIN mcp_grant g ON g.id = t.grant_id WHERE t.token_digest = ? AND t.kind = 'access'`)
     .bind(await secretDigest(secret, 'access', token)).first<BearerRow>();
-  if (!row || row.revoked_at !== null || row.grant_revoked_at !== null || row.expires_at <= now || row.resource !== resource || !row.live) return 'invalid';
+  if (!row || row.revoked_at !== null || row.grant_revoked_at !== null || row.expires_at <= now || row.resource !== resource || !row.live
+    || now - row.grant_created_at >= MAX_GRANT_SECONDS) return 'invalid';
   if (row.last_used_at === null || now - row.last_used_at >= LAST_USED_INTERVAL) {
     await db.prepare('UPDATE mcp_grant SET last_used_at = ?1 WHERE id = ?2').bind(now, row.grant_id).run();
   }
@@ -282,9 +286,9 @@ export interface Connection { id: string; clientName: string; clientHost: string
 /** The Member's live Connections on one Site: grants not revoked, with a refresh token still usable. */
 export async function listConnections(db: D1Database, userId: string, slug: string, now: number): Promise<Connection[]> {
   const { results } = await db.prepare(`SELECT g.id, g.client_name, g.client_host, g.scopes, g.created_at, g.last_used_at FROM mcp_grant g
-    WHERE g.user_id = ?1 AND g.site_slug = ?2 AND g.revoked_at IS NULL AND EXISTS (SELECT 1 FROM mcp_token t WHERE t.grant_id = g.id
+    WHERE g.user_id = ?1 AND g.site_slug = ?2 AND g.revoked_at IS NULL AND g.created_at > ?3 - ?4 AND EXISTS (SELECT 1 FROM mcp_token t WHERE t.grant_id = g.id
       AND t.kind = 'refresh' AND t.rotated_at IS NULL AND t.revoked_at IS NULL AND t.expires_at > ?3)
-    ORDER BY coalesce(g.last_used_at, g.created_at) DESC, g.id LIMIT 100`).bind(userId, slug, now)
+    ORDER BY coalesce(g.last_used_at, g.created_at) DESC, g.id LIMIT 100`).bind(userId, slug, now, MAX_GRANT_SECONDS)
     .all<{ id: string; client_name: string; client_host: string; scopes: string; created_at: number; last_used_at: number | null }>();
   return results.map(row => ({ id: row.id, clientName: row.client_name, clientHost: row.client_host, scopes: storedScopes(row.scopes), createdAt: row.created_at, lastUsedAt: row.last_used_at }));
 }

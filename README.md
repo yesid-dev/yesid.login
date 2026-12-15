@@ -135,7 +135,7 @@ Per-Site bearer tokens live under `login.session.<slug>` (removing legacy `svelt
   - Delete expired `session` and `verification` rows (normalizing SQLite and ISO timestamps).
   - Delete `email_change_budget`, `code_budget`, and `sms_budget` rows older than 1 day, and expired `sms_code` rows.
   - Delete `rateLimit` rows older than 23 hours.
-  - Delete expired MCP codes, MCP tokens and grants revoked or expired more than 7 days ago, and expired apps no grant names.
+  - Delete expired MCP codes, MCP tokens and grants revoked or expired (including Connections past 180 days) more than 7 days ago, and expired apps no grant names.
   - Delete retired `site` rows with no remaining `edit_log` or `people_log` references (trigger records the Retired slug).
   - Delete `user` rows with no `membership`, `edit_log`, `people_log`, or `invitation_notice` references.
 - **Hourly IP cleanup**: The hourly Cron Trigger (`47 * * * *`, `IP_CRON`) runs only the 23-hour `rateLimit` deletion so IP rows never outlive 24 hours.
