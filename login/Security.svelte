@@ -164,7 +164,7 @@
     </Card>
   </section>
 
-  {#if view.sms}
+  {#if view.sms || view.phone}
     <section class="account-section" aria-labelledby="phone-heading">
       <h2 id="phone-heading">{text.phoneHeading}</h2>
       <p class="lead">{text.phoneLead}</p>
@@ -193,7 +193,7 @@
           </form>
           <div class="step-actions"><Button type="button" variant="ghost" wrap disabled={view.busy} onclick={() => { editingPhone = false; newPhone = ''; controller.cancel(); }}>{text.confirmCancel}</Button></div>
         {:else}
-          <Button type="button" size="cta" variant="outline" wrap disabled={view.busy || !!view.confirm || !!view.setup} onclick={() => void editPhone()}>{view.phone ? text.phoneChange : text.phoneAdd}</Button>
+          {#if view.sms}<Button type="button" size="cta" variant="outline" wrap disabled={view.busy || !!view.confirm || !!view.setup} onclick={() => void editPhone()}>{view.phone ? text.phoneChange : text.phoneAdd}</Button>{/if}
           {#if view.phone}<div class="step-actions"><Button type="button" variant="ghost" wrap disabled={view.busy || !!view.confirm || !!view.setup} onclick={() => ask(() => controller.removePhone())}>{text.phoneRemove}</Button></div>{/if}
         {/if}
       </Card>

@@ -148,15 +148,17 @@ test('fail-closed flag: off or missing Telnyx settings return 404 everywhere, hi
     expect(await reply(await call('/auth/sms/sign-in', { json: { phone: MEMBER_PHONE, code: '123456' }, env: overrides }))).toBe('404 {"message":"Not found"}');
     expect(await reply(await call('/auth/security/phone', { token, json: { phone: UNKNOWN_PHONE }, env: overrides }))).toBe('404 {"message":"Not found"}');
     expect(await reply(await call('/auth/security/phone/confirm', { token, json: { code: '123456' }, env: overrides }))).toBe('404 {"message":"Not found"}');
-    expect(await reply(await call('/auth/security/phone', { token, method: 'DELETE', env: overrides }))).toBe('404 {"message":"Not found"}');
     expect(await reply(await call('/auth/security/phone', { json: { phone: UNKNOWN_PHONE }, env: overrides }))).toBe('404 {"message":"Not found"}');
     const summary = await (await call('/auth/security', { token, env: overrides })).json() as { sms: boolean; phone: string | null };
     expect(summary.sms).toBe(false);
-    expect(summary.phone).toBeNull();
+    // A number saved before SMS was turned off stays visible, so its owner can still remove it.
+    expect(summary.phone).toBe(maskPhone(MEMBER_PHONE));
     const home = await (await call('/', { env: overrides })).text();
     expect(home).not.toContain('data-sms');
   }
   expect(smsSent).toHaveLength(0);
+  expect((await call('/auth/security/phone', { token, method: 'DELETE', env: { SMS_SIGN_IN: 'off' } })).status).toBe(200);
+  expect((await call('/auth/security/phone', { token, method: 'DELETE', env: { SMS_SIGN_IN: 'off' } })).status).toBe(404);
 
   // When fully on, the home shell carries data-sms="on" and keeps CSP unchanged.
   const onHome = await call('/');

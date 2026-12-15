@@ -146,7 +146,8 @@ async function route(request: Request, url: URL, env: Env, ctx: ExecutionContext
   if (path === '/auth/second-factor') return secondStep(request, env, ctx, getAuth());
   if (path === '/auth/security' || path.startsWith('/auth/security/')) {
     const suffix = path.slice('/auth/security'.length);
-    if ((suffix === '/phone' || suffix === '/phone/confirm') && !sms) return denied('Not found', 404);
+    // Removing a saved number always works; adding one needs SMS on.
+    if ((suffix === '/phone/confirm' || (suffix === '/phone' && request.method !== 'DELETE')) && !sms) return denied('Not found', 404);
     const member = await resolveMember();
     if (!member) return denied('Sign in required', 401);
     if (!member.siteSlug || !member.sessionId) return denied('Not allowed', 403);

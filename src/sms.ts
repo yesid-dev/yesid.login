@@ -203,6 +203,9 @@ async function sendSmsCode(request: Request, url: URL, env: Env, ctx: ExecutionC
   }
 }
 
+const sendInBackground = (...args: Parameters<typeof sendSmsCode>) =>
+  sendSmsCode(...args).catch(error => console.error('SMS send failed', error instanceof Error ? error.name : 'unknown'));
+
 /** Public sign-in SMS routes: `/auth/sms/send` and `/auth/sms/sign-in`, both held to the 1 s floor. */
 export async function smsSignInRoute(
   request: Request,
@@ -229,7 +232,8 @@ export async function smsSignInRoute(
     const person = await env.DB.prepare(`SELECT u.id FROM user u
       JOIN membership m ON m.user_id = u.id
       WHERE u.phone_number = ? AND ${eligible} LIMIT 1`).bind(phone).first<{ id: string }>();
-    if (person) await sendSmsCode(request, url, env, ctx, { purpose: 'sign-in', keyRaw: phone, userId: person.id, phone });
+    // In the background, like email codes: a Telnyx round trip must never make a known number answer slower.
+    if (person) ctx.waitUntil(sendInBackground(request, url, env, ctx, { purpose: 'sign-in', keyRaw: phone, userId: person.id, phone }));
     return atLeast(started, json({ success: true }), codeFloorMs);
   }
 
@@ -284,14 +288,14 @@ export async function securityPhone(request: Request, url: URL, env: Env, ctx: E
     if (!await claimSmsBudget(env.DB, env.BETTER_AUTH_SECRET, PHONE_SEND_BUDGET.bucket, phone, PHONE_SEND_BUDGET)) {
       return json({ success: true });
     }
-    const taken = await env.DB.prepare('SELECT 1 FROM user WHERE phone_number = ?1 AND id <> ?2').bind(phone, member.id).first();
-    if (taken) {
+    // Both outcomes finish in the background, so the reply's timing cannot say whether someone else uses the number.
+    ctx.waitUntil((async () => {
+      const taken = await env.DB.prepare('SELECT 1 FROM user WHERE phone_number = ?1 AND id <> ?2').bind(phone, member.id).first();
+      if (!taken) return sendInBackground(request, url, env, ctx, { purpose: 'enroll', keyRaw: member.id, userId: member.id, phone });
       // Clear any earlier enrollment attempt so a stale code for another number cannot be confirmed.
       const key = await keyedDigest(env.BETTER_AUTH_SECRET, 'sms-code-enroll', member.id);
       await env.DB.prepare('DELETE FROM sms_code WHERE key = ?').bind(key).run();
-      return json({ success: true });
-    }
-    await sendSmsCode(request, url, env, ctx, { purpose: 'enroll', keyRaw: member.id, userId: member.id, phone });
+    })().catch(error => console.error('SMS enrollment failed', error instanceof Error ? error.name : 'unknown')));
     return json({ success: true });
   }
 

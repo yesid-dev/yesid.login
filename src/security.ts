@@ -46,7 +46,7 @@ export async function security(request: Request, env: Env, ctx: ExecutionContext
       env.DB.prepare('SELECT max(0, coalesce(elevated_until, 0) - unixepoch()) AS seconds FROM session WHERE id = ?').bind(member.sessionId).first<{ seconds: number }>(),
       twoStepState(env.DB, member.id),
       env.DB.prepare(`SELECT 1 FROM account WHERE "userId" = ? AND "providerId" = 'credential' AND password IS NOT NULL`).bind(member.id).first(),
-      sms ? env.DB.prepare('SELECT phone_number FROM user WHERE id = ?').bind(member.id).first<{ phone_number: string | null }>() : Promise.resolve(null)
+      env.DB.prepare('SELECT phone_number FROM user WHERE id = ?').bind(member.id).first<{ phone_number: string | null }>()
     ]);
     return json({
       email: member.email, confirmedFor: window?.seconds ?? 0, passkeys: passkeys.results.map(row => ({ ...row, backedUp: !!row.backedUp })),
@@ -85,7 +85,7 @@ export async function security(request: Request, env: Env, ctx: ExecutionContext
     return response;
   }
   if (suffix === '/phone' || suffix === '/phone/confirm') {
-    if (!smsEnabled(env)) return denied('Not found', 404);
+    if (!smsEnabled(env) && !(suffix === '/phone' && request.method === 'DELETE')) return denied('Not found', 404);
     if (!await isElevated(env.DB, member.sessionId)) return denied('Confirmation required', 403);
     return securityPhone(request, new URL(request.url), env, ctx, member, suffix);
   }
