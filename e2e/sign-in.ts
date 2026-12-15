@@ -173,7 +173,7 @@ async function signsInWithARealCode(page: Page) {
     const box = link.getBoundingClientRect(), icon = getComputedStyle(link, '::before'), style = getComputedStyle(link);
     return { width: box.width, height: box.height, radius: style.borderRadius, text: style.fontSize, icon: icon.width, name: (link as HTMLAnchorElement).title };
   });
-  const isFab = (fab: Awaited<ReturnType<typeof measureFab>>) => fab.width === 48 && fab.height === 48 && fab.radius === '50%' && fab.text === '0px' && fab.icon === '24px' && fab.name === 'Personnes';
+  const isFab = (fab: Awaited<ReturnType<typeof measureFab>>) => fab.width === 44 && fab.height === 44 && fab.radius === '50%' && fab.text === '0px' && fab.icon === '20px' && fab.name === 'Personnes';
   let fab = await measureFab();
   for (const settle = Date.now() + 5000; !isFab(fab) && Date.now() < settle; fab = await measureFab()) await page.waitForTimeout(100);
   check('on a phone the People button is a named circle with an icon', isFab(fab), JSON.stringify(fab));
