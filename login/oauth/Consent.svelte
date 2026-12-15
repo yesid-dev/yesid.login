@@ -5,6 +5,7 @@
   import { Card } from '@yesid/ui/card';
   import { Switch } from '@yesid/ui/switch';
   import Chrome from '../Chrome.svelte';
+  import { arrive } from '../motion.ts';
   import { initialLocale } from '../preferences.ts';
   import { browserStorage } from '../step.ts';
   import { consentCopy } from './copy.ts';
@@ -29,10 +30,13 @@
     {:else if view.stage === 'leaving'}
       <p role="status">{fill(text.leaving, { app: view.app })}</p>
     {:else if view.stage === 'stopped'}
-      <p role="alert" class="message">{text[view.reason]}</p>
-      {#if view.reason === 'sessionEnded'}<Button size="cta" onclick={() => controller.signIn(true)}>{text.signIn}</Button>
-      {:else if view.reason === 'failed' || view.reason === 'rate'}<Button size="cta" variant="outline" onclick={() => void controller.load()}>{text.retry}</Button>{/if}
+      <div class="consent-stopped" in:arrive>
+        <p role="alert" class="message">{text[view.reason]}</p>
+        {#if view.reason === 'sessionEnded'}<div class="card-actions"><Button size="cta" wrap onclick={() => controller.signIn(true)}>{text.signIn}</Button></div>
+        {:else if view.reason === 'failed' || view.reason === 'rate'}<div class="card-actions"><Button size="cta" variant="outline" wrap onclick={() => void controller.load()}>{text.retry}</Button></div>{/if}
+      </div>
     {:else}
+      <div in:arrive>
       <Card edge="neutral" textSize="inherit" class="form-card"><div class="consent-body">
         <div class="consent-who">
           <p class="consent-lead">{fill(text.lead, { app: view.app, site: view.site })}</p>
@@ -50,17 +54,19 @@
           </div>
         {/if}
         <p class="consent-meta">{text.later}</p>
-        {#if view.failed}<p role="alert">{text[view.failed]}</p>{/if}
+        {#if view.failed}<p role="alert" class="field-error">{text[view.failed]}</p>{/if}
         <div class="consent-actions">
-          <Button size="cta" disabled={view.busy} onclick={() => void controller.decide(true, write)}>{view.busy ? text.working : text.allow}</Button>
-          <Button size="cta" variant="outline" disabled={view.busy} onclick={() => void controller.decide(false, false)}>{text.deny}</Button>
+          <Button size="cta" wrap disabled={view.busy} onclick={() => void controller.decide(true, write)}>{view.busy ? text.working : text.allow}</Button>
+          <Button size="cta" variant="outline" wrap disabled={view.busy} onclick={() => void controller.decide(false, false)}>{text.deny}</Button>
         </div>
       </div></Card>
+      </div>
     {/if}
   </main>
 </Chrome>
 
 <style>
+  .consent-stopped { display: grid; gap: 1rem; }
   .consent-body { display: grid; gap: 1rem; }
   .consent-body p { margin: 0; }
   .consent-who { display: grid; gap: 0.25rem; overflow-wrap: anywhere; }

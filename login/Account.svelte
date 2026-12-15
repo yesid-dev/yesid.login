@@ -90,8 +90,7 @@
           {/if}
         </section>
       </Card>
-      {#if view.step !== 'done'}<Security {slug} {locale} ready={view.restored} unavailable={view.restoreFailed} />{/if}
-      {#if view.restored && view.step !== 'done'}<Connections {slug} {locale} />{/if}
+      {#if view.step !== 'done'}<Security {slug} {locale} ready={view.restored} unavailable={view.restoreFailed} /><Connections {slug} {locale} ready={view.restored} unavailable={view.restoreFailed} />{/if}
     </div>
   </main>
 </Chrome>

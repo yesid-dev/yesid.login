@@ -49,7 +49,7 @@ export const consentCopy = {
 export const connectionsCopy = {
   fr: {
     heading: 'Applications d’IA connectées', lead: 'Chacune agit en votre nom sur ce site seulement. La déconnecter met fin à son accès aussitôt, et cet accès dure au plus 180 jours.',
-    loading: 'Chargement des applications…', none: 'Aucune application d’IA n’est connectée à ce site.',
+    none: 'Aucune application d’IA n’est connectée à ce site.',
     read: 'Lecture', write: 'Lecture et modification',
     connectedOn: 'Connectée le {date}', lastUsed: 'utilisée le {date}', neverUsed: 'jamais utilisée',
     disconnect: 'Déconnecter', disconnectLabel: 'Déconnecter {name}', disconnected: '{name} est déconnectée.',
@@ -57,7 +57,7 @@ export const connectionsCopy = {
   },
   en: {
     heading: 'Connected AI apps', lead: 'Each one acts for you on this site only. Disconnecting one ends its access at once, and access lasts 180 days at most.',
-    loading: 'Loading apps…', none: 'No AI app is connected to this site.',
+    none: 'No AI app is connected to this site.',
     read: 'Read', write: 'Read and change',
     connectedOn: 'Connected on {date}', lastUsed: 'last used on {date}', neverUsed: 'never used',
     disconnect: 'Disconnect', disconnectLabel: 'Disconnect {name}', disconnected: '{name} is disconnected.',
@@ -65,7 +65,7 @@ export const connectionsCopy = {
   },
   es: {
     heading: 'Aplicaciones de IA conectadas', lead: 'Cada una actúa en tu nombre solo en este sitio. Desconectarla termina su acceso al instante, y ese acceso dura como máximo 180 días.',
-    loading: 'Cargando aplicaciones…', none: 'Ninguna aplicación de IA está conectada a este sitio.',
+    none: 'Ninguna aplicación de IA está conectada a este sitio.',
     read: 'Lectura', write: 'Lectura y cambios',
     connectedOn: 'Conectada el {date}', lastUsed: 'usada el {date}', neverUsed: 'nunca usada',
     disconnect: 'Desconectar', disconnectLabel: 'Desconectar {name}', disconnected: '{name} está desconectada.',
