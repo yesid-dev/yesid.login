@@ -54,7 +54,7 @@ export const privacy: Record<Locale, LegalPage> = {
         'Compter les visites de ces pages et voir comment le service est utilisé.'
       ] },
       { id: 'where-it-goes', heading: 'Où vont vos renseignements', paragraphs: ['Ces fournisseurs traitent des renseignements à l’extérieur du Québec :'], list: [
-        'Cloudflare : héberge le service et sa base de données. Courriel, codes hachés, sessions et journaux.',
+        'Cloudflare : héberge le service et sa base de données, et utilise Cloudflare Turnstile pour vérifier les demandes de connexion contre les abus automatisés. Courriel, codes hachés, sessions et journaux.',
         'Resend, aux États-Unis : envoie les courriels. Courriel et code.',
         'GitHub : conserve le contenu du site et ses modifications. Le service y ajoute un identifiant interne, et non votre nom ou votre courriel.',
         'Google, par l’API Gemini, seulement si vous utilisez la traduction de l’éditeur : le texte que vous choisissez de traduire, envoyé depuis votre navigateur avec votre propre clé Google. Si votre clé utilise l’offre gratuite de Google, Google peut utiliser ce texte pour améliorer ses produits et des personnes chez Google peuvent le lire : ne traduisez pas de renseignements personnels ou confidentiels.',
@@ -119,7 +119,7 @@ export const privacy: Record<Locale, LegalPage> = {
         'To count visits to these pages and see how the service is used.'
       ] },
       { id: 'where-it-goes', heading: 'Where it goes', paragraphs: ['These providers process information outside Quebec:'], list: [
-        'Cloudflare: hosts the service and its database. Email, hashed codes, sessions and logs.',
+        'Cloudflare: hosts the service and its database, and uses Cloudflare Turnstile to check sign-in requests for automated abuse. Email, hashed codes, sessions and logs.',
         'Resend, in the United States: sends the emails. Email and code.',
         'GitHub: stores the site’s content and its edits. The service adds an internal ID there, not your name or email.',
         'Google, through the Gemini API, only if you use the editor’s translation: the text you choose to translate, sent from your browser with your own Google key. If your key uses Google’s free tier, Google may use that text to improve its products and people at Google may read it, so do not translate personal or confidential information.',
@@ -184,7 +184,7 @@ export const privacy: Record<Locale, LegalPage> = {
         'Para contar las visitas a estas páginas y ver cómo se usa el servicio.'
       ] },
       { id: 'where-it-goes', heading: 'A dónde va', paragraphs: ['Estos proveedores tratan información fuera de Quebec:'], list: [
-        'Cloudflare: aloja el servicio y su base de datos. Correo, códigos en hash, sesiones y registros.',
+        'Cloudflare: aloja el servicio y su base de datos, y usa Cloudflare Turnstile para comprobar las solicitudes de inicio de sesión contra abusos automatizados. Correo, códigos en hash, sesiones y registros.',
         'Resend, en Estados Unidos: envía los correos. Correo y código.',
         'GitHub: guarda el contenido del sitio y sus ediciones. El servicio añade allí un identificador interno, no su nombre ni su correo.',
         'Google, mediante la API de Gemini, solo si usted usa la traducción del editor: el texto que elige traducir, enviado desde su navegador con su propia clave de Google. Si su clave usa el nivel gratuito de Google, Google puede usar ese texto para mejorar sus productos y personas de Google pueden leerlo: no traduzca información personal ni confidencial.',

@@ -1,5 +1,5 @@
 import { scheduled } from './retention.ts';
-import { SECURITY_HEADERS, LOGIN_HEADERS, EDITOR_HEADERS, homeHtml, editorHtml, publicHtml } from './pages.ts';
+import { SECURITY_HEADERS, LOGIN_HEADERS, EDITOR_HEADERS, loginHeaders, homeHtml, editorHtml, publicHtml } from './pages.ts';
 import { createAuth, codeDelivery, AUTH_BASE_PATH } from './auth.ts';
 import { account, ACCOUNT_PATHS } from './account.ts';
 import { confirmInvitations, retryNotices } from './invitations.ts';
@@ -17,6 +17,7 @@ import { security } from './security.ts';
 import { markSecondStep, secondStep } from './second-factor.ts';
 import { PASSWORD_MAX } from './password.ts';
 import { smsEnabled, smsSignInRoute } from './sms.ts';
+import { TURNSTILE_ACTIONS, turnstileSiteKey, verifyRequestTurnstile } from './turnstile.ts';
 
 type SessionMember = Member & { sessionId?: string; siteSlug?: string | null };
 type SessionLookup = (request: Request, env: Env, ctx: ExecutionContext) => Promise<SessionMember | undefined>;
@@ -68,7 +69,11 @@ async function authRoute(request: Request, url: URL, env: Env, ctx: ExecutionCon
     if (body.type === 'email-verification') return account(request, env, ctx, getAuth(), verifiedMember);
     if (body.type !== 'sign-in') return denied('Not allowed', 403);
     // Same reply, same minimum time and same budget for every address, known or not.
-    const started = Date.now(), claim = typeof body.email === 'string' ? await claimCode(env.DB, env.BETTER_AUTH_SECRET, body.email) : undefined;
+    const started = Date.now();
+    if (!await verifyRequestTurnstile(request, url, env, TURNSTILE_ACTIONS.emailCode)) {
+      return atLeast(started, denied('Verification failed', 403), codeFloorMs);
+    }
+    const claim = typeof body.email === 'string' ? await claimCode(env.DB, env.BETTER_AUTH_SECRET, body.email) : undefined;
     if (typeof body.email === 'string' && !claim) return atLeast(started, json({ success: true }), codeFloorMs);
     const response = await getAuth().handler(request);
     // Refusals by the IP limit or validation give the claim back, so they cost the address nothing.
@@ -79,6 +84,9 @@ async function authRoute(request: Request, url: URL, env: Env, ctx: ExecutionCon
     const started = Date.now();
     let response: Response;
     if (subPath === '/sign-in/email') {
+      if (!await verifyRequestTurnstile(request, url, env, TURNSTILE_ACTIONS.password)) {
+        return atLeast(started, denied('Verification failed', 403), codeFloorMs);
+      }
       // A password sign-in reads the same for every refusal, takes as long, and has its own per-address budget.
       const refused = () => atLeast(started, denied('Invalid email or password', 400), codeFloorMs);
       let body: { email?: unknown; password?: unknown } | null;
@@ -116,12 +124,12 @@ async function route(request: Request, url: URL, env: Env, ctx: ExecutionContext
   const authResponse = await authRoute(request, url, env, ctx, resolveMember, getAuth, !lookup, codeFloorMs);
   if (authResponse) return withoutSetCookie(authResponse);
 
-  const path = url.pathname, lang = url.searchParams.get('lang'), sms = smsEnabled(env);
+  const path = url.pathname, lang = url.searchParams.get('lang'), sms = smsEnabled(env), turnstile = turnstileSiteKey(env);
   if (path === '/legal/privacy' || path === '/legal/terms') return page(publicHtml(path === '/legal/privacy' ? 'privacy' : 'terms', lang), 'text/html; charset=utf-8', LOGIN_HEADERS);
   if (path === ANALYTICS_ENDPOINT) return relayAnalytics(request);
   // The first published addresses, in case they were shared.
   if (path === '/privacy' || path === '/terms') return Response.redirect(`${url.origin}/legal${path}${url.search}`, 301);
-  if (path === '/auth/popup' || path === '/') return page(homeHtml(lang, false, sms), 'text/html; charset=utf-8', LOGIN_HEADERS);
+  if (path === '/auth/popup' || path === '/') return page(homeHtml(lang, false, sms, turnstile), 'text/html; charset=utf-8', loginHeaders(Boolean(turnstile)));
   if (path === '/account') {
     // The browser must load a public shell to supply its localStorage bearer.
     if (!request.headers.has('Authorization')) return page(homeHtml(lang), 'text/html; charset=utf-8', LOGIN_HEADERS);

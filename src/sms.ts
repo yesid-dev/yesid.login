@@ -15,6 +15,7 @@ import { markSecondStep } from './second-factor.ts';
 import type { SecurityMember } from './security.ts';
 import { CODE_TTL_SECONDS } from './shared.ts';
 import { eligible } from './sites.ts';
+import { TURNSTILE_ACTIONS, verifyRequestTurnstile } from './turnstile.ts';
 
 const TELNYX_MESSAGES_URL = 'https://api.telnyx.com/v2/messages';
 const DEFAULT_SMS_DAILY_CAP = 50;
@@ -221,6 +222,9 @@ export async function smsSignInRoute(
   const body = await readJsonObject(request);
 
   if (url.pathname === '/auth/sms/send') {
+    if (!await verifyRequestTurnstile(request, url, env, TURNSTILE_ACTIONS.smsCode)) {
+      return atLeast(started, denied('Verification failed', 403), codeFloorMs);
+    }
     const phone = normalizePhone(body?.phone);
     if (!phone) return atLeast(started, denied('Invalid phone number', 400), codeFloorMs);
     if (!await claimSmsBudget(env.DB, env.BETTER_AUTH_SECRET, IP_SEND_BUDGET.bucket, clientIp(request), IP_SEND_BUDGET)) {

@@ -1,8 +1,10 @@
 import { normalizePhone } from '../src/phone.ts';
 import { CODE_TTL_MS, validSlug } from '../src/shared.ts';
+import { TURNSTILE_ACTIONS, TURNSTILE_HEADER, type TurnstileAction } from '../src/turnstile.ts';
 import type { Locale, Message } from './copy.ts';
 import type { PasskeyOutcome } from './passkey.ts';
 import { clearStep, normalizeCode, readStep, saveStep, scheduleExpiry, type FetchLike, type Store } from './step.ts';
+import type { TurnstilePort } from './turnstile.ts';
 
 export const USER_KEY = 'sveltia-cms.user';
 export const siteKey = (slug: string) => 'login.session.' + slug;
@@ -20,7 +22,7 @@ export type State = {
 export interface Ports {
   fetch: FetchLike; storage: Store; sessionStorage?: Store; search: string;
   navigate: (path: string) => void; handOver: (token: string, update: (message: Message) => void) => Handover;
-  now?: () => number; onExpire?: () => void;
+  now?: () => number; onExpire?: () => void; turnstile?: TurnstilePort;
 }
 
 export const createController = (ports: Ports, popup: boolean, update: (state: State) => void) => new LoginController(ports, popup, update);
@@ -113,11 +115,26 @@ class LoginController {
     }, 'checkError');
   }
 
-  private post(path: string, body: object, locale?: Locale, theme?: string) {
+  private post(path: string, body: object, locale?: Locale, theme?: string, turnstileToken?: string) {
     return this.ports.fetch('/auth/api' + path, {
       method: 'POST', body: JSON.stringify(body),
-      headers: { 'Content-Type': 'application/json', ...(locale ? { 'X-Login-Language': locale } : {}), ...(theme ? { 'X-Login-Theme': theme } : {}) }
+      headers: {
+        'Content-Type': 'application/json',
+        ...(locale ? { 'X-Login-Language': locale } : {}),
+        ...(theme ? { 'X-Login-Theme': theme } : {}),
+        ...(turnstileToken ? { [TURNSTILE_HEADER]: turnstileToken } : {})
+      }
     });
+  }
+
+  private async acquireTurnstile(action: TurnstileAction): Promise<{ ok: true; token?: string } | { ok: false }> {
+    if (!this.ports.turnstile) return { ok: true };
+    const result = await this.ports.turnstile.token(action);
+    if (!result.ok) {
+      this.emit({ message: result.reason === 'load' ? 'turnstileLoad' : 'turnstileFailed' });
+      return { ok: false };
+    }
+    return { ok: true, token: result.token };
   }
 
   async choose(value: string) {
@@ -166,8 +183,16 @@ class LoginController {
     const sentEmail = email.trim(); let succeeded = false;
     this.emit({ operation: 'send', message: undefined, retryMinutes: undefined });
     await this.attempt(async () => {
+      const check = await this.acquireTurnstile(TURNSTILE_ACTIONS.emailCode);
+      if (!check.ok) return;
       const sentAt = this.now();
-      const response = await this.post('/email-otp/send-verification-otp', { email: sentEmail, type: 'sign-in' }, locale, theme);
+      let response: Response;
+      try {
+        response = await this.post('/email-otp/send-verification-otp', { email: sentEmail, type: 'sign-in' }, locale, theme, check.token);
+      } finally {
+        this.ports.turnstile?.reset();
+      }
+      if (response.status === 403 && this.ports.turnstile) { this.emit({ message: 'turnstileFailed' }); return; }
       if (response.status === 429) { this.emit({ message: 'rate', retryMinutes: retryMinutes(response) }); return; }
       if (!response.ok) throw Error('sendError');
       const expiresAt = sentAt + CODE_TTL_MS, expired = this.now() >= expiresAt;
@@ -191,11 +216,19 @@ class LoginController {
     let succeeded = false;
     this.emit({ operation: 'send', message: undefined, retryMinutes: undefined });
     await this.attempt(async () => {
+      const check = await this.acquireTurnstile(TURNSTILE_ACTIONS.smsCode);
+      if (!check.ok) return;
       const sentAt = this.now();
-      const response = await this.ports.fetch('/auth/sms/send', {
-        method: 'POST', body: JSON.stringify({ phone: normalized }),
-        headers: { 'Content-Type': 'application/json', 'X-Login-Language': locale }
-      });
+      let response: Response;
+      try {
+        response = await this.ports.fetch('/auth/sms/send', {
+          method: 'POST', body: JSON.stringify({ phone: normalized }),
+          headers: { 'Content-Type': 'application/json', 'X-Login-Language': locale, ...(check.token ? { [TURNSTILE_HEADER]: check.token } : {}) }
+        });
+      } finally {
+        this.ports.turnstile?.reset();
+      }
+      if (response.status === 403 && this.ports.turnstile) { this.emit({ message: 'turnstileFailed' }); return; }
       if (response.status === 429) { this.emit({ message: 'rate', retryMinutes: retryMinutes(response) }); return; }
       if (response.status === 400) { this.emit({ message: 'phoneInvalid' }); return; }
       if (!response.ok) throw Error('sendError');
@@ -270,7 +303,15 @@ class LoginController {
     if (this.state.busy) return Promise.resolve();
     this.emit({ operation: 'password', message: undefined, retryMinutes: undefined });
     return this.attempt(async () => {
-      const response = await this.post('/sign-in/email', { email: email.trim(), password });
+      const check = await this.acquireTurnstile(TURNSTILE_ACTIONS.password);
+      if (!check.ok) return;
+      let response: Response;
+      try {
+        response = await this.post('/sign-in/email', { email: email.trim(), password }, undefined, undefined, check.token);
+      } finally {
+        this.ports.turnstile?.reset();
+      }
+      if (response.status === 403 && this.ports.turnstile) { this.emit({ message: 'turnstileFailed' }); return; }
       if (response.status === 429) { this.emit({ message: 'rate', retryMinutes: retryMinutes(response) }); return; }
       if (response.status === 400) throw Error('passwordInvalid');
       const value = response.ok ? response.headers.get('set-auth-token') : null;

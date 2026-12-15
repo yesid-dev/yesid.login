@@ -37,6 +37,7 @@ These come from the code at the time of writing (Better Auth 1.7.18). A change t
 | Recovery codes | 10, shown once, kept as keyed hashes, each deleted when used; case, spaces and dashes are forgiven | `src/second-factor.ts` |
 | Confirmation with two-step on | only an app code or a recovery code confirms; a current-address code is refused, so the mailbox alone cannot undo the second step | `src/security.ts` |
 | Password | optional, 12 to 128 characters, refused when Have I Been Pwned lists it (allowed when that service is unreachable), PBKDF2-SHA256 at 100 000 iterations. Every refused password sign-in reads `400 Invalid email or password` after at least 1 second, with 10 attempts an hour and 20 a day per address. Replacing a password signs out the person's other sessions | `src/password.ts`, `src/index.ts`, `PASSWORD_BUDGET` |
+| Turnstile (optional) | off unless both `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` are non-empty. When on, gates sign-in email code sends, password sign-in and SMS code sends via single-use `X-Turnstile-Token` checked against Siteverify (secret, `cf-connecting-ip`, request hostname and action; 3 s timeout, fail closed) before claiming any address budget, held to the 1 s floor (`403 Verification failed`). Never gates code checks, passkeys, the second step or Account | `src/turnstile.ts`, `src/index.ts`, `src/sms.ts` |
 | Security notices | adding a passkey, saving a password and turning two-step verification off each send the current address a notice | `securityNoticeEmail` |
 
 The app may never tell apart what the server keeps identical: unusable codes, known and unknown addresses, and in-budget and over-budget sign-in requests.
@@ -137,6 +138,8 @@ Required pastes: `123456`, ` 123456`, `123456 `, `123 456`, `123-456`, `000123`.
 - Keep editing opens the requested site (H-1). Binding the same site again is accepted by the Worker.
 - If removing the stored session fails after a successful sign-out, the sign-out still counts (the server has ended the session) and the stale token gets a 401 wherever it is used.
 - Clearing storage alone is never a sign-out.
+
+**S-18. Turnstile check (optional).** Off unless both `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` are non-empty. When on, the sign-in shell carries `data-turnstile` and widens only `script-src` and `frame-src` to allow `https://challenges.cloudflare.com`. The sign-in page loads Turnstile lazily with `appearance: 'interaction-only'` and explicit execution, staying calm with no layout shift on load and revealing the widget only if Cloudflare asks for an interaction. Each protected request (email code send with `sign-in-email`, password sign-in with `sign-in-password`, SMS code send with `sign-in-sms`) acquires a fresh token, sends it in `X-Turnstile-Token`, and resets the widget afterwards. If the script cannot load, verification fails, or the server answers 403, the page stays on the current step with a clear, neutral retry message. Code checks, passkeys, the second step and Account are never gated.
 
 **Reload on Sites.** The token is in memory only, so a reload returns to Email, and a new code is needed. This is accepted: a token is never written before an editor opens.
 
