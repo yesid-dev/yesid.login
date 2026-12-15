@@ -42,7 +42,10 @@ export const PRELOADED_FONTS = ['inter-latin-wght-normal.woff2', 'jetbrains-mono
 const FONT_PRELOADS = PRELOADED_FONTS.map(file => `<link rel="preload" href="/login/fonts/${file}" as="font" type="font/woff2" crossorigin>`).join('');
 
 interface Shell { title: string; index?: boolean; page?: string; lang?: string; content: string; startup?: boolean; sms?: boolean; turnstile?: string }
-/** The first paint before the app mounts, and what stays on screen if its bundle cannot load. */
+/**
+ * The first paint before the app mounts, and what stays on screen if its bundle cannot load.
+ * The yesid.dev page grid sits outside #app, so it paints first and stays through the mount.
+ */
 const loginShell = ({ title, index, page, lang = 'fr', content, startup, sms, turnstile }: Shell) => `<!doctype html>
 <html lang="${lang}"${startup ? ' data-login-startup' : ''}${page ? ` data-page="${page}"` : ''}${sms ? ' data-sms="on"' : ''}${turnstile ? ` data-turnstile="${escapeLegal(turnstile)}"` : ''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 ${index ? '' : '<meta name="robots" content="noindex">'}<title>${title}</title>
@@ -51,7 +54,7 @@ ${HEAD_BRAND}
 ${FONT_PRELOADS}
 <link rel="stylesheet" href="/login/fonts.css">
 <link rel="stylesheet" href="/login/build/app.css">
-</head><body><div id="app">${content}</div>
+</head><body><div class="site-grid circuit-grid" aria-hidden="true"></div><div id="app">${content}</div>
 <script type="module" src="/login/start.js"></script></body></html>`;
 
 const missingCopy = {

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, type Snippet } from 'svelte';
-  import { SiteFooter, SiteHeader } from '@yesid/ui/layout';
+  import { SiteFooter, SiteHeader, SiteRoot } from '@yesid/ui/layout';
   import { ConstructionProps, ProductBrand, createNavigationLifecycle } from '@yesid/ui/brand';
   import { theme } from '@yesid/ui/state';
   import { legalLabels } from './legal/render.ts';
@@ -21,14 +21,15 @@
   // Document navigations unload this app. There are no client router events to publish.
   const navigation = createNavigationLifecycle({ beforeNavigate() {}, onNavigate() {}, afterNavigate() {} });
   onMount(() => {
-    theme.init();
     if (!location.pathname.startsWith('/legal/')) return;
     const update = () => { legalHash = location.hash; };
     window.addEventListener('hashchange', update);
     return () => window.removeEventListener('hashchange', update);
   });
-  $effect(() => { document.documentElement.lang = locale; savePreferences(locale, theme.current); });
+  $effect(() => { savePreferences(locale, theme.current); });
 </script>
+<!-- SiteRoot starts the theme and keeps <html lang> current, as on yesid.dev. -->
+<SiteRoot family="marketing" lang={locale}>
 <div class="login-chrome" data-register="task">
   <SiteHeader {navigation} {home} wordmarkAutoPlay={false} links={[]} menuItems={[]}
     labels={{ openMenu: 'Menu', closeMenu: 'Menu', menu: 'Menu', theme: text.theme, menuFooter: '', skipToContent: text.skip }}
@@ -48,3 +49,4 @@
     {#snippet statusStart()}<span>login.yesid.dev</span>{/snippet}
   </SiteFooter>
 </div>
+</SiteRoot>

@@ -449,6 +449,10 @@ async function startupEffectAndIsolation(browser: Browser) {
         window.dispatchEvent(new PromiseRejectionEvent('unhandledrejection', { promise: Promise.resolve(), reason: 'unrelated' }));
       });
       check('LOG-9 unrelated resource/rejection leaves loading intact', await page.locator('html').getAttribute('data-startup') === 'loading');
+      // A normal load paints only the page until the app mounts; the fallback card waits for a slow load.
+      check('a loading page shows no startup card at first', !await page.locator('.startup-state').isVisible());
+      await page.waitForTimeout(1_700);
+      check('a slow load shows the startup card', await page.locator('.startup-state').isVisible() && await page.getByRole('status').isVisible());
       await route.continue();
     });
     await page.goto(ORIGIN + '/?lang=en'); await page.locator('#email').waitFor();
@@ -570,6 +574,20 @@ async function navbarIsWhole(page: Page) {
   await page.screenshot({ path: resolve(SHOTS, 'home.png') });
   const box = await page.locator('[data-slot="theme-toggle"]').boundingBox();
   check('the theme toggle is a usable size', !!box && box.height >= TAP_MIN && box.width >= TAP_MIN);
+  // The content no longer claims a viewport of its own: on a short laptop screen it takes what it needs (it ends where
+  // the shell ends, and neither sets a min-height), and the props, then the footer, follow right after it. Only the
+  // page frame fills short pages, so the footer sits as close to the fold as the form allows.
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const fold = await page.evaluate(() => {
+    const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+    const shell = box('.shell'), main = box('main'), ground = box('.construction-ground'), footer = box('[data-testid="footer"]');
+    const minHeights = ['.shell', 'main'].map(selector => getComputedStyle(document.querySelector(selector)!).minHeight);
+    return { shell: shell.height, main: main.bottom, shellBottom: shell.bottom, ground: [ground.top, ground.bottom], footer: footer.top, innerHeight, minHeights };
+  });
+  check('the sign-in content takes what it needs and the footer follows the props', fold.minHeights.every(value => value === 'auto' || value === '0px')
+    && Math.abs(fold.main - fold.shellBottom) < 1 && Math.abs(fold.ground[0] - fold.shellBottom) < 1 && Math.abs(fold.footer - fold.ground[1]) < 1, JSON.stringify(fold));
+  await page.setViewportSize(viewport);
 }
 
 
