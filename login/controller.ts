@@ -1,5 +1,6 @@
 import { CODE_TTL_MS, validSlug } from '../src/shared.ts';
 import type { Locale, Message } from './copy.ts';
+import type { PasskeyOutcome } from './passkey.ts';
 import { clearStep, normalizeCode, readStep, saveStep, scheduleExpiry, type FetchLike, type Store } from './step.ts';
 
 export const USER_KEY = 'sveltia-cms.user';
@@ -12,7 +13,7 @@ export type State = {
   step: 'ask' | 'enter' | 'sites' | 'loadingSites' | 'sitesFailure' | 'opening';
   busy: boolean; email: string; expired: boolean; expiresAt: number; storageWarning: boolean; codeAttempt: number;
   empty?: boolean; switching?: boolean; opening?: string; openError?: string;
-  operation?: 'send' | 'verify'; retryMinutes?: number; sentAt?: number; message?: Message; sites: Site[];
+  operation?: 'send' | 'verify' | 'passkey'; retryMinutes?: number; sentAt?: number; message?: Message; sites: Site[];
 };
 export interface Ports {
   fetch: FetchLike; storage: Store; sessionStorage?: Store; search: string;
@@ -173,6 +174,21 @@ class LoginController {
       this.emit({ step: 'enter', email: sentEmail, sentAt, expiresAt, expired, storageWarning, message: resending ? 'resent' : 'neutral' });
     }, 'sendError');
     return succeeded;
+  }
+
+  /**
+   * P-1: a passkey replaces both steps and leads to the Site choice. A closed prompt changes nothing on screen. The
+   * autofill ceremony waits in the background, so it never marks the page busy.
+   */
+  async usePasskey(run: () => Promise<PasskeyOutcome>, background = false) {
+    if (!background) {
+      if (this.state.busy) return;
+      this.emit({ busy: true, operation: 'passkey', message: undefined, retryMinutes: undefined });
+    }
+    let outcome: PasskeyOutcome = 'failed';
+    try { outcome = await run(); } finally { if (!background) this.emit({ busy: false }); }
+    if (typeof outcome === 'object') { this.clearPending(); await this.choose(outcome.token); return; }
+    if (outcome !== 'cancelled') this.emit({ message: outcome === 'rate' ? 'rate' : outcome === 'refused' ? 'passkeyRefused' : 'passkeyError' });
   }
 
   verify(email: string, code: string) {

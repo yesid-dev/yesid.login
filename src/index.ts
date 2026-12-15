@@ -12,6 +12,8 @@ import { confirmSignOut, page, denied, json, sameCodeFailure } from './responses
 import { canManage, people } from './people.ts';
 import { atLeast, claimCode, CODE_FLOOR_MS } from './code-requests.ts';
 import { ANALYTICS_ENDPOINT, relayAnalytics } from './analytics.ts';
+import { PASSKEY_PATHS, passkeyRoute } from './passkeys.ts';
+import { security } from './security.ts';
 
 type SessionMember = Member & { sessionId?: string; siteSlug?: string | null };
 type SessionLookup = (request: Request, env: Env, ctx: ExecutionContext) => Promise<SessionMember | undefined>;
@@ -45,13 +47,14 @@ async function authRoute(request: Request, url: URL, env: Env, ctx: ExecutionCon
   if (!url.pathname.startsWith(`${AUTH_BASE_PATH}/`)) return undefined;
   const subPath = url.pathname.slice(AUTH_BASE_PATH.length);
   request = await withoutCookie(request);
-  let verifiedMember: { id: string; email: string; siteSlug: string } | undefined;
+  let verifiedMember: { id: string; email: string; siteSlug: string } | undefined, signedIn: SessionMember | undefined;
   if (request.headers.has('Authorization') && subPath !== '/get-session' && subPath !== '/sign-out') {
-    const member = await resolveMember();
+    const member = signedIn = await resolveMember();
     if (!member) return denied('Sign in required', 401);
     if (!member.siteSlug) return denied('Not allowed', 403);
     if (trustedLookup) verifiedMember = { id: member.id, email: member.email, siteSlug: member.siteSlug };
   }
+  if (PASSKEY_PATHS.has(subPath)) return passkeyRoute(request, subPath, env, ctx, getAuth(), signedIn);
   if (subPath === '/get-session' && request.headers.has('Authorization') && !await resolveMember()) return denied('Sign in required', 401);
   if (subPath === '/sign-out') return confirmSignOut(await getAuth().handler(request.clone() as Request), !!await resolveMember());
   if (ACCOUNT_PATHS.includes(subPath)) return account(request, env, ctx, getAuth(), verifiedMember);
@@ -114,6 +117,12 @@ async function route(request: Request, url: URL, env: Env, ctx: ExecutionContext
     if (!member.sessionId) return denied('Not allowed', 403);
     await env.DB.prepare('UPDATE session SET site_slug = ? WHERE id = ? AND site_slug IS NULL').bind(slug, member.sessionId).run();
     return (await sessionSite(env.DB, member.sessionId))?.site_slug === slug ? json({ success: true }) : denied('Not allowed', 403);
+  }
+  if (path === '/auth/security' || path.startsWith('/auth/security/')) {
+    const member = await resolveMember();
+    if (!member) return denied('Sign in required', 401);
+    if (!member.siteSlug || !member.sessionId) return denied('Not allowed', 403);
+    return security(request, env, getAuth(), { id: member.id, email: member.email, sessionId: member.sessionId, siteSlug: member.siteSlug }, path.slice('/auth/security'.length));
   }
   if (path === '/auth/sites') {
     if (request.method !== 'GET') return denied('Not allowed', 405);

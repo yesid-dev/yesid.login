@@ -8,7 +8,7 @@ const colour = (token: Token) => (token.$value ?? token.value) as string;
 
 export type EmailTheme = 'light' | 'dark';
 export type EmailLanguage = Locale;
-export type CodePurpose = 'sign-in' | 'account';
+export type CodePurpose = 'sign-in' | 'account' | 'security';
 export interface Email { subject: string; html: string; text: string }
 export interface MailPayload { to: string; subject: string; text: string; html?: string }
 export const emailLanguage = defaultLocale;
@@ -36,9 +36,16 @@ const accountWords = {
   es: { subject: 'Tu código para cambiar tu correo:', title: 'Tu código para cambiar tu correo', note: 'Escribe este código en la página Cambiar mi correo. Vence en 5 minutos. Si no pediste este cambio, ignora este mensaje.' }
 };
 
+const securityWords = {
+  fr: { subject: 'Votre code de sécurité :', title: 'Votre code de sécurité', note: 'Entrez ce code sur votre page Compte pour confirmer que c’est bien vous. Il expire dans 5 minutes. Ne le communiquez à personne. Si vous n’avez rien demandé, ignorez ce message.' },
+  en: { subject: 'Your security code:', title: 'Your security code', note: 'Enter this code on your Account page to confirm it is you. It expires in 5 minutes. Never share it. If you did not request it, ignore this message.' },
+  es: { subject: 'Tu código de seguridad:', title: 'Tu código de seguridad', note: 'Escribe este código en tu página Cuenta para confirmar que eres tú. Vence en 5 minutos. No lo compartas. Si no lo solicitaste, ignora este mensaje.' }
+};
+const purposeWords = { 'sign-in': codeWords, account: accountWords, security: securityWords };
+
 export function passcodeEmail(code: string, language: EmailLanguage = 'fr', theme: EmailTheme = 'dark', purpose: CodePurpose = 'sign-in'): Email {
   if (!/^\d{6}$/.test(code)) throw new Error('A passcode must be six digits');
-  const resolvedTheme = emailTheme(theme), c = colours(resolvedTheme), text = (purpose === 'account' ? accountWords : codeWords)[emailLanguage(language)];
+  const resolvedTheme = emailTheme(theme), c = colours(resolvedTheme), text = (purposeWords[purpose] ?? codeWords)[emailLanguage(language)];
   return {
     subject: `${text.subject} ${code}`,
     text: `${text.title}\n\n${code}\n\n${text.note}\n\nlogin.yesid.dev\n`,

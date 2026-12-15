@@ -9,6 +9,7 @@
   import { initialLocale } from './preferences.ts';
   import { browserStorage } from './step.ts';
   import { createAccountController, type AccountState } from './account-controller.ts';
+  import Security from './Security.svelte';
 
   const slug = new URLSearchParams(location.search).get('site') || '', locale = initialLocale();
   const common = copy[locale], text = accountCopy[locale];
@@ -43,10 +44,13 @@
   async function startAgain() { if (!controller.startAgain()) return; code = ''; await tick(); emailInput?.focus(); }
   onMount(() => { void controller.restore(); return () => controller.dispose(); });
 </script>
-<svelte:head><title>{text.title} | yesid.dev</title></svelte:head>
+<svelte:head><title>{text.heading} | yesid.dev</title></svelte:head>
 <Chrome {locale}>
   <main id="main" tabindex="-1">
-    <Masthead heading={text.title} lede={text.lead} tape={false} /><a href="/">{text.back}</a>
+    <Masthead heading={text.heading} lede={text.headingLead} tape={false} /><a href="/">{text.back}</a>
+    <section class="account-section" aria-labelledby="email-heading">
+    <h2 id="email-heading">{text.title}</h2>
+    <p class="lead">{text.lead}</p>
     <p class="task-step">{stepIndex + 1} / 3 · {text.steps[stepIndex]}</p>
     {#if view.step !== 'done' && !view.lostChange}
       <Card edge="neutral" textSize="inherit" class="form-card"><form onsubmit={event => { event.preventDefault(); void submit(); }}>
@@ -72,5 +76,7 @@
     {#if view.lostChange}
       <div class="step-actions"><Button type="button" variant="ghost" wrap bind:ref={lostAction} onclick={() => controller.signInAgain()}>{text.signInNew}</Button><Button type="button" variant="ghost" wrap onclick={() => controller.signInAgain()}>{text.signInCurrent}</Button></div>
     {/if}
+    </section>
+    {#if view.restored && view.step !== 'done'}<Security {slug} {locale} />{/if}
   </main>
 </Chrome>
