@@ -574,14 +574,17 @@ async function navbarIsWhole(page: Page) {
   await page.screenshot({ path: resolve(SHOTS, 'home.png') });
   const box = await page.locator('[data-slot="theme-toggle"]').boundingBox();
   check('the theme toggle is a usable size', !!box && box.height >= TAP_MIN && box.width >= TAP_MIN);
-  // The first screen holds header, form, props and footer together; only the content area flexes.
+  // The content no longer claims a viewport of its own: on a short laptop screen it takes what it needs,
+  // and the props, then the footer, follow right after it.
   const viewport = page.viewportSize()!;
-  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.setViewportSize({ width: 1366, height: 768 });
   const fold = await page.evaluate(() => {
-    const footer = document.querySelector('[data-testid="footer"]')!.getBoundingClientRect(), ground = document.querySelector('.construction-ground')!.getBoundingClientRect();
-    return { ground: ground.bottom, footer: footer.bottom, innerHeight, main: document.querySelector('main')!.getBoundingClientRect().bottom };
+    const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+    const shell = box('.shell'), main = box('main'), ground = box('.construction-ground'), footer = box('[data-testid="footer"]');
+    return { shell: shell.height, main: main.bottom, shellBottom: shell.bottom, ground: [ground.top, ground.bottom], footer: footer.top, innerHeight };
   });
-  check('the sign-in page fits one 1920x1080 screen with its footer', fold.main <= fold.ground && fold.footer <= fold.innerHeight + 0.5, JSON.stringify(fold));
+  check('the sign-in content takes what it needs and the footer follows the props', fold.shell < fold.innerHeight && fold.main <= fold.ground[0]
+    && Math.abs(fold.ground[0] - fold.shellBottom) < 1 && Math.abs(fold.footer - fold.ground[1]) < 1 && fold.footer < fold.innerHeight + 100, JSON.stringify(fold));
   await page.setViewportSize(viewport);
 }
 
