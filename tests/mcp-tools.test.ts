@@ -146,7 +146,7 @@ test('publish status reads checks with a separate read-only token, and says what
   expect(failed.data).toMatchObject({ isLatest: true, state: 'failure', checks: [{ name: 'deploy', state: 'failure' }] });
 
   const other = await world.connect();
-  world.db.exec("UPDATE site SET installation_id = 'fake-a-2' WHERE slug = 'a'");
+  world.db.exec("UPDATE site SET installation_id = 'mcp-a-refused' WHERE slug = 'a'");
   world.github.statusTokens = 'refuse';
   const unknown = await world.tool(other.access_token, 'get_publish_status');
   expect(unknown.data).toMatchObject({ state: 'unknown', checks: [] });

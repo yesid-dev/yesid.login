@@ -107,10 +107,13 @@ export interface GitHub {
   mails: { to: string; subject: string; text: string; html?: string }[];
 }
 
+let worldSeq = 0;
+
 export function createWorld() {
+  const seq = ++worldSeq;
   const { db, d1 } = createTestDb();
   db.exec(`INSERT INTO user (id,name,email,emailVerified,image,createdAt,updatedAt) VALUES ('a-user','A','a@example.test',1,NULL,0,0),('b-user','B','b@example.test',1,NULL,0,0);
-    INSERT INTO site (slug,owner,repo,branch,label,installation_id) VALUES ('a','owner','a','main','Site A','fake-a'),('b','owner','b','main','Site B','fake-b');
+    INSERT INTO site (slug,owner,repo,branch,label,installation_id) VALUES ('a','owner','a','main','Site A','mcp-a-${seq}'),('b','owner','b','main','Site B','mcp-b-${seq}');
     INSERT INTO membership (site_slug,user_id,role) VALUES ('a','a-user','owner'),('b','a-user','it'),('b','b-user','owner')`);
   const github: GitHub = { files: new Map(Object.entries(INITIAL)), head: oid(), commits: [], statusTokens: 'grant', checkRuns: [], calls: [], mails: [] };
   const cimd = new Map<string, Response | (() => Response)>();
