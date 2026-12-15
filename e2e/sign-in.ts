@@ -740,7 +740,10 @@ async function accountCorrectness(browser: Browser) {
     const retry = page.getByRole('button', { name: text.retry, exact: true });
     await retry.waitFor();
     check(`A-1 failed restore disables every field ${lang}`, await page.locator('#email').isDisabled() && await page.locator('form button').isDisabled());
+    check(`A-1 failed restore holds no sign-in method placeholders ${lang}`, await page.locator('main [data-slot="skeleton"]').count() === 0);
     restoreStatus = 200; await retry.click(); await page.locator('#email:enabled').waitFor();
+    await page.getByRole('button', { name: accountCopy[lang].passkeyAdd, exact: true }).waitFor();
+    check(`A-1 retry loads the sign-in methods ${lang}`, await page.locator('main [data-slot="skeleton"]').count() === 0);
     await page.locator('#email').fill('new@example.test');
     await page.goto(`${ORIGIN}/account?site=example&lang=fr`);
     await page.locator('#email:enabled').waitFor();
@@ -832,6 +835,8 @@ async function accountStorageBlocked(browser: Browser) {
   await codeField(page).fill('123 456'); await page.locator('form button').click();
   await page.getByRole('status').filter({ hasText: 'All sessions are closed' }).waitFor();
   check('A-5 blocked record removal still shows completion', await page.locator('form').count() === 0);
+  check('A-5 completion offers sign-in with the new address, not the editor', await page.getByRole('button', { name: accountCopy.en.signInNew, exact: true }).count() === 1
+    && await page.locator('main a[href="/example/"]').count() === 0);
   await context.close();
 }
 // LOG-15: A-6 stage actions, A-7 deadline and A-5 lost change in the browser; unit tests cover all 3 locales.

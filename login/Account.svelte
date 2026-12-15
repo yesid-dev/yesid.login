@@ -49,7 +49,7 @@
 <Chrome {locale}>
   <main id="main" tabindex="-1">
     <Masthead heading={text.heading} lede={text.headingLead} tape={false} />
-    {#if validTarget(slug)}<a class="text-link back-link" href={'/' + slug + '/'}>{text.back}</a>{/if}
+    {#if validTarget(slug) && view.step !== 'done'}<a class="text-link back-link" href={'/' + slug + '/'}>{text.back}</a>{/if}
     <div class="settings">
       <Card edge="neutral" textSize="inherit" class="settings-card">
         <section class="settings-body" aria-labelledby="email-heading">
@@ -81,12 +81,15 @@
           {#if view.restoreFailed}<div class="card-actions"><Button size="cta" onclick={() => void controller.restore()} disabled={view.busy}>{text.retry}</Button></div>{/if}
           {#if view.storageWarning}<p class="settings-note" role="status">{text.storage}</p>{/if}
           <p role="status" class="message state-panel">{view.message}</p>
+          {#if view.step === 'done'}
+            <div class="card-actions"><Button type="button" size="cta" wrap onclick={() => controller.signInAgain()}>{text.signInNew}</Button></div>
+          {/if}
           {#if view.lostChange}
             <div class="step-actions"><Button type="button" variant="ghost" class="quiet-action" wrap bind:ref={lostAction} onclick={() => controller.signInAgain()}>{text.signInNew}</Button><Button type="button" variant="ghost" class="quiet-action" wrap onclick={() => controller.signInAgain()}>{text.signInCurrent}</Button></div>
           {/if}
         </section>
       </Card>
-      {#if view.step !== 'done'}<Security {slug} {locale} ready={view.restored} />{/if}
+      {#if view.step !== 'done'}<Security {slug} {locale} ready={view.restored} unavailable={view.restoreFailed} />{/if}
     </div>
   </main>
 </Chrome>

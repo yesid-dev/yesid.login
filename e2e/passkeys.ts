@@ -37,11 +37,23 @@ INSERT INTO membership(site_slug,user_id,role) VALUES ('example','passkey-owner'
     await page.getByRole('heading', { name: text.passkeys, exact: true }).waitFor();
     await page.getByText(text.passkeysNone, { exact: true }).waitFor();
     check('P-2: Account lists no passkey yet', await page.locator('.passkey-list li').count() === 0);
+    // W-3: saving a password outside a Confirmation asks for one inside the Password card and locks the form meanwhile.
+    const passwordCard = page.locator('section[aria-labelledby="password-heading"]');
+    await page.getByRole('button', { name: text.passwordAdd, exact: true }).click();
+    await page.locator('#new-password').fill('a long and sound passphrase');
+    await page.getByRole('button', { name: text.passwordSave, exact: true }).click();
+    await passwordCard.getByRole('heading', { name: text.confirmTitle, exact: true }).waitFor();
+    check('W-3: the Confirmation opens in the Password card with the form locked', await page.locator('#new-password').isDisabled()
+      && await page.getByRole('button', { name: text.confirmSend, exact: true }).evaluate(el => el === document.activeElement));
+    await passwordCard.locator('.confirm-step').getByRole('button', { name: text.confirmCancel, exact: true }).click();
+    check('W-3: cancelling the Confirmation unlocks the password form', await page.locator('.confirm-step').count() === 0 && await page.locator('#new-password').isEnabled());
+    await passwordCard.getByRole('button', { name: text.confirmCancel, exact: true }).click();
     await page.getByRole('button', { name: text.passkeyAdd, exact: true }).click();
     await page.getByRole('heading', { name: text.confirmTitle, exact: true }).waitFor();
     check('P-2: adding a passkey asks to confirm by email first', (await page.locator('.confirm-step').innerText()).includes(EMAIL));
     await page.getByRole('button', { name: text.confirmSend, exact: true }).click();
     await page.locator('#security-code').waitFor();
+    check('P-4: the security code notice appears in the Passkeys card', await page.locator('section[aria-labelledby="passkeys-heading"] [role="status"]').filter({ hasText: EMAIL }).count() === 1);
     await setPendingCode(EMAIL, code, 'email-verification');
     await page.locator('#security-code').fill(code);
     await page.getByRole('button', { name: text.confirmAction, exact: true }).click();

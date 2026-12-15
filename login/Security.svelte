@@ -11,7 +11,7 @@
   import { browserStorage } from './step.ts';
   import { createSecurityController, type PasskeyRow, type SecurityState } from './security-controller.ts';
 
-  let { slug, locale, ready }: { slug: string; locale: Locale; ready: boolean } = $props();
+  let { slug, locale, ready, unavailable = false }: { slug: string; locale: Locale; ready: boolean; unavailable?: boolean } = $props();
   const common = $derived(copy[locale]), text = $derived(accountCopy[locale]);
   // The page reads its Site and language once; a change reloads it.
   const controller = createSecurityController({
@@ -37,18 +37,23 @@
     const path = matrix.data.flatMap((row, y) => row.flatMap((on, x) => on ? [`M${x} ${y}h1v1h-1z`] : [])).join('');
     return { size: matrix.size, path };
   });
+  type Section = 'passkeys' | 'twoStep' | 'password' | 'phone';
   /** The Confirmation opens inside the section whose change asked for it. */
-  const confirmIn = $derived.by(() => {
+  const confirmIn = $derived.by((): Section | undefined => {
     const kind = view.confirm?.pending.kind;
     if (!kind) return undefined;
     return kind === 'add' || kind === 'remove' ? 'passkeys' : kind === 'password' || kind === 'passwordRemove' ? 'password' : kind.startsWith('phone') ? 'phone' : 'twoStep';
   });
+  // Notices appear in the card the person is working in; a whole-page load failure stays below the cards.
+  let acting = $state<Section | undefined>();
+  const messageIn = $derived(confirmIn ?? acting);
 
   // Account restores the session first (A-1); the sections wait for it with their place already held.
   let started = false;
   $effect(() => { if (ready && !started) { started = true; void controller.load(); } });
 
-  async function ask(action: () => Promise<void>) {
+  async function ask(section: Section, action: () => Promise<void>) {
+    acting = section;
     await action(); await tick();
     if (view.confirm?.stage === 'send') sendButton?.focus();
     else if (view.confirm?.stage === 'code') codeInput?.focus();
@@ -57,28 +62,41 @@
   }
   async function send() { if (await controller.sendCode()) { code = ''; await tick(); codeInput?.focus(); } }
   async function confirm() {
+    const kind = view.confirm?.pending.kind;
     const result = await controller.confirmCode(code);
     if (result === 'invalid') { await tick(); codeInput?.focus(); codeInput?.select(); }
-    else if (result === 'confirmed') { code = ''; await tick(); if (view.setup) setupInput?.focus(); else if (view.phoneSetup) { editingPhone = false; phoneCode = ''; phoneCodeInput?.focus(); } }
+    else if (result === 'confirmed') {
+      code = ''; await tick();
+      if (kind === 'password') await passwordDone();
+      if (view.setup) setupInput?.focus(); else if (view.phoneSetup) { editingPhone = false; phoneCode = ''; phoneCodeInput?.focus(); }
+    }
+  }
+  /** A saved password closes its form; a refusal keeps it open with the field focused. */
+  async function passwordDone() {
+    if (view.confirm) return;
+    if (view.passwordMessage) { await tick(); passwordInput?.focus(); return; }
+    newPassword = ''; editingPassword = false;
   }
   async function finishSetup() {
+    acting = 'twoStep';
     const result = await controller.finishSetup(setupCode);
     if (result === 'invalid') { await tick(); setupInput?.focus(); setupInput?.select(); }
     else if (result === 'done') setupCode = '';
   }
   async function savePassword() {
-    await controller.setPassword(newPassword);
-    if (!view.passwordMessage && !view.confirm) { newPassword = ''; editingPassword = false; }
-    else if (view.passwordMessage) { await tick(); passwordInput?.focus(); }
+    await ask('password', () => controller.setPassword(newPassword));
+    await passwordDone();
   }
-  async function editPassword() { editingPassword = true; newPassword = ''; await tick(); passwordInput?.focus(); }
-  async function editPhone() { editingPhone = true; newPhone = ''; phoneCode = ''; await tick(); phoneInput?.focus(); }
+  function closePassword() { editingPassword = false; newPassword = ''; controller.cancel(); }
+  async function editPassword() { acting = 'password'; editingPassword = true; newPassword = ''; await tick(); passwordInput?.focus(); }
+  async function editPhone() { acting = 'phone'; editingPhone = true; newPhone = ''; phoneCode = ''; await tick(); phoneInput?.focus(); }
   async function requestPhoneCode() {
-    await ask(() => controller.sendPhoneCode(newPhone));
+    await ask('phone', () => controller.sendPhoneCode(newPhone));
     if (view.phoneSetup) { editingPhone = false; phoneCode = ''; await tick(); phoneCodeInput?.focus(); }
     else if (view.phoneMessage) { await tick(); phoneInput?.focus(); }
   }
   async function finishPhone() {
+    acting = 'phone';
     const result = await controller.confirmPhone(phoneCode);
     if (result === 'invalid') { await tick(); phoneCodeInput?.focus(); phoneCodeInput?.select(); }
     else if (result === 'done') { phoneCode = ''; newPhone = ''; }
@@ -86,7 +104,11 @@
 </script>
 
 {#snippet pending()}
-  <Skeleton class="skeleton-action" />
+  {#if !unavailable}<Skeleton class="skeleton-action" />{/if}
+{/snippet}
+
+{#snippet notice(section: Section)}
+  <p role="status" class="security-message">{messageIn === section ? view.message : ''}</p>
 {/snippet}
 
 {#snippet confirmation()}
@@ -128,16 +150,17 @@
           {#each view.passkeys as row (row.id)}
             <li>
               <div class="passkey-meta"><strong>{label(row)}</strong><span>{added(row)}{row.backedUp ? ' · ' + text.passkeySynced : ''}</span></div>
-              <Button variant="ghost" class="quiet-action" wrap disabled={view.busy} aria-label={text.passkeyRemoveLabel.replace('{name}', label(row))} onclick={() => ask(() => controller.remove(row.id))}>{text.passkeyRemove}</Button>
+              <Button variant="ghost" class="quiet-action" wrap disabled={view.busy} aria-label={text.passkeyRemoveLabel.replace('{name}', label(row))} onclick={() => ask('passkeys', () => controller.remove(row.id))}>{text.passkeyRemove}</Button>
             </li>
           {/each}
         </ul>
       {:else}
         <p class="settings-note">{text.passkeysNone}</p>
       {/if}
-      <div class="card-actions"><Button size="cta" variant="outline" wrap disabled={view.busy || !!view.confirm || !!view.setup} onclick={() => ask(() => controller.add())}>{view.adding ? text.passkeyAdding : text.passkeyAdd}</Button></div>
+      <div class="card-actions"><Button size="cta" variant="outline" wrap disabled={view.busy || !!view.confirm || !!view.setup} onclick={() => ask('passkeys', () => controller.add())}>{view.adding ? text.passkeyAdding : text.passkeyAdd}</Button></div>
       {#if confirmIn === 'passkeys'}{@render confirmation()}{/if}
     {/if}
+    {@render notice('passkeys')}
   </section>
 </Card>
 
@@ -153,7 +176,7 @@
         <p>{text.recoveryLead}</p>
         <ul class="recovery-codes">{#each view.recoveryCodes as recoveryCode}<li>{recoveryCode}</li>{/each}</ul>
         <div class="card-actions">
-          <Button type="button" size="cta" wrap onclick={() => controller.dismissRecovery()}>{text.recoverySaved}</Button>
+          <Button type="button" size="cta" wrap onclick={() => { acting = 'twoStep'; controller.dismissRecovery(); }}>{text.recoverySaved}</Button>
           <CopyButton text={view.recoveryCodes.join('\n')} label={text.recoveryCopy} copiedLabel={text.recoveryCopied} />
         </div>
       </div>
@@ -181,13 +204,14 @@
     {:else if view.twoStep === 'on'}
       <p class="settings-state"><StatusDot color="green" />{text.twoStepIsOn} {text.recoveryLeft.replace('{n}', String(view.recoveryLeft))}</p>
       <div class="step-actions">
-        <Button type="button" variant="ghost" class="quiet-action" wrap disabled={view.busy || !!view.confirm} onclick={() => ask(() => controller.renewRecovery())}>{text.recoveryRenew}</Button>
-        <Button type="button" variant="ghost" class="quiet-action" wrap disabled={view.busy || !!view.confirm} onclick={() => ask(() => controller.turnOffTwoStep())}>{text.twoStepTurnOff}</Button>
+        <Button type="button" variant="ghost" class="quiet-action" wrap disabled={view.busy || !!view.confirm} onclick={() => ask('twoStep', () => controller.renewRecovery())}>{text.recoveryRenew}</Button>
+        <Button type="button" variant="ghost" class="quiet-action" wrap disabled={view.busy || !!view.confirm} onclick={() => ask('twoStep', () => controller.turnOffTwoStep())}>{text.twoStepTurnOff}</Button>
       </div>
     {:else}
-      <div class="card-actions"><Button size="cta" variant="outline" wrap disabled={view.busy || !!view.confirm} onclick={() => ask(() => controller.startTwoStep())}>{text.twoStepTurnOn}</Button></div>
+      <div class="card-actions"><Button size="cta" variant="outline" wrap disabled={view.busy || !!view.confirm} onclick={() => ask('twoStep', () => controller.startTwoStep())}>{text.twoStepTurnOn}</Button></div>
     {/if}
     {#if confirmIn === 'twoStep'}{@render confirmation()}{/if}
+    {@render notice('twoStep')}
   </section>
 </Card>
 
@@ -203,24 +227,25 @@
         <form onsubmit={event => { event.preventDefault(); void savePassword(); }}>
           <div class="field">
             <label for="new-password">{text.passwordNew}</label>
-            <Input id="new-password" name="new-password" type="password" textSize="body" autocomplete="new-password" minlength={12} maxlength={128} required disabled={view.busy}
+            <Input id="new-password" name="new-password" type="password" textSize="body" autocomplete="new-password" minlength={12} maxlength={128} required disabled={view.busy || !!view.confirm}
               aria-describedby={view.passwordMessage ? 'password-hint password-error' : 'password-hint'} invalid={Boolean(view.passwordMessage)} bind:value={newPassword} bind:ref={passwordInput} />
             <p id="password-hint" class="field-hint">{text.passwordHint}</p>
             {#if view.passwordMessage}<p id="password-error" class="field-error" role="alert">{view.passwordMessage}</p>{/if}
           </div>
           <div class="card-actions">
-            <Button type="submit" size="cta" disabled={view.busy}>{text.passwordSave}</Button>
-            <Button type="button" variant="ghost" class="quiet-action" wrap disabled={view.busy} onclick={() => { editingPassword = false; newPassword = ''; }}>{text.confirmCancel}</Button>
+            <Button type="submit" size="cta" disabled={view.busy || !!view.confirm}>{text.passwordSave}</Button>
+            <Button type="button" variant="ghost" class="quiet-action" wrap disabled={view.busy || !!view.confirm} onclick={closePassword}>{text.confirmCancel}</Button>
           </div>
         </form>
       {:else}
         <div class="card-actions">
           <Button type="button" size="cta" variant="outline" wrap disabled={view.busy || !!view.confirm} onclick={() => void editPassword()}>{view.password ? text.passwordChange : text.passwordAdd}</Button>
-          {#if view.password}<Button type="button" variant="ghost" class="quiet-action" wrap disabled={view.busy || !!view.confirm} onclick={() => ask(() => controller.removePassword())}>{text.passwordRemove}</Button>{/if}
+          {#if view.password}<Button type="button" variant="ghost" class="quiet-action" wrap disabled={view.busy || !!view.confirm} onclick={() => ask('password', () => controller.removePassword())}>{text.passwordRemove}</Button>{/if}
         </div>
       {/if}
       {#if confirmIn === 'password'}{@render confirmation()}{/if}
     {/if}
+    {@render notice('password')}
   </section>
 </Card>
 
@@ -263,12 +288,13 @@
       {:else}
         <div class="card-actions">
           {#if view.sms}<Button type="button" size="cta" variant="outline" wrap disabled={view.busy || !!view.confirm || !!view.setup} onclick={() => void editPhone()}>{view.phone ? text.phoneChange : text.phoneAdd}</Button>{/if}
-          {#if view.phone}<Button type="button" variant="ghost" class="quiet-action" wrap disabled={view.busy || !!view.confirm || !!view.setup} onclick={() => ask(() => controller.removePhone())}>{text.phoneRemove}</Button>{/if}
+          {#if view.phone}<Button type="button" variant="ghost" class="quiet-action" wrap disabled={view.busy || !!view.confirm || !!view.setup} onclick={() => ask('phone', () => controller.removePhone())}>{text.phoneRemove}</Button>{/if}
         </div>
       {/if}
       {#if confirmIn === 'phone'}{@render confirmation()}{/if}
+      {@render notice('phone')}
     </section>
   </Card>
 {/if}
-<p role="status" class="security-message state-panel">{view.message}</p>
+<p role="status" class="security-message">{messageIn ? '' : view.message}</p>
 {#if view.failed && !view.loaded}<div class="card-actions"><Button size="cta" onclick={() => void controller.load()} disabled={view.busy}>{text.retry}</Button></div>{/if}

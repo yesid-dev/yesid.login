@@ -32,6 +32,8 @@
     onExpire: () => { if (document.activeElement?.id === 'sign-in') void tick().then(() => resendButton?.focus({ preventScroll: true })); }
   }, popup, value => {
     const changed = view.step !== value.step || view.switching !== value.switching || view.empty !== value.empty || (view.message === 'connected') !== (value.message === 'connected');
+    // Once a resumed session has left the Site load (to the list, or back to sign-in when it has ended), the screen is its own again.
+    if (restoring && view.step === 'loadingSites' && value.step !== 'loadingSites') restoring = false;
     view = value;
     if (changed && value.step !== 'enter' && value.step !== 'loadingSites') void tick().then(() => value.step === 'sitesFailure' ? messageElement?.focus() : heading?.focus());
   });
@@ -45,9 +47,10 @@
   /** A stored session for the requested Site resumes straight to the Site list, so the email form never flashes first. */
   const resuming = (() => {
     if (popup || controller.state.step !== 'ask' || !validTarget(controller.requested)) return false;
-    try { return Boolean(JSON.parse(localStore.getItem(siteKey(controller.requested)) || 'null')?.token); } catch { return false; }
+    try { const stored = JSON.parse(localStore.getItem(siteKey(controller.requested)) || 'null'); return typeof stored?.token === 'string' && Boolean(stored.token); } catch { return false; }
   })();
   let restoring = $state(resuming);
+  const switchRequest = new URLSearchParams(location.search).has('switch');
   let autofill = false;
   let askMode = $state<'email' | 'password' | 'sms'>('email'), password = $state(''), recovery = $state(false), secondCode = $state('');
   let passwordInput = $state<HTMLInputElement | null>(null), secondInput = $state<HTMLInputElement | null>(null);
@@ -140,7 +143,7 @@
       <p class="lead">{view.step === 'enter' ? (view.channel === 'sms' ? text.smsCodeLead.replace('{phone}', view.phone) : text.codeLead.replace('{email}', view.email)) : askMode === 'sms' ? text.phoneLead : text.lead}</p>
     {/if}
     {#if loading}
-      <p class="loading-state" role="status">{view.opening ? text.openingSite.replace('{site}', view.sites.find(site => site.slug === view.opening)?.label ?? '') : text.loadingSites}</p>
+      <p class="loading-state" class:switch-loading={switchRequest} role="status">{view.opening ? text.openingSite.replace('{site}', view.sites.find(site => site.slug === view.opening)?.label ?? '') : text.loadingSites}</p>
     {:else if view.step === 'ask'}
       <Card edge="neutral" textSize="inherit" class="form-card"><form onsubmit={event => { event.preventDefault(); void submitAsk(); }}>
         {#if askMode === 'sms'}

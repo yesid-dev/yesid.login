@@ -40,12 +40,12 @@
     {#if view.allowed || view.busy}<Masthead heading={text.title} lede={text.lede} tape={false} /><a class="text-link back-link" href={'/' + slug + '/'}>{text.back}</a>{/if}
     {#if view.allowed || loading}
       <div class="people-layout">
-        <section aria-label={text.title}>
+        <section aria-labelledby="people-count">
           <p class="people-intro">{text.roleHelp}</p>
-          <p id="people-count" tabindex="-1" class="label-station people-count">{loading ? ' ' : peopleCount(view.members.length)}</p>
+          <h2 id="people-count" tabindex="-1" class="people-count">{loading ? text.title : peopleCount(view.members.length)}</h2>
           <Card edge="neutral" textSize="inherit" class="member-list">
             {#if loading}
-              <div class="skeleton-row bg-skeleton" aria-hidden="true"></div><div class="skeleton-row bg-skeleton" aria-hidden="true"></div>
+              {#each [0, 1, 2] as row (row)}<div class="skeleton-row bg-skeleton" aria-hidden="true"></div>{/each}
             {:else}
               <ul class="people-list" role="list">
                 {#each view.members as member (member.id)}
