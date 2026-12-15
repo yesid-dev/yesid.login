@@ -13,7 +13,6 @@
   let siteLabel;
   document.documentElement.lang = lang;
   const panel = document.createElement('main'); panel.id = 'editor-start';
-  const brand = document.createElement('p'); brand.className = 'editor-station'; brand.textContent = 'yesid. | login';
   const title = document.createElement('h1'); title.textContent = words.loading;
   const status = document.createElement('p'); status.setAttribute('role', 'status'); status.className = 'editor-status';
   const retry = document.createElement('button'); retry.textContent = words.retry; retry.onclick = () => location.reload(); retry.hidden = true;
@@ -22,7 +21,7 @@
   for (const [path, label] of [['privacy', words.privacy], ['terms', words.terms]]) {
     const link = document.createElement('a'); link.href = '/legal/' + path + '?lang=' + lang; link.textContent = label; footer.append(link);
   }
-  panel.append(brand, title, status, retry, help, footer); document.body.append(panel);
+  panel.append(title, status, retry, help, footer); document.body.append(panel);
   let failedState = false;
   function showState(failed = failedState) {
     failedState = failed;

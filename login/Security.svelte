@@ -280,14 +280,14 @@
         <form onsubmit={event => { event.preventDefault(); void requestPhoneCode(); }}>
           <div class="field">
             <label for="new-phone">{text.phoneNew}</label>
-            <Input id="new-phone" name="new-phone" type="tel" textSize="body" inputmode="tel" autocomplete="tel" required disabled={view.busy}
+            <Input id="new-phone" name="new-phone" type="tel" textSize="body" inputmode="tel" autocomplete="tel" required disabled={view.busy || !!view.confirm}
               aria-describedby={view.phoneMessage ? 'new-phone-hint new-phone-error' : 'new-phone-hint'} invalid={Boolean(view.phoneMessage)} bind:value={newPhone} bind:ref={phoneInput} />
             <p id="new-phone-hint" class="field-hint">{common.phoneHint}</p>
             {#if view.phoneMessage}<p id="new-phone-error" class="field-error" role="alert">{view.phoneMessage}</p>{/if}
           </div>
           <div class="card-actions">
-            <Button type="submit" size="cta" disabled={view.busy}>{text.phoneSendCode}</Button>
-            <Button type="button" variant="ghost" class="quiet-action" wrap disabled={view.busy} onclick={() => { editingPhone = false; newPhone = ''; controller.cancel(); }}>{text.confirmCancel}</Button>
+            <Button type="submit" size="cta" disabled={view.busy || !!view.confirm}>{text.phoneSendCode}</Button>
+            <Button type="button" variant="ghost" class="quiet-action" wrap disabled={view.busy || !!view.confirm} onclick={() => { editingPhone = false; newPhone = ''; controller.cancel(); }}>{text.confirmCancel}</Button>
           </div>
         </form>
       {:else}
