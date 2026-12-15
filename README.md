@@ -86,7 +86,7 @@ bunx wrangler dev --local --persist-to .wrangler/s13-local --env-file .dev.vars.
 
 `scripts/seed-local.ts` writes fake local data and an exclusive-create gitignored `.dev.vars.s13` with an invalid App key so local fixtures never send email or call GitHub. `.wrangler/s13-fixture/browser.json` holds the fake signed session entry for `login.session.example` on localhost. Generated Sveltia and font files are ignored and copied from exact installed packages.
 
-Runtime bindings: `ASSETS`, `DB`. Variables: `GITHUB_APP_ID`, `EMAIL_FROM`, `ALERT_EMAIL` (optional for SMS: `SMS_SIGN_IN`, `TELNYX_FROM`, `SMS_DAILY_CAP`, default `50`; optional for Turnstile: `TURNSTILE_SITE_KEY`; omitted from `wrangler.toml` so SMS and Turnstile stay off until turned on). Secrets (supplied by the Operator): `BETTER_AUTH_SECRET`, `GITHUB_APP_PRIVATE_KEY`, `RESEND_API_KEY` (optional for SMS: `TELNYX_API_KEY`; optional for Turnstile: `TURNSTILE_SECRET_KEY`). Site owner, repository, branch, and installation ID live in D1.
+Runtime bindings: `ASSETS`, `DB`. Variables: `GITHUB_APP_ID`, `EMAIL_FROM`, `ALERT_EMAIL` (optional for SMS: `SMS_SIGN_IN`, `TELNYX_FROM`, `SMS_DAILY_CAP`, default `50`; omitted from `wrangler.toml` so SMS stays off until turned on; `TURNSTILE_SITE_KEY`, the public key of each environment's Turnstile widget, is in `wrangler.toml` and does nothing without its secret). Secrets (supplied by the Operator): `BETTER_AUTH_SECRET`, `GITHUB_APP_PRIVATE_KEY`, `RESEND_API_KEY` (optional for SMS: `TELNYX_API_KEY`; optional for Turnstile: `TURNSTILE_SECRET_KEY`). Site owner, repository, branch, and installation ID live in D1.
 
 ```powershell
 bun run check
@@ -145,12 +145,12 @@ Staging (`[env.staging]` in `wrangler.toml`) uses its own Worker, D1 database, s
 
 ### Turn Turnstile on
 
-Turnstile stays off until both `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` are configured (kept out of `wrangler.toml`). Enable on staging first:
+Turnstile is on only when both `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` are set. The public site keys of the two Managed widgets, "yesid.login - Production" (`login.yesid.dev`) and "yesid.login - Staging" (`staging.login.yesid.dev`), are in `wrangler.toml`, so a deploy keeps them; each environment stays off until its secret is stored. Enable on staging first:
 
-1. In the Cloudflare dashboard, create a Turnstile widget in **Managed** or **Invisible** mode covering `login.yesid.dev` and `staging.login.yesid.dev`.
-2. On staging (`yesid-login-staging`), store the secret with `bunx wrangler secret put TURNSTILE_SECRET_KEY --env staging` and set the `TURNSTILE_SITE_KEY` variable in Cloudflare Worker settings.
-3. Verify real email code, password, and (when enabled) SMS sign-in on `staging.login.yesid.dev`, plus a smooth page load with no layout shift.
-4. Repeat on production (`yesid-login`): `bunx wrangler secret put TURNSTILE_SECRET_KEY` and set `TURNSTILE_SITE_KEY`.
+1. Copy the secret key from the "yesid.login - Staging" widget in the Cloudflare dashboard (Turnstile) and store it with `bunx wrangler secret put TURNSTILE_SECRET_KEY --env staging`.
+2. Verify real email code, password, and (when enabled) SMS sign-in on `staging.login.yesid.dev`, plus a smooth page load with no layout shift.
+3. Repeat on production with the "yesid.login - Production" widget's secret: `bunx wrangler secret put TURNSTILE_SECRET_KEY`.
+4. To turn it off again, delete that secret with `bunx wrangler secret delete TURNSTILE_SECRET_KEY` (add `--env staging` for staging).
 
 ### Deploy now
 
