@@ -20,6 +20,8 @@ migrations_dir = "migrations"
 ALERT_EMAIL = "admin@yesid.dev"
 GITHUB_APP_ID = "5650340"
 EMAIL_FROM = "\"Login by yesid.dev\" <login@yesid.dev>"
+# Public site key of the "yesid.login - Production" Turnstile widget. Turnstile stays off until TURNSTILE_SECRET_KEY is set.
+TURNSTILE_SITE_KEY = "0x4AAAAAAGxSc5WrI4DZ34Kt"
 
 [observability]
 enabled = true
@@ -42,3 +44,5 @@ migrations_dir = "migrations"
 ALERT_EMAIL = "admin@yesid.dev"
 GITHUB_APP_ID = "5674741"
 EMAIL_FROM = "\"Login staging by yesid.dev\" <login@yesid.dev>"
+# Public site key of the "yesid.login - Staging" Turnstile widget. Turnstile stays off until TURNSTILE_SECRET_KEY is set.
+TURNSTILE_SITE_KEY = "0x4AAAAAAGxSgm-WmuhenftJ"

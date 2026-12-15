@@ -11,4 +11,6 @@ export interface Env {
   TELNYX_API_KEY?: string;
   TELNYX_FROM?: string;
   SMS_DAILY_CAP?: string;
+  TURNSTILE_SITE_KEY?: string;
+  TURNSTILE_SECRET_KEY?: string;
 }

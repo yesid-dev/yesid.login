@@ -11,11 +11,20 @@
   import { browserStorage } from './step.ts';
   import { browserSupportsWebAuthnAutofill } from '@simplewebauthn/browser';
   import { browserWebAuthn, passkeySignIn, passkeysAvailable } from './passkey.ts';
+  import { createBrowserTurnstile } from './turnstile.ts';
 
   const locale = initialLocale(), text = copy[locale];
+  const turnstileKey = typeof document !== 'undefined' ? (document.documentElement.dataset.turnstile?.trim() || '') : '';
+  let turnstileHost = $state<HTMLElement | null>(null), turnstileInteractive = $state(false);
+  const turnstile = turnstileKey ? createBrowserTurnstile({
+    siteKey: turnstileKey, locale, getHost: () => turnstileHost,
+    getTheme: () => document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
+    onInteractive: visible => { turnstileInteractive = visible; }
+  }) : undefined;
   const controller = createController({
     fetch: (...args) => window.fetch(...args), storage: browserStorage('localStorage'), sessionStorage: browserStorage('sessionStorage'),
     search: location.search, navigate: path => location.assign(path), handOver: (token, update) => popupHandover(window, token, update),
+    turnstile,
     onExpire: () => { if (document.activeElement?.id === 'sign-in') void tick().then(() => resendButton?.focus({ preventScroll: true })); }
   }, location.pathname === '/auth/popup', value => {
     const changed = view.step !== value.step || view.switching !== value.switching || view.empty !== value.empty || (view.message === 'connected') !== (value.message === 'connected');
@@ -97,9 +106,10 @@
   async function toggleRecovery() { recovery = !recovery; secondCode = ''; await tick(); secondInput?.focus(); }
   onMount(() => {
     void controller.restore();
-    const leave = (event: PageTransitionEvent) => { if (!event.persisted) controller.dispose(); };
+    turnstile?.preload();
+    const leave = (event: PageTransitionEvent) => { if (!event.persisted) { controller.dispose(); turnstile?.dispose(); } };
     window.addEventListener('pagehide', leave);
-    return () => { controller.dispose(); window.removeEventListener('pagehide', leave); };
+    return () => { controller.dispose(); turnstile?.dispose(); window.removeEventListener('pagehide', leave); };
   });
 </script>
 <svelte:head><title>{screenTitle} | yesid.dev</title></svelte:head>
@@ -125,6 +135,7 @@
           <Button type="submit" size="cta" disabled={view.busy}>{view.busy && (view.operation === 'send' || view.operation === 'password') ? askMode === 'password' ? text.signingIn : text.requesting : askMode === 'password' ? text.verify : text.send}</Button>
         {/if}
       </form>
+      {#if turnstileKey}<div class="turnstile-slot" class:turnstile-interactive={turnstileInteractive} bind:this={turnstileHost}></div>{/if}
       {#if passkeys}<div class="passkey-choice"><p>{text.or}</p><Button type="button" variant="outline" size="cta" wrap disabled={view.busy} onclick={() => void usePasskey()}>{view.busy && view.operation === 'passkey' ? text.passkeyChecking : text.passkey}</Button></div>{/if}
       </Card>
       <div class="step-actions">
@@ -155,7 +166,9 @@
         <Input id="code" name="code" textSize="body" inputmode="numeric" autocomplete="one-time-code" aria-describedby={fieldMessage ? "code-error" : undefined} invalid={Boolean(fieldMessage)} bind:value={code} bind:ref={codeInput} />
         {#key view.codeAttempt}{#if fieldMessage}<p id="code-error" role="alert">{fieldMessage}</p>{/if}{/key}
         <Button id="sign-in" type="submit" size="cta" disabled={view.busy || view.expired}>{view.busy && view.operation === 'verify' ? text.checking : text.verify}</Button>
-      </form></Card>
+      </form>
+      {#if turnstileKey}<div class="turnstile-slot" class:turnstile-interactive={turnstileInteractive} bind:this={turnstileHost}></div>{/if}
+      </Card>
       <div class="step-actions"><Button variant="ghost" wrap disabled={view.busy} bind:ref={resendButton} onclick={() => view.channel === 'sms' ? requestSmsCode(true) : requestCode(true)}>{view.busy && view.operation === 'send' ? text.requesting : text.resend}</Button><Button variant="ghost" wrap disabled={view.busy} onclick={back}>{view.channel === 'sms' ? text.changePhone : text.change}</Button></div>
     {:else if view.step === 'loadingSites'}
       <p role="status">{view.opening ? text.openingSite.replace('{site}', view.sites.find(site => site.slug === view.opening)?.label ?? '') : text.loadingSites}</p>

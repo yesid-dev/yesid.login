@@ -39,6 +39,8 @@ const fr = {
   smsInvalid: 'Ce code n’a pas fonctionné. Vérifiez le dernier texto ou demandez un autre code.',
   smsFormat: 'Entrez le code à 6 chiffres reçu par texto. Vous pouvez le coller.',
   changePhone: 'Changer de numéro de téléphone',
+  turnstileLoad: 'Impossible de charger la vérification de sécurité. Vérifiez votre connexion et réessayez.',
+  turnstileFailed: 'La vérification de sécurité n’a pas abouti. Réessayez.'
 };
 type Copy = Record<keyof typeof fr, string>;
 export const copy: Record<Locale, Copy> = {
@@ -78,6 +80,8 @@ export const copy: Record<Locale, Copy> = {
     smsInvalid: 'That code did not work. Check the latest text message, or request another code.',
     smsFormat: 'Enter the 6-digit code from the text message. You can paste it.',
     changePhone: 'Change phone number',
+    turnstileLoad: 'We could not load the security check. Check your connection and try again.',
+    turnstileFailed: 'The security check did not go through. Try again.'
   },
   es: {
     switchSite: 'Cerrar sesión y continuar', switchWebsites: 'Cambiar de sitio', switchNotice: 'Para cambiar de sitio, cierra sesión e inicia sesión de nuevo con un código nuevo.',
@@ -114,6 +118,8 @@ export const copy: Record<Locale, Copy> = {
     smsInvalid: 'Ese código no funcionó. Revisa el mensaje de texto más reciente o pide otro código.',
     smsFormat: 'Escribe el código de 6 dígitos del mensaje de texto. Puedes pegarlo.',
     changePhone: 'Cambiar el número de teléfono',
+    turnstileLoad: 'No pudimos cargar la verificación de seguridad. Revisa tu conexión e inténtalo de nuevo.',
+    turnstileFailed: 'La verificación de seguridad no se completó. Inténtalo de nuevo.'
   }
 };
 export type Message = keyof typeof fr;

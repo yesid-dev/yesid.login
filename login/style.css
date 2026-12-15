@@ -45,6 +45,8 @@ input:focus-visible, a:focus-visible { outline: 2px solid var(--ring); outline-o
 .confirm-step p { margin: 0; overflow-wrap: anywhere; }
 .passkey-choice { display: grid; gap: 0.75rem; margin-block-start: 1rem; }
 .passkey-choice p { margin: 0; text-align: center; color: var(--muted-foreground); font-size: var(--text-small); }
+.turnstile-slot { display: block; }
+.turnstile-slot.turnstile-interactive { margin-block-start: 1rem; }
 .totp-qr { width: min(100%, 13rem); height: auto; justify-self: center; border-radius: var(--radius-md); }
 .totp-secret code, .recovery-codes { font-family: var(--font-mono); overflow-wrap: anywhere; }
 .recovery-codes { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 0.5rem 1rem; font-size: 1.0625rem; }
