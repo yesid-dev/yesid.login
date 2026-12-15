@@ -89,6 +89,8 @@ test('adding a passkey needs a confirmation code from the current address, then 
   // The plugin's createSession option is dropped, so registering never mints another session.
   expect(db.query('SELECT count(*) AS n FROM session').get()).toEqual({ n: sessions });
   expect(db.query('SELECT name, "userId" AS userId FROM passkey').get()).toEqual({ name: 'Laptop', userId: 'member' });
+  // Review finding: a new way in is announced to the current address at once.
+  expect(mail.at(-1)).toMatchObject({ to: 'member@example.test', subject: 'Clé d’accès ajoutée' });
 
   const { response } = await passkeySignIn(key);
   expect(response.status).toBe(200);
@@ -97,6 +99,18 @@ test('adding a passkey needs a confirmation code from the current address, then 
   expect(response.headers.get('Set-Cookie')).toBeNull();
   const sites = await call('/auth/sites', { token: response.headers.get('set-auth-token')! });
   expect(await sites.json()).toEqual([{ slug: 'a', label: 'Site A', role: 'owner' }]);
+});
+
+test('challenges are never cached, and the confirmation passes no cookie or token to the library', async () => {
+  const token = await signInByCode();
+  const sign = await call('/auth/api/passkey/generate-authenticate-options');
+  expect(sign.headers.get('Cache-Control')).toBe('no-store');
+  await confirm(token);
+  const register = await call('/auth/api/passkey/generate-register-options', { token });
+  expect(register.headers.get('Cache-Control')).toBe('no-store');
+  // A stray cookie must not reach the internal check (production enables an origin check whenever one is present).
+  await call('/auth/api/email-otp/send-verification-otp', { token, json: { type: 'email-verification' }, headers: { 'X-Login-Purpose': 'security' } });
+  expect((await call('/auth/security/confirm', { token, json: { code: lastCode() }, headers: { Cookie: 'stray=1' } })).status).toBe(200);
 });
 
 test('every refused passkey sign-in reads the same, and a challenge works once', async () => {

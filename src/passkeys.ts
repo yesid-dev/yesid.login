@@ -1,11 +1,13 @@
+import { deliverMail } from './alerts.ts';
 import type { createAuth } from './auth.ts';
+import { emailLanguage, securityNoticeEmail } from './email.ts';
 import type { Env } from './env.ts';
 import { confirmInvitations } from './invitations.ts';
 import { denied, json } from './responses.ts';
 import { isElevated, PASSKEY_LIMIT, passkeyCount } from './security.ts';
 
 type Auth = ReturnType<typeof createAuth>;
-export interface PasskeyMember { id: string; sessionId?: string; siteSlug?: string | null }
+export interface PasskeyMember { id: string; email: string; sessionId?: string; siteSlug?: string | null }
 
 export const PASSKEY_PATHS = new Set([
   '/passkey/generate-authenticate-options',
@@ -30,6 +32,8 @@ async function exposeChallenge(auth: Auth, response: Response): Promise<Response
     .map(line => line.split(';', 1)[0]).find(pair => pair.startsWith(name + '='))?.slice(name.length + 1);
   const copy = new Response(response.body, response);
   copy.headers.delete('Set-Cookie');
+  // A challenge is single-use and registration options name the person: never kept by a browser or shared cache.
+  copy.headers.set('Cache-Control', 'no-store');
   if (response.ok && value) copy.headers.set(CHALLENGE_HEADER, value);
   return copy;
 }
@@ -94,7 +98,12 @@ export async function passkeyRoute(request: Request, subPath: string, env: Env, 
   // Only the attestation and a name pass: the plugin's createSession option would mint a second session.
   const bridged = body && await withChallenge(auth, request, { response: body.response, name: passkeyName(body.name) });
   const response = bridged ? await auth.handler(bridged) : undefined;
-  if (response?.ok) return json({ success: true });
+  if (response?.ok) {
+    // A lasting new way in: the mailbox hears of it at once, so an addition nobody asked for cannot stay silent.
+    ctx.waitUntil(deliverMail(env, { to: member!.email, ...securityNoticeEmail('passkey-added', emailLanguage(request.headers.get('X-Login-Language'))) },
+      { label: 'Security notice', alertKind: 'security-notice' }));
+    return json({ success: true });
+  }
   return response?.status === 429 ? response : denied('Passkey not added', 400);
 }
 

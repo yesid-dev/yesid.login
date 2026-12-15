@@ -38,9 +38,11 @@ export async function security(request: Request, env: Env, auth: ReturnType<type
     let code: unknown;
     try { code = (await request.json() as { code?: unknown } | null)?.code; } catch { return denied('Invalid request', 400); }
     if (typeof code !== 'string' || !/^\d{6}$/.test(code)) return denied('Invalid or expired code', 400);
-    // The address comes from the session, never from the request: only the person's own mailbox can confirm.
-    const headers = new Headers(request.headers);
-    headers.set('Content-Type', 'application/json');
+    // The address comes from the session, never from the request: only the person's own mailbox can confirm. Only the
+    // client address passes on, for the per-IP limit: no cookie or token reaches the library on this internal call.
+    const headers = new Headers({ 'Content-Type': 'application/json' });
+    const ip = request.headers.get('cf-connecting-ip');
+    if (ip) headers.set('cf-connecting-ip', ip);
     const response = await auth.handler(new Request(new URL('/auth/api/email-otp/verify-email', request.url), {
       method: 'POST', headers, body: JSON.stringify({ email: member.email, otp: code })
     }));

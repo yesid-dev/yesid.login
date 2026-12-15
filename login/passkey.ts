@@ -54,7 +54,7 @@ export async function passkeySignIn(fetch: FetchLike, webAuthn: WebAuthnPort, au
 export type RegistrationOutcome = 'added' | 'cancelled' | 'confirm' | 'limit' | 'signIn' | 'rate' | 'failed';
 
 /** Adds a passkey for the signed-in person. The session must have confirmed it is them in the last ten minutes. */
-export async function addPasskey(fetch: FetchLike, webAuthn: WebAuthnPort, token: string): Promise<RegistrationOutcome> {
+export async function addPasskey(fetch: FetchLike, webAuthn: WebAuthnPort, token: string, language?: string): Promise<RegistrationOutcome> {
   const auth = { Authorization: 'Bearer ' + token };
   let options: Response;
   try { options = await fetch('/auth/api/passkey/generate-register-options', { headers: auth }); } catch { return 'failed'; }
@@ -68,7 +68,7 @@ export async function addPasskey(fetch: FetchLike, webAuthn: WebAuthnPort, token
   let verified: Response;
   try {
     verified = await fetch('/auth/api/passkey/verify-registration', {
-      method: 'POST', headers: { ...auth, 'Content-Type': 'application/json', [CHALLENGE]: challenge }, body: JSON.stringify({ response })
+      method: 'POST', headers: { ...auth, 'Content-Type': 'application/json', [CHALLENGE]: challenge, ...(language ? { 'X-Login-Language': language } : {}) }, body: JSON.stringify({ response })
     });
   } catch { return 'failed'; }
   return registrationRefusal(verified) ?? 'added';

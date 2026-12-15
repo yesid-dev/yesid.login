@@ -64,7 +64,7 @@ class SecurityController {
 
   private async perform(pending: Pending): Promise<void> {
     if (pending.kind === 'add') {
-      const outcome = await addPasskey(this.ports.fetch, this.ports.webAuthn, this.token);
+      const outcome = await addPasskey(this.ports.fetch, this.ports.webAuthn, this.token, this.ports.locale);
       if (outcome === 'signIn') { this.signIn(); return; }
       if (outcome === 'confirm') { this.confirmedUntil = 0; this.emit({ confirm: { stage: 'send', pending, fieldMessage: '', codeAttempt: 0 } }); return; }
       if (outcome === 'cancelled') return;

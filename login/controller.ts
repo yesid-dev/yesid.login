@@ -188,7 +188,10 @@ class LoginController {
     let outcome: PasskeyOutcome = 'failed';
     try { outcome = await run(); } finally { if (!background) this.emit({ busy: false }); }
     if (typeof outcome === 'object') { this.clearPending(); await this.choose(outcome.token); return; }
-    if (outcome !== 'cancelled') this.emit({ message: outcome === 'rate' ? 'rate' : outcome === 'refused' ? 'passkeyRefused' : 'passkeyError' });
+    // In the background only a refusal of a passkey the person picked is theirs to hear; a browser that cannot run the
+    // suggestion ceremony must never replace what the page is already saying.
+    if (outcome === 'cancelled' || (background && outcome !== 'refused')) return;
+    this.emit({ message: outcome === 'rate' ? 'rate' : outcome === 'refused' ? 'passkeyRefused' : 'passkeyError' });
   }
 
   verify(email: string, code: string) {

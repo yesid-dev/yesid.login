@@ -74,6 +74,12 @@ test('P-1: a passkey goes straight to the Site choice, and a closed prompt chang
   states.length = 0;
   await controller.usePasskey(async () => 'cancelled', true);
   expect(states.some(state => state.busy)).toBe(false);
+  // A background ceremony that fails without the person's choice never replaces the page's message.
+  controller.state = { ...controller.state, message: 'sendError' };
+  for (const outcome of ['failed', 'rate'] as const) await controller.usePasskey(async () => outcome, true);
+  expect(controller.state.message).toBe('sendError');
+  await controller.usePasskey(async () => 'refused', true);
+  expect(controller.state.message).toBe('passkeyRefused');
 });
 
 test('adding a passkey reads the server’s refusals', async () => {
