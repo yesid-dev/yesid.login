@@ -5,6 +5,7 @@ import { createHandler } from '../src/index.ts';
 import type { Env } from '../src/env.ts';
 import { CHALLENGE_HEADER } from '../src/passkeys.ts';
 import { hashPassword, passwordBreached, verifyPassword } from '../src/password.ts';
+import { confirmTwoStep, startTwoStep } from '../src/second-factor.ts';
 import { currentStep, totpAt } from '../src/totp.ts';
 import { createExecutionContext, createTestDb } from './d1.ts';
 import { softwarePasskey } from './webauthn.ts';
@@ -233,4 +234,65 @@ test('a password sign-in also owes the second step, and removing the password en
   expect((await call('/auth/sites', { token: first.headers.get('set-auth-token')! })).status).toBe(401);
   expect((await call('/auth/security/password', { token, method: 'DELETE' })).status).toBe(200);
   expect((await signIn()).status).toBe(400);
+});
+
+// Regressions for the independent security review of #105.
+test('a burst of simultaneous guesses gets no more than five tries before the lock', async () => {
+  const { secret } = await enable(await signedIn());
+  const pending = (await codeSignIn()).headers.get('set-auth-token')!;
+  const valid = await totpAt(secret, currentStep() + 1);
+  const statuses = (await Promise.all([...Array.from({ length: 19 }, () => '000000'), valid].map(code =>
+    call('/auth/second-factor', { token: pending, json: { code } })))).map(response => response.status);
+  expect(statuses.filter(status => status !== 429).length).toBeLessThanOrEqual(5);
+  if (!statuses.includes(200)) expect((await call('/auth/sites', { token: pending })).status).toBe(401);
+});
+
+test('with two-step on, invitations are confirmed and Owners told only after the second step', async () => {
+  const { secret } = await enable(await signedIn());
+  db.exec(`INSERT INTO site (slug,owner,repo,branch,label,installation_id) VALUES ('b','owner','b','main','Site B','fake-b');
+    INSERT INTO user VALUES ('owner-b','O','owner-b@example.test',1,NULL,0,0);
+    INSERT INTO membership (site_slug,user_id,role) VALUES ('b','owner-b','owner');
+    INSERT INTO membership (site_slug,user_id,role,invited_at) VALUES ('b','member','employee',datetime('now'))`);
+  const confirmed = () => db.query("SELECT confirmed_at IS NOT NULL AS confirmed FROM membership WHERE site_slug = 'b' AND user_id = 'member'").get();
+  const ownerNotices = () => mail.filter(message => message.subject === 'Nouvelle personne sur votre site').length;
+  const pending = (await codeSignIn()).headers.get('set-auth-token')!;
+  expect(confirmed()).toEqual({ confirmed: 0 });
+  expect(db.query('SELECT count(*) AS n FROM invitation_notice').get()).toEqual({ n: 0 });
+  expect(ownerNotices()).toBe(0);
+  expect((await call('/auth/second-factor', { token: pending, json: { code: await totpAt(secret, currentStep() + 1) } })).status).toBe(200);
+  expect(confirmed()).toEqual({ confirmed: 1 });
+  expect(ownerNotices()).toBe(1);
+});
+
+test('of two simultaneous confirmations only one stores recovery codes, and a restarted setup refuses the old code', async () => {
+  const key = 'fixture-only-secret-with-at-least-32-characters';
+  const first = (await startTwoStep(d1, key, 'member', 'member@example.test'))!;
+  const code = await totpAt(first.secret, currentStep());
+  const results = await Promise.all([confirmTwoStep(d1, key, 'member', code), confirmTwoStep(d1, key, 'member', code)]);
+  expect(results.filter(Boolean)).toHaveLength(1);
+  expect(db.query('SELECT count(*) AS n FROM recovery_code').get()).toEqual({ n: 10 });
+
+  db.exec("INSERT INTO user VALUES ('fresh','F','fresh@example.test',1,NULL,0,0)");
+  const old = (await startTwoStep(d1, key, 'fresh', 'fresh@example.test'))!;
+  const oldCode = await totpAt(old.secret, currentStep());
+  const restarted = (await startTwoStep(d1, key, 'fresh', 'fresh@example.test'))!;
+  expect(restarted.secret).not.toBe(old.secret);
+  expect(await confirmTwoStep(d1, key, 'fresh', oldCode)).toBeUndefined();
+});
+
+test('turning two-step on signs out the person’s older sessions', async () => {
+  const token = await signedIn();
+  const older = await signedIn();
+  await enable(token);
+  expect((await call('/auth/sites', { token: older })).status).toBe(401);
+  expect((await call('/auth/sites', { token })).status).toBe(200);
+});
+
+test('a weakened or truncated hash never verifies, and a person holds one password row', async () => {
+  const hash = await hashPassword('correct horse battery');
+  const digest = hash.split('$')[3];
+  expect(await verifyPassword({ hash: ['pbkdf2-sha256', '1', '', digest].join('$'), password: 'correct horse battery' })).toBe(false);
+  const insert = `INSERT INTO account (id,"accountId","providerId","userId",password,"createdAt","updatedAt") VALUES (?,'member','credential','member','h','x','x')`;
+  db.query(insert).run('one');
+  expect(() => db.query(insert).run('two')).toThrow();
 });

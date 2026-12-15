@@ -32,7 +32,8 @@ These come from the code at the time of writing (Better Auth 1.7.18). A change t
 | Passkey added | the current address gets a "Passkey added" notice at once (best effort, `security-notice` alert on failure) | `src/passkeys.ts` |
 | Passkeys per person | 10 | `PASSKEY_LIMIT`, trigger `passkey_cap` |
 | Second step | with two-step verification on, every new session except a passkey's starts owing an app code (trigger `session_second_factor`). Until `/auth/second-factor` accepts one, the session works nowhere: sites, bind, session, Account and the relay all answer 401. It must be finished within 10 minutes of sign-in | `migrations/0013_two_step.sql`, `sessionSite`, `src/second-factor.ts` |
-| App codes | 6 digits, 30-second steps, one step of drift either side, each step accepted once. 5 wrong codes in a row lock the second step for 15 minutes, for sign-in and Confirmation alike | `src/totp.ts`, `checkSecondFactor` |
+| App codes | 6 digits, 30-second steps, one step of drift either side, each step accepted once. Every check is counted before anything is compared, so 5 tries in a row, even sent at once, lock the second step for 15 minutes, for sign-in and Confirmation alike; a correct code clears the count. Each client IP may also check 30 codes an hour and 100 a day on `/auth/second-factor` and `/auth/security/confirm` | `src/totp.ts`, `checkSecondFactor`, `CODE_CHECK_IP_BUDGET` |
+| Invitations with two-step on | confirmed, and their Owner notices sent, only when the second step is passed, not on the first factor alone | triggers `confirm_invitations`, `confirm_invitations_second_step` |
 | Recovery codes | 10, shown once, kept as keyed hashes, each deleted when used; case, spaces and dashes are forgiven | `src/second-factor.ts` |
 | Confirmation with two-step on | only an app code or a recovery code confirms; a current-address code is refused, so the mailbox alone cannot undo the second step | `src/security.ts` |
 | Password | optional, 12 to 128 characters, refused when Have I Been Pwned lists it (allowed when that service is unreachable), PBKDF2-SHA256 at 100 000 iterations. Every refused password sign-in reads `400 Invalid email or password` after at least 1 second, with 10 attempts an hour and 20 a day per address. Replacing a password signs out the person's other sessions | `src/password.ts`, `src/index.ts`, `PASSWORD_BUDGET` |
@@ -250,7 +251,7 @@ Passkeys belong to the person, so one added from any site's Account signs in to 
 
 **T-4. Passkeys skip it.** A passkey is already two factors, so P-1 never shows Second step.
 
-**W-1. Turn on two-step verification.** On Account, after P-4, "Turn on two-step verification" shows a QR code drawn on the page (never fetched from elsewhere), the key in groups of four for typing by hand, and a field for the app's first code. A wrong code keeps the setup with the S-6-style message. A correct code turns it on and shows the 10 recovery codes once, with Copy and "I have saved these codes".
+**W-1. Turn on two-step verification.** On Account, after P-4, "Turn on two-step verification" shows a QR code drawn on the page (never fetched from elsewhere), the key in groups of four for typing by hand, and a field for the app's first code. A wrong code keeps the setup with the S-6-style message. A correct code turns it on, signs out the person's other sessions (they never passed a second step), and shows the 10 recovery codes once, with Copy and "I have saved these codes".
 
 **W-2. While it is on.** Account says it is on and how many recovery codes are left, and offers "New recovery codes" (the old ones stop working) and "Turn off". Both need P-4, which then asks for an app code or a recovery code directly, without sending an email.
 

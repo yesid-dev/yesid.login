@@ -3,6 +3,10 @@ export const CODE_FLOOR_MS = 1000;
 /** Sign-in codes per address: 5 an hour and 10 a day. Password attempts per address: 10 an hour and 20 a day. */
 export const CODE_BUDGET = { domain: 'code-budget', hour: 5, day: 10 } as const;
 export const PASSWORD_BUDGET = { domain: 'password-budget', hour: 10, day: 20 } as const;
+/** App, recovery and Confirmation codes checked per client IP: 30 an hour and 100 a day, beside the per-person lockout. */
+export const CODE_CHECK_IP_BUDGET = { domain: 'code-check-ip', hour: 30, day: 100 } as const;
+export const claimCodeCheck = (db: D1Database, secret: string, request: Request) =>
+  claimCode(db, secret, request.headers.get('cf-connecting-ip') ?? 'unknown', CODE_CHECK_IP_BUDGET);
 type Budget = { domain: string; hour: number; day: number };
 
 let cachedSecret = '';

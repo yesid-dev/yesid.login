@@ -1,6 +1,6 @@
 import { symmetricDecrypt, symmetricEncrypt } from 'better-auth/crypto';
 import type { createAuth } from './auth.ts';
-import { keyedDigest } from './code-requests.ts';
+import { claimCodeCheck, keyedDigest } from './code-requests.ts';
 import type { Env } from './env.ts';
 import { confirmInvitations } from './invitations.ts';
 import { denied, json } from './responses.ts';
@@ -25,29 +25,30 @@ export async function twoStepState(db: D1Database, userId: string): Promise<{ tw
 }
 
 /**
- * Checks an app code, or uses up a recovery code, for someone with two-step verification on. An app code works once:
- * accepting it moves `last_step` forward in the same statement, so two simultaneous uses cannot both pass. Five wrong
- * codes in a row lock the step for 15 minutes.
+ * Checks an app code, or uses up a recovery code, for someone with two-step verification on. Every attempt is counted
+ * before anything is compared, in one statement that also refuses while locked, so a burst of simultaneous guesses
+ * gets no more than five tries in 15 minutes. An app code works once: accepting it moves `last_step` forward in the
+ * same statement, so two simultaneous uses cannot both pass. A correct code clears the count.
  */
 export async function checkSecondFactor(db: D1Database, secret: string, userId: string, input: string): Promise<'ok' | 'invalid' | 'locked' | 'off'> {
-  const row = await factor(db, userId);
-  if (!row?.confirmed) return 'off';
-  if (row.locked) return 'locked';
+  const claim = await db.prepare(`UPDATE totp_factor SET
+      locked_until = CASE WHEN failures + 1 >= ?1 THEN unixepoch() + ?2 ELSE NULL END,
+      failures = CASE WHEN failures + 1 >= ?1 THEN 0 ELSE failures + 1 END
+    WHERE user_id = ?3 AND confirmed_at IS NOT NULL AND (locked_until IS NULL OR locked_until <= unixepoch())
+    RETURNING secret, last_step`).bind(MAX_FAILURES, LOCK_SECONDS, userId).first<{ secret: string; last_step: number | null }>();
+  if (!claim) return (await factor(db, userId))?.confirmed ? 'locked' : 'off';
   const code = input.replace(/\s/g, '');
   let ok = false;
   if (/^\d{6}$/.test(code)) {
-    const step = await matchStep(await symmetricDecrypt({ key: secret, data: row.secret }), code, row.last_step);
-    ok = step !== undefined && !!(await db.prepare('UPDATE totp_factor SET last_step = ?1, failures = 0 WHERE user_id = ?2 AND (last_step IS NULL OR last_step < ?1)')
+    const step = await matchStep(await symmetricDecrypt({ key: secret, data: claim.secret }), code, claim.last_step);
+    ok = step !== undefined && !!(await db.prepare('UPDATE totp_factor SET last_step = ?1, failures = 0, locked_until = NULL WHERE user_id = ?2 AND (last_step IS NULL OR last_step < ?1)')
       .bind(step, userId).run()).meta.changes;
   } else {
     const recovery = normalizeRecoveryCode(input);
     ok = !!recovery && !!(await db.prepare('DELETE FROM recovery_code WHERE user_id = ? AND digest = ?').bind(userId, await recoveryDigest(secret, recovery)).run()).meta.changes;
-    if (ok) await db.prepare('UPDATE totp_factor SET failures = 0 WHERE user_id = ?').bind(userId).run();
+    if (ok) await db.prepare('UPDATE totp_factor SET failures = 0, locked_until = NULL WHERE user_id = ?').bind(userId).run();
   }
-  if (ok) return 'ok';
-  await db.prepare(`UPDATE totp_factor SET locked_until = CASE WHEN failures + 1 >= ?1 THEN unixepoch() + ?2 ELSE locked_until END,
-    failures = CASE WHEN failures + 1 >= ?1 THEN 0 ELSE failures + 1 END WHERE user_id = ?3`).bind(MAX_FAILURES, LOCK_SECONDS, userId).run();
-  return 'invalid';
+  return ok ? 'ok' : 'invalid';
 }
 
 /** A new secret to scan. It replaces an unfinished one, never a confirmed one. */
@@ -59,28 +60,39 @@ export async function startTwoStep(db: D1Database, secret: string, userId: strin
   return saved.meta.changes ? { secret: totp, uri: otpauthUri(totp, email) } : undefined;
 }
 
-async function replaceRecoveryCodes(db: D1Database, secret: string, userId: string, first?: D1PreparedStatement): Promise<string[] | undefined> {
+/**
+ * Stores ten new recovery codes in one transaction, only if `gate` (the statement just before the insert) changed a
+ * row: `changes()` reads that statement, so of two simultaneous requests only the one that won stores and returns codes.
+ */
+async function storeRecoveryCodes(db: D1Database, secret: string, userId: string, gate: D1PreparedStatement[]): Promise<string[] | undefined> {
   const codes = newRecoveryCodes();
-  const digests = await Promise.all(codes.map(code => recoveryDigest(secret, code)));
+  const digests = JSON.stringify(await Promise.all(codes.map(code => recoveryDigest(secret, code))));
   const results = await db.batch([
-    ...(first ? [first] : []),
-    db.prepare('DELETE FROM recovery_code WHERE user_id = ? AND EXISTS (SELECT 1 FROM totp_factor WHERE user_id = ? AND confirmed_at IS NOT NULL)').bind(userId, userId),
-    ...digests.map(digest => db.prepare('INSERT INTO recovery_code (user_id, digest) SELECT ?, ? WHERE EXISTS (SELECT 1 FROM totp_factor WHERE user_id = ? AND confirmed_at IS NOT NULL)').bind(userId, digest, userId))
+    ...gate,
+    db.prepare('INSERT INTO recovery_code (user_id, digest) SELECT ?1, value FROM json_each(?2) WHERE changes() > 0').bind(userId, digests)
   ]);
   return results.at(-1)?.meta.changes ? codes : undefined;
 }
 
-/** The first correct code turns two-step verification on and returns ten recovery codes, shown once. */
+/**
+ * The first correct code turns two-step verification on and returns ten recovery codes, shown once. The update names
+ * the secret that was checked, so a setup restarted in between cannot be confirmed with the earlier code.
+ */
 export async function confirmTwoStep(db: D1Database, secret: string, userId: string, code: string): Promise<string[] | undefined> {
   const row = await factor(db, userId);
   if (!row || row.confirmed) return undefined;
   const step = await matchStep(await symmetricDecrypt({ key: secret, data: row.secret }), code.replace(/\s/g, ''), null);
   if (step === undefined) return undefined;
-  return replaceRecoveryCodes(db, secret, userId,
-    db.prepare('UPDATE totp_factor SET confirmed_at = unixepoch(), last_step = ? WHERE user_id = ? AND confirmed_at IS NULL').bind(step, userId));
+  return storeRecoveryCodes(db, secret, userId, [
+    db.prepare('UPDATE totp_factor SET confirmed_at = unixepoch(), last_step = ?, failures = 0, locked_until = NULL WHERE user_id = ? AND confirmed_at IS NULL AND secret = ?').bind(step, userId, row.secret)
+  ]);
 }
 
-export const renewRecoveryCodes = (db: D1Database, secret: string, userId: string) => replaceRecoveryCodes(db, secret, userId);
+/** Replaces every recovery code; the old ones stop working at once. */
+export const renewRecoveryCodes = (db: D1Database, secret: string, userId: string) => storeRecoveryCodes(db, secret, userId, [
+  db.prepare('DELETE FROM recovery_code WHERE user_id = ?').bind(userId),
+  db.prepare('UPDATE totp_factor SET failures = failures WHERE user_id = ? AND confirmed_at IS NOT NULL').bind(userId)
+]);
 
 export async function turnOffTwoStep(db: D1Database, userId: string): Promise<boolean> {
   const [, removed] = await db.batch([
@@ -112,6 +124,7 @@ export async function secondStep(request: Request, env: Env, ctx: ExecutionConte
   const pending = session && await env.DB.prepare(`SELECT 1 FROM session WHERE id = ? AND second_factor_due = 1 AND site_slug IS NULL
     AND julianday(createdAt) >= julianday('now', '-10 minutes')`).bind(session.session.id).first();
   if (!session || !pending) return denied('Sign in required', 401);
+  if (!await claimCodeCheck(env.DB, env.BETTER_AUTH_SECRET, request)) return denied('Try later', 429);
   let code: unknown;
   try { code = (await request.json() as { code?: unknown } | null)?.code; } catch { return denied('Invalid request', 400); }
   if (typeof code !== 'string' || code.length > 32) return denied('Invalid or expired code', 400);

@@ -30,7 +30,8 @@ export async function verifyPassword({ hash, password }: { hash: string; passwor
   if (!password || password.length > PASSWORD_MAX) return false;
   const [scheme, rounds, saltText, digestText, ...rest] = hash.split('$');
   const iterations = Number(rounds), salt = fromBase64(saltText ?? ''), expected = fromBase64(digestText ?? '');
-  if (scheme !== SCHEME || rest.length || !Number.isSafeInteger(iterations) || iterations < 1 || iterations > ITERATIONS || !salt || expected?.length !== 32) return false;
+  // Only the exact scheme this service writes verifies: a weakened or truncated row never does.
+  if (scheme !== SCHEME || rest.length || iterations !== ITERATIONS || salt?.length !== 16 || expected?.length !== 32) return false;
   const actual = await derive(password, salt, iterations);
   let difference = 0;
   for (let index = 0; index < 32; index += 1) difference |= actual[index] ^ expected[index];

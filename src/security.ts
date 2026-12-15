@@ -4,6 +4,7 @@ import { emailLanguage, securityNoticeEmail, type SecurityNotice } from './email
 import type { Env } from './env.ts';
 import { hashPassword, PASSWORD_MAX, PASSWORD_MIN, passwordBreached } from './password.ts';
 import { denied, json, sameCodeFailure } from './responses.ts';
+import { claimCodeCheck } from './code-requests.ts';
 import { checkSecondFactor, confirmTwoStep, renewRecoveryCodes, startTwoStep, turnOffTwoStep, twoStepState } from './second-factor.ts';
 
 /** How long a confirmation lets this session change sign-in methods. */
@@ -50,6 +51,7 @@ export async function security(request: Request, env: Env, ctx: ExecutionContext
   }
   if (suffix === '/confirm') {
     if (request.method !== 'POST') return denied('Not allowed', 405);
+    if (!await claimCodeCheck(env.DB, env.BETTER_AUTH_SECRET, request)) return denied('Try later', 429);
     let code: unknown;
     try { code = (await request.json() as { code?: unknown } | null)?.code; } catch { return denied('Invalid request', 400); }
     if (typeof code !== 'string' || code.length > 32) return denied('Invalid or expired code', 400);
@@ -88,6 +90,9 @@ export async function security(request: Request, env: Env, ctx: ExecutionContext
   return denied('Not found', 404);
 }
 
+const signOutOthers = (env: Env, member: SecurityMember) =>
+  env.DB.prepare('DELETE FROM session WHERE "userId" = ? AND id <> ?').bind(member.id, member.sessionId).run();
+
 async function elevate(env: Env, member: SecurityMember): Promise<Response> {
   await env.DB.prepare('UPDATE session SET elevated_until = unixepoch() + ? WHERE id = ?').bind(ELEVATION_SECONDS, member.sessionId).run();
   return json({ success: true, confirmedFor: ELEVATION_SECONDS });
@@ -108,7 +113,10 @@ async function twoStep(request: Request, env: Env, member: SecurityMember, suffi
   if (suffix === '/two-step/confirm') {
     const code = await readField(request, 'code');
     const recoveryCodes = typeof code === 'string' && code.length <= 32 ? await confirmTwoStep(env.DB, secret, member.id, code) : undefined;
-    return recoveryCodes ? json({ recoveryCodes }) : denied('Invalid or expired code', 400);
+    if (!recoveryCodes) return denied('Invalid or expired code', 400);
+    // Sessions from before owe no second step, so they end: a token taken earlier cannot outlive the new protection.
+    await signOutOthers(env, member);
+    return json({ recoveryCodes });
   }
   if (suffix === '/two-step/recovery-codes') {
     const recoveryCodes = await renewRecoveryCodes(env.DB, secret, member.id);
@@ -128,12 +136,11 @@ async function password(request: Request, env: Env, member: SecurityMember): Pro
   if (typeof value !== 'string' || value.length < PASSWORD_MIN || value.length > PASSWORD_MAX) return denied('Password must be 12 to 128 characters', 400);
   if (await passwordBreached(value) === 'breached') return denied('Password found in a data breach', 422);
   const hash = await hashPassword(value), now = new Date().toISOString();
-  const replaced = await env.DB.prepare(`UPDATE account SET password = ?, "updatedAt" = ? WHERE "userId" = ? AND "providerId" = 'credential'`).bind(hash, now, member.id).run();
-  if (replaced.meta.changes) {
-    await env.DB.prepare('DELETE FROM session WHERE "userId" = ? AND id <> ?').bind(member.id, member.sessionId).run();
-  } else {
-    await env.DB.prepare(`INSERT INTO account (id, "accountId", "providerId", "userId", password, "createdAt", "updatedAt") VALUES (?, ?, 'credential', ?, ?, ?, ?)`)
-      .bind(crypto.randomUUID(), member.id, member.id, hash, now, now).run();
-  }
+  const existed = !!await env.DB.prepare(`SELECT 1 FROM account WHERE "userId" = ? AND "providerId" = 'credential'`).bind(member.id).first();
+  // One credential row per person (index account_user_credential), so simultaneous saves cannot leave two passwords.
+  await env.DB.prepare(`INSERT INTO account (id, "accountId", "providerId", "userId", password, "createdAt", "updatedAt") VALUES (?, ?, 'credential', ?, ?, ?, ?)
+    ON CONFLICT ("userId") WHERE "providerId" = 'credential' DO UPDATE SET password = excluded.password, "updatedAt" = excluded."updatedAt"`)
+    .bind(crypto.randomUUID(), member.id, member.id, hash, now, now).run();
+  if (existed) await signOutOthers(env, member);
   return json({ success: true });
 }
