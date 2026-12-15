@@ -24,16 +24,19 @@ Login is an OAuth 2.1 authorization server for the resource `https://<origin>/<s
 | `/auth/connections`, `/auth/connections/<id>` | Account's list of connected apps (GET) and disconnection (DELETE) |
 
 - The `resource` parameter is required and must be exactly `<origin>/<slug>/mcp` for a live Site (RFC 8707). Tokens work only there.
-- Redirect URIs match exactly (a loopback URI may differ by port, RFC 8252). Allowed: public `https`, loopback `http`, lowercase native schemes.
-- An `https` `client_id` with a path is a client ID metadata document: fetched only from a public DNS name, never through a redirect, at most 16 KB, cached one hour, and only after a signed-in Member opens the consent request.
+- Redirect URIs match exactly (a loopback URI may differ by port, RFC 8252). Allowed: public `https`, loopback `http`, lowercase native schemes; never Login's own host.
+- An `https` `client_id` with a path is a client ID metadata document: fetched only from a public DNS name other than Login's own, never through a redirect, at most 16 KB, cached one hour, and only after a signed-in Member opens the consent request. Its `https` redirect URIs must be on the document's own host. The consent screen shows the document's host, and beside it a loopback or native destination when the code goes there; the Connection keeps the same label.
+- Allow is bound to what the consent screen showed: `/request` returns a keyed digest of the app, its name, destination, Site and scopes, and `/decision` refuses (409) when they no longer match, so the screen shows the new details again.
+- The Worker runs with `global_fetch_strictly_public`, so outbound fetches never reach this zone or private origins.
 - Codes live 5 minutes and work once; a replay revokes the grant. Access tokens live 1 hour. Refresh tokens live 30 days and rotate; reusing a rotated one revokes the grant. Codes and tokens are kept only as keyed digests (`BETTER_AUTH_SECRET`).
 - The consent screen needs a session bound to the Site the request names, so passkeys, email codes and two-step verification all apply first. Without one, the screen sends the Member through sign-in and back.
 
 ## Scopes and access
 
 - `content:read`, always granted. `content:write`, an unchecked choice on the consent screen, offered when the app asks for it. Every Role may grant it, as every Role may edit in the Editor.
-- Every code, refresh and call checks again that the grant is live and the Member is still eligible on a Site that is not retired. Removing the membership or retiring the Site ends access at once (trigger `mcp_membership_ends` also revokes the grant). A new address, two-step verification turned on, or a replaced password revokes all of that person's grants.
-- Budgets (D1 `code_budget`, keyed digests): tool calls 600 an hour and 3000 a day per grant; failed bearer checks 60 an hour per IP; registrations 10 an hour per IP; token and revocation requests 120 an hour per IP; consent checks 60 an hour per Member.
+- Every code, refresh and call checks again that the grant is live and the Member is still eligible on a Site that is not retired. Removing the membership or retiring the Site ends access at once (trigger `mcp_membership_ends` also revokes the grant and deletes codes not yet exchanged). The events that sign a person's other sessions out end all of their grants and pending codes too: a new address, two-step verification turned on, a replaced password. Removing a password and signing out end nothing.
+- A new Connection sends the Member's address a notice (FR/EN/ES, in the consent screen's language) naming the Site, the app, its host and the access, once per grant and never on refresh.
+- Budgets (D1 `code_budget`, keyed digests), per hour and per day: tool calls 600 and 3000 per grant; saves (`update_content`) 60 and 200 per grant; failed bearer checks 60 and 300 per IP; registrations 10 and 30 per IP; token and revocation requests 120 and 1000 per IP; consent checks 60 and 200 per Member. MCP's GitHub calls feed the relay's rate watch (`github-rate` alert).
 
 ## Tools
 
@@ -46,7 +49,7 @@ Login is an OAuth 2.1 authorization server for the resource `https://<origin>/<s
 | `update_content` | write | JSON Merge Patches for one or more files, checked against the schema, saved in one commit |
 | `get_publish_status` | read | The branch's latest commit and its checks and commit statuses |
 
-`update_content` needs the `sha` read for every file (`null` creates a collection entry): a mismatch saves nothing and returns `CONFLICT`. Only changed values are checked: unknown fields, wrong types, values outside `select` options, list counts, patterns, dates, and image paths that are not existing media are refused. Fields shared by every language (`i18n: duplicate`) change in every language file at once; untranslated fields live in the default language file. The commit is a `createCommitOnBranch` request with `expectedHeadOid`, passed through `checkGraphql` and `withEditor` like an Editor save, and `edit_log.source` names the app. If the branch moved and none of these files changed, the save retries.
+`update_content` needs the `sha` read for every file (`null` creates a collection entry): a mismatch saves nothing and returns `CONFLICT`. Changed values are checked, and a new file, list item or object must give every required field (booleans aside): unknown fields, wrong types, values outside `select` options (compared with their exact type), list counts, patterns, dates (`YYYY-MM-DD`, or ISO 8601 with a time), and image paths that are not existing media are refused. Language rules apply at the top and inside objects; a list is translated as one value. Fields shared by every language (`i18n: duplicate`) change in every language file at once; untranslated fields live in the default language file. Fields stay read-only here when their widget cannot be checked, their date format is not one of those two, or their pattern repeats a group that holds a repetition or an alternation (such as `(a+)+`); patterned values are tested up to 1024 characters (or the field's `maxlength`, at most 4096). The commit is a `createCommitOnBranch` request with `expectedHeadOid`, passed through `checkGraphql` and `withEditor` like an Editor save, and `edit_log.source` names the app. If the branch moved and none of these files changed, the save retries.
 
 ## Invariants
 
