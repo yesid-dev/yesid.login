@@ -50,7 +50,7 @@ Login is an OAuth 2.1 authorization server for the resource `https://<origin>/<s
 
 ## Invariants
 
-- Reads go through `checkRest` and keep only Content files; writes go through `checkGraphql` and `withEditor`. `cms/config.yml` is read only through `src/config.ts`.
+- Reads go through `checkRest` and keep only Content files; writes go through `checkGraphql` and `withEditor`. `cms/config.yml` is read only through the Site config read in `src/sites/`.
 - Never over MCP: People and invitations, Site retirement, sign-in methods and Account security, and uploads. Image fields can only name existing media.
 - Logs carry kinds and statuses only. Refusals are neutral.
 
