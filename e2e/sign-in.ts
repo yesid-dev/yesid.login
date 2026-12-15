@@ -574,17 +574,19 @@ async function navbarIsWhole(page: Page) {
   await page.screenshot({ path: resolve(SHOTS, 'home.png') });
   const box = await page.locator('[data-slot="theme-toggle"]').boundingBox();
   check('the theme toggle is a usable size', !!box && box.height >= TAP_MIN && box.width >= TAP_MIN);
-  // The content no longer claims a viewport of its own: on a short laptop screen it takes what it needs,
-  // and the props, then the footer, follow right after it.
+  // The content no longer claims a viewport of its own: on a short laptop screen it takes what it needs (it ends where
+  // the shell ends, and neither sets a min-height), and the props, then the footer, follow right after it. Only the
+  // page frame fills short pages, so the footer sits as close to the fold as the form allows.
   const viewport = page.viewportSize()!;
   await page.setViewportSize({ width: 1366, height: 768 });
   const fold = await page.evaluate(() => {
     const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
     const shell = box('.shell'), main = box('main'), ground = box('.construction-ground'), footer = box('[data-testid="footer"]');
-    return { shell: shell.height, main: main.bottom, shellBottom: shell.bottom, ground: [ground.top, ground.bottom], footer: footer.top, innerHeight };
+    const minHeights = ['.shell', 'main'].map(selector => getComputedStyle(document.querySelector(selector)!).minHeight);
+    return { shell: shell.height, main: main.bottom, shellBottom: shell.bottom, ground: [ground.top, ground.bottom], footer: footer.top, innerHeight, minHeights };
   });
-  check('the sign-in content takes what it needs and the footer follows the props', fold.shell < fold.innerHeight && fold.main <= fold.ground[0]
-    && Math.abs(fold.ground[0] - fold.shellBottom) < 1 && Math.abs(fold.footer - fold.ground[1]) < 1 && fold.footer < fold.innerHeight + 100, JSON.stringify(fold));
+  check('the sign-in content takes what it needs and the footer follows the props', fold.minHeights.every(value => value === 'auto' || value === '0px')
+    && Math.abs(fold.main - fold.shellBottom) < 1 && Math.abs(fold.ground[0] - fold.shellBottom) < 1 && Math.abs(fold.footer - fold.ground[1]) < 1, JSON.stringify(fold));
   await page.setViewportSize(viewport);
 }
 
