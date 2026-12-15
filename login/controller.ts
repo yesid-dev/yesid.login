@@ -1,10 +1,9 @@
 import { normalizePhone } from '../src/phone.ts';
 import { CODE_TTL_MS, validSlug } from '../src/shared.ts';
-import { TURNSTILE_ACTIONS, TURNSTILE_HEADER, type TurnstileAction } from '../src/turnstile.ts';
 import type { Locale, Message } from './copy.ts';
 import type { PasskeyOutcome } from './passkey.ts';
 import { clearStep, normalizeCode, readStep, saveStep, scheduleExpiry, type FetchLike, type Store } from './step.ts';
-import type { TurnstilePort } from './turnstile.ts';
+import { TURNSTILE_ACTIONS, TURNSTILE_HEADER, type TurnstileAction, type TurnstilePort } from './turnstile.ts';
 
 export const USER_KEY = 'sveltia-cms.user';
 export const siteKey = (slug: string) => 'login.session.' + slug;
