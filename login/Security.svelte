@@ -20,6 +20,8 @@
     localStorage: browserStorage('localStorage'), replace: url => location.replace(url)
   }, value => { view = value; });
 
+  // The server shell says whether SMS is on, so the Phone card can hold its place while the methods load.
+  const smsShell = typeof document !== 'undefined' && document.documentElement.dataset.sms === 'on';
   let view = $state<SecurityState>(controller.state), code = $state(''), setupCode = $state(''), newPassword = $state(''), editingPassword = $state(false);
   let newPhone = $state(''), phoneCode = $state(''), editingPhone = $state(false);
   let codeInput = $state<HTMLInputElement | null>(null), sendButton = $state<HTMLButtonElement | null>(null), setupInput = $state<HTMLInputElement | null>(null), passwordInput = $state<HTMLInputElement | null>(null);
@@ -249,11 +251,14 @@
   </section>
 </Card>
 
-{#if view.sms || view.phone}
+{#if view.sms || view.phone || (smsShell && !view.loaded)}
   <Card edge="neutral" textSize="inherit" class="settings-card">
     <section class="settings-body" aria-labelledby="phone-heading">
       <h2 id="phone-heading">{text.phoneHeading}</h2>
       <p class="lead">{text.phoneLead}</p>
+      {#if !view.loaded}
+        {#if !view.failed}{@render pending()}{/if}
+      {:else}
       {#if view.phone}<p class="settings-state"><StatusDot color="green" />{text.phoneCurrent.replace('{phone}', view.phone)}</p>{/if}
       {#if view.phoneSetup}
         <div class="confirm-step" role="group" aria-labelledby="phone-heading">
@@ -292,6 +297,7 @@
         </div>
       {/if}
       {#if confirmIn === 'phone'}{@render confirmation()}{/if}
+      {/if}
       {@render notice('phone')}
     </section>
   </Card>

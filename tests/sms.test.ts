@@ -155,6 +155,7 @@ test('fail-closed flag: off or missing Telnyx settings return 404 everywhere, hi
     expect(summary.phone).toBe(maskPhone(MEMBER_PHONE));
     const home = await (await call('/', { env: overrides })).text();
     expect(home).not.toContain('data-sms');
+    expect(await (await call('/account?site=example', { env: overrides })).text()).not.toContain('data-sms');
   }
   expect(smsSent).toHaveLength(0);
   expect((await call('/auth/security/phone', { token, method: 'DELETE', env: { SMS_SIGN_IN: 'off' } })).status).toBe(200);
@@ -164,6 +165,10 @@ test('fail-closed flag: off or missing Telnyx settings return 404 everywhere, hi
   const onHome = await call('/');
   expect(await onHome.text()).toContain('data-sms="on"');
   expect(onHome.headers.get('Content-Security-Policy')).toContain("script-src 'self'");
+  // Account's shell carries the same flag, so its Phone card holds its place before the methods load.
+  const onAccount = await call('/account?site=example');
+  expect(onAccount.status).toBe(200);
+  expect(await onAccount.text()).toContain('data-sms="on"');
 });
 
 test('send gives identical replies for known, unknown, removed, over-budget, capped and delivery-failed numbers', async () => {

@@ -44,9 +44,10 @@ export async function routeRequest(
   }
   if (path === '/account') {
     // The browser must load a public shell to supply its localStorage bearer.
-    if (!request.headers.has('Authorization')) return page(homeHtml(lang), 'text/html; charset=utf-8', LOGIN_HEADERS);
+    // The SMS flag lets the Phone card hold its place before the sign-in methods load.
+    if (!request.headers.has('Authorization')) return page(homeHtml(lang, false, smsEnabled(env)), 'text/html; charset=utf-8', LOGIN_HEADERS);
     const member = await resolveMember();
-    return !member ? denied('Sign in required', 401) : member.siteSlug ? page(homeHtml(lang), 'text/html; charset=utf-8', LOGIN_HEADERS) : denied('Not allowed', 403);
+    return !member ? denied('Sign in required', 401) : member.siteSlug ? page(homeHtml(lang, false, smsEnabled(env)), 'text/html; charset=utf-8', LOGIN_HEADERS) : denied('Not allowed', 403);
   }
   if (path === '/admin' || path === '/admin/') return Response.redirect(`${url.origin}/`, 302);
   if (path.startsWith('/editor/') || path.startsWith('/login/') || path === '/favicon.ico') return env.ASSETS.fetch(request);
