@@ -1,6 +1,13 @@
-import { TURNSTILE_ACTIONS, TURNSTILE_HEADER, type TurnstileAction } from '../../turnstile.ts';
+/** The header and action names the sign-in client sends; tests/turnstile-client.test.ts pins login/turnstile.ts to them. */
+export const TURNSTILE_HEADER = 'X-Turnstile-Token';
 
-export { TURNSTILE_ACTIONS, TURNSTILE_HEADER, type TurnstileAction };
+export const TURNSTILE_ACTIONS = {
+  emailCode: 'sign-in-email',
+  password: 'sign-in-password',
+  smsCode: 'sign-in-sms'
+} as const;
+
+export type TurnstileAction = (typeof TURNSTILE_ACTIONS)[keyof typeof TURNSTILE_ACTIONS];
 
 /**
  * Pure Cloudflare Turnstile verifier, isolated for extraction into `@yesid/auth`.

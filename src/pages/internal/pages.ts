@@ -77,7 +77,7 @@ export function homeHtml(query?: unknown, missing = false, sms = false, turnstil
     title: `${heading} | yesid.dev`, lang, startup: true, sms: !missing && sms,
     turnstile: !missing ? turnstile : undefined,
     page: missing ? 'not-found' : undefined,
-    content: `<main class="startup-state"><p class="label-station">yesid. | login</p><h1>${heading}</h1>
+    content: `<main class="startup-state"><h1>${heading}</h1>
 ${missing ? `<p>${missingText.reason}</p><a href="/?lang=${lang}">${labels.back}</a>` : ''}
 <p class="startup-status" role="status" data-startup-failure="${status.failure}">${status.loading}</p>
 <noscript><link rel="stylesheet" href="/login/nojs.css"><p>${status.nojs}</p></noscript>

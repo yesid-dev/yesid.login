@@ -56,7 +56,12 @@ async function task({ page, origin, shots, lang, theme, width, name, check }: Fi
   check(`layouts heading first ${name}`, await page.locator('main').evaluate(el => el.firstElementChild?.tagName === 'H1'));
   check(`layouts plain localized step ${name}`, await page.getByText(copy[lang].step1, { exact: true }).evaluate(el => getComputedStyle(el).textTransform === 'none'));
   check(`layouts one task surface ${name}`, await page.locator('main [data-slot="card"]').count() === 1);
-  check(`layouts nearby privacy ${name}`, await page.locator('main a[href^="mailto:"]').count() === 1 && await page.locator('main a[href^="/legal/privacy"]').count() === 1);
+  // Contact and privacy live in the footer once; the task keeps one path and repeats neither.
+  const helpLinks = await page.evaluate(() => ({
+    task: [...document.querySelectorAll('main a[href^="mailto:"], main a[href^="/legal/privacy"]')].map(a => a.closest('main')!.className + ' ' + document.documentElement.dataset.startup),
+    footer: [...document.querySelectorAll('[data-testid="footer"] a[href^="mailto:"], [data-testid="footer"] a[href^="/legal/privacy"]')].map(a => a.getAttribute('href'))
+  }));
+  check(`layouts contact and privacy only in the footer ${name}`, helpLinks.task.length === 0 && helpLinks.footer.some(href => href!.startsWith('mailto:')) && helpLinks.footer.some(href => href!.startsWith('/legal/privacy')), JSON.stringify(helpLinks));
   check(`layouts expressive scene below task ${name}`, await page.locator('[data-register="expressive"]').evaluate(el => {
     const r = el.getBoundingClientRect(), main = document.querySelector('main')!.getBoundingClientRect();
     return r.top >= main.bottom && [...el.querySelectorAll('[data-construction-prop]')].every(prop => { const p = prop.getBoundingClientRect(); return p.top >= r.top - 1 && p.bottom <= r.bottom + 1 && p.left >= r.left - 1 && p.right <= r.right + 1; });
@@ -98,7 +103,7 @@ async function people({ page, origin, shots, lang, theme, width, name, check }: 
   await page.evaluate(() => localStorage.setItem('login.session.example', JSON.stringify({ token: 'local-layout-fixture' })));
   await page.route('**/auth/sites', route => route.fulfill({ json: [{ slug: 'example', label: 'Example' }] }));
   await page.route('**/example/people/members', route => route.fulfill({ json: members }));
-  await page.goto(`${origin}/example/people?lang=${lang}`); await page.locator('#email').waitFor();
+  await page.goto(`${origin}/example/people?lang=${lang}`); await page.locator('#email:enabled').waitFor();
   const rows = page.getByRole('main').getByRole('listitem');
   check(`layouts 25 native rows ${name}`, await rows.count() === 25);
   check(`layouts one member list surface ${name}`, await rows.first().evaluate(el => !!el.closest('[data-slot="card"]') && !el.querySelector('[data-slot="card"]')));

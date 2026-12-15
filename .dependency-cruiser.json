@@ -25,14 +25,14 @@
     },
     {
       "name": "login-src-surface",
-      "comment": "login/ may import from src/ only the isomorphic client-shared files (src/shared.ts, src/phone.ts, src/turnstile.ts).",
+      "comment": "login/ may import from src/ only the isomorphic client-shared files (src/shared.ts, src/phone.ts).",
       "severity": "error",
       "from": {
         "path": "^login/"
       },
       "to": {
         "path": "^src/",
-        "pathNot": "^src/(shared|phone|turnstile)\\.ts$"
+        "pathNot": "^src/(shared|phone)\\.ts$"
       }
     },
     {

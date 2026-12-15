@@ -55,7 +55,9 @@ INSERT INTO membership(site_slug,user_id,role) VALUES ('example','two-step-owner
     check('W-3: a password saves inside the confirmation window', await page.getByText(text.passwordIsSet, { exact: true }).isVisible());
 
     await page.evaluate(() => localStorage.clear());
-    await page.goto(origin + '/?lang=en');
+    await page.goto(origin + '/?lang=en'); await page.locator('#email').waitFor();
+    check('T-1: the password stays behind the other ways to sign in', !await page.getByRole('button', { name: copy.en.usePassword, exact: true }).isVisible());
+    await page.getByRole('button', { name: copy.en.otherWays, exact: true }).click();
     await page.getByRole('button', { name: copy.en.usePassword, exact: true }).click();
     await page.locator('#email').fill(EMAIL);
     await page.locator('#password').fill(PASSWORD);

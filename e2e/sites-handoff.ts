@@ -41,6 +41,12 @@ export async function sitesHandoff(browser: Browser, origin: string, check: Chec
     check(`H-1 ${lang} failure belongs to selected row`, await page.getByText(text.openFailure, { exact: true }).count() === 1 && await page.getByRole('button', { name: text.openEditor, exact: true }).count() === 1);
     siteStatus = 401; await signIn(page); await page.locator('#email').waitFor();
     check(`S-13 ${lang} expired sign-in explains return`, await page.getByText(text.sessionEnded, { exact: true }).count() === 1);
+    // A stored session the Worker has ended resumes into the sign-in form, with focus on its heading rather than the page.
+    await page.evaluate(() => localStorage.setItem('login.session.example', JSON.stringify({ backendName: 'github', token: 'ended-session' })));
+    await page.goto(origin + '/?site=example&lang=' + lang); await page.locator('#email').waitFor();
+    await page.waitForFunction(() => document.activeElement?.tagName === 'H1', undefined, { timeout: 5000 });
+    check(`S-13 ${lang} an ended resumed session focuses the sign-in heading`, await page.getByText(text.sessionEnded, { exact: true }).count() === 1
+      && await page.getByRole('heading', { level: 1, name: text.title, exact: true }).evaluate(el => el === document.activeElement));
     siteStatus = 200; bindStatus = 200; sites = [{ slug: 'example', label: 'Example' }];
     await signIn(page, '/?site=example&switch=1');
     await page.getByRole('button', { name: text.keepEditing, exact: true }).waitFor();

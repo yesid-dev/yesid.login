@@ -1,5 +1,9 @@
-import type { TurnstileAction } from '../src/turnstile.ts';
 import type { Locale } from './copy.ts';
+
+/** The header and actions the Worker checks; tests/turnstile-client.test.ts holds them to the server's names. */
+export const TURNSTILE_HEADER = 'X-Turnstile-Token';
+export const TURNSTILE_ACTIONS = { emailCode: 'sign-in-email', password: 'sign-in-password', smsCode: 'sign-in-sms' } as const;
+export type TurnstileAction = (typeof TURNSTILE_ACTIONS)[keyof typeof TURNSTILE_ACTIONS];
 
 export const TURNSTILE_SCRIPT_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
 const LOAD_TIMEOUT_MS = 10_000;
