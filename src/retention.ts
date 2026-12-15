@@ -1,4 +1,4 @@
-import { alertFailure } from './alerts.ts';
+import { alertFailure } from './mail/index.ts';
 import type { Env } from './env.ts';
 
 /**
@@ -11,7 +11,7 @@ const ipStatement = (db: D1Database, now: string) =>
   db.prepare("DELETE FROM rateLimit WHERE lastRequest < unixepoch(?, '-23 hours') * 1000").bind(now);
 
 /** UTC instants are normalized before comparing mixed SQLite and ISO timestamps. */
-export function retentionStatements(db: D1Database, now: string) {
+function retentionStatements(db: D1Database, now: string) {
   return [
     db.prepare("DELETE FROM edit_log WHERE julianday(created_at) < julianday(?, '-12 months')").bind(now),
     db.prepare("DELETE FROM people_log WHERE julianday(created_at) < julianday(?, '-12 months')").bind(now),

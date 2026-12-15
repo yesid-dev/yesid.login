@@ -85,7 +85,6 @@ export const withPushPermission = (repository: Record<string, unknown>): Record<
 });
 
 export interface Member { id: string; name: string; email: string }
-export type Editor = Member;
 
 /** What Sveltia reads from `/user`, for a Member who has no GitHub account. */
 export const editorProfile = (member: Member) => ({

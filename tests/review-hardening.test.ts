@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test';
 import { createHandler } from '../src/index.ts';
-import { handleGraphql } from '../src/relay.ts';
+import { handleGraphql } from '../src/relay/index.ts';
 import type { Env } from '../src/env.ts';
 
 const ctx = { waitUntil() {}, passThroughOnException() {} } as unknown as ExecutionContext;

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'bun:test';
-import { checkGraphql, checkRest, isContentPath, withEditor, type Site } from '../src/guard.ts';
+import { checkGraphql, checkRest, isContentPath, withEditor, type Site } from '../src/relay/internal/guard.ts';
 
-import { CONTENT_FILES } from '../src/sites.ts';
+import { CONTENT_FILES } from '../src/sites/index.ts';
 
 const site: Site = {
   owner: 'example-owner',

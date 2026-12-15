@@ -2,9 +2,9 @@
 import type { Database } from 'bun:sqlite';
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { createHandler } from '../src/index.ts';
-import { alertFailure } from '../src/alerts.ts';
-import { CODE_FLOOR_MS } from '../src/code-requests.ts';
-import { EDITOR_HEADERS } from '../src/pages.ts';
+import { alertFailure } from '../src/mail/index.ts';
+import { CODE_FLOOR_MS } from '../src/auth/index.ts';
+import { EDITOR_HEADERS } from '../src/pages/index.ts';
 import type { Env } from '../src/env.ts';
 import { createExecutionContext, createTestDb } from './d1.ts';
 

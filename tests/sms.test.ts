@@ -2,10 +2,10 @@
 import type { Database } from 'bun:sqlite';
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { createHandler } from '../src/index.ts';
-import { securityNoticeEmail } from '../src/email.ts';
+import { securityNoticeEmail } from '../src/mail/index.ts';
 import type { Env } from '../src/env.ts';
 import { maskPhone, normalizePhone } from '../src/phone.ts';
-import { currentStep, totpAt } from '../src/totp.ts';
+import { currentStep, totpAt } from '../src/auth/internal/totp.ts';
 import { createExecutionContext, createTestDb } from './d1.ts';
 
 const ORIGIN = 'https://login.test';

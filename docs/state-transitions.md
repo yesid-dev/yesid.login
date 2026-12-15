@@ -2,7 +2,7 @@
 
 This is the behaviour of the sign-in app's screens: what each stage asks for, what it consumes, what it keeps and where every outcome leads. Tests and pull requests cite its rule numbers, such as `S-7` or `A-4`.
 
-It changes no server rule. The Worker, Better Auth and the tests in `tests/` stay the authority for codes, budgets, sessions and site binding. Nothing here weakens `src/guard.ts`, `src/relay.ts`, `src/graphql-read.ts`, permissions, the neutral sign-in wording or `sameCodeFailure`.
+It changes no server rule. The Worker, Better Auth and the tests in `tests/` stay the authority for codes, budgets, sessions and site binding. Nothing here weakens `src/relay/internal/guard.ts`, `src/relay/internal/relay.ts`, `src/relay/internal/graphql-read.ts`, `src/relay/internal/content.ts`, permissions, the neutral sign-in wording or `sameCodeFailure`.
 
 ## Fixed server facts
 
@@ -10,34 +10,34 @@ These come from the code at the time of writing (Better Auth 1.7.18). A change t
 
 | Fact | Value | Source |
 | --- | --- | --- |
-| Code validity | 5 minutes from its creation on the server | `CODE_SECONDS`, `src/auth.ts` |
+| Code validity | 5 minutes from its creation on the server | `CODE_TTL_SECONDS`, `src/auth/internal/auth.ts` |
 | Wrong guesses | 3 per code. The record is then locked until a new code replaces it | `allowedAttempts`, Better Auth `atomicVerifyOTP` |
 | A new code | replaces the previous code for the same purpose and address. Only the latest code works | Better Auth `createVerificationValue` |
 | A correct code | is consumed. It cannot be used twice | Better Auth `atomicVerifyOTP` |
 | Every unusable code | wrong, expired, exhausted, replaced or consumed: the same reply, 400 `Invalid or expired code` | `sameCodeFailure`, `src/responses.ts` |
-| Sign-in code requests | the same success reply whether the address has an account or not, and whether its budget is spent or not, after at least 1 second. Failures that do not depend on the address still pass through: a per-IP 429, a 400 for a malformed request, a 5xx | `claimCode`, `atLeast`, `src/index.ts` |
-| Per-address budget | 5 codes an hour, 10 a day. Over budget the reply is still the neutral success, never 429 | `src/code-requests.ts` |
-| Per-IP limits | one bucket per endpoint, per 10 minutes: `send-verification-otp` 5, `sign-in/email-otp` 10, `request-email-change` 5, `change-email` 10. Over a limit the reply is 429 with an `X-Retry-After` header in seconds | `rateLimit`, `src/auth.ts`; Better Auth `rateLimitResponse` |
-| Account budget | 5 code requests an hour per person, across both Account requests. Over it the reply is 429, without `X-Retry-After` | `src/account.ts` |
-| Session | 8 hours. It is bound to one site by the first `/auth/bind`, and `/auth/sites` then lists only that site | `src/auth.ts`, `src/index.ts` |
+| Sign-in code requests | the same success reply whether the address has an account or not, and whether its budget is spent or not, after at least 1 second. Failures that do not depend on the address still pass through: a per-IP 429, a 400 for a malformed request, a 5xx | `claimCode`, `atLeast`, `src/auth/internal/route.ts` |
+| Per-address budget | 5 codes an hour, 10 a day. Over budget the reply is still the neutral success, never 429 | `src/auth/internal/code-requests.ts` |
+| Per-IP limits | one bucket per endpoint, per 10 minutes: `send-verification-otp` 5, `sign-in/email-otp` 10, `request-email-change` 5, `change-email` 10. Over a limit the reply is 429 with an `X-Retry-After` header in seconds | `rateLimit`, `src/auth/internal/auth.ts`; Better Auth `rateLimitResponse` |
+| Account budget | 5 code requests an hour per person, across both Account requests. Over it the reply is 429, without `X-Retry-After` | `src/auth/internal/account.ts` |
+| Session | 8 hours. It is bound to one site by the first `/auth/bind`, and `/auth/sites` then lists only that site | `src/auth/internal/auth.ts`, `src/auth/internal/route.ts` |
 | Address change | deletes every session of that person, so every stored token stops working | trigger `email_change_sessions`, `migrations/0005_invite_safeguards.sql` |
 | A refused Account code | can follow a correct code: `request-email-change` and `change-email` consume the code before their later checks, and a later failure still replies 400. A 400 never proves the code is still usable | Better Auth, `sameCodeFailure` |
-| Account proofs | a code to the current address, then a code to the new address. Both are required | `verifyCurrentEmail`, `src/account.ts` |
+| Account proofs | a code to the current address, then a code to the new address. Both are required | `verifyCurrentEmail`, `src/auth/internal/account.ts` |
 | New address already in use | `request-email-change` replies success and sends nothing | Better Auth |
-| Passkey | bound to this exact host (`login.yesid.dev`), discoverable and user-verified, so it is a two-factor sign-in on its own. It belongs to the person, not to a site | `passkey()`, `src/auth.ts` |
-| Passkey challenge | 5 minutes, single use, carried in the `X-Login-Challenge` header both ways, never a cookie | `src/passkeys.ts` |
-| Passkey sign-in refusals | unknown key, wrong origin, missing, forged or used challenge, or a person with no eligible site: the same reply, 400 `Passkey not accepted` | `src/passkeys.ts`, trigger `session_needs_site` |
-| Confirmation | a current-address code checked by `/auth/security/confirm` lets that session change sign-in methods for 10 minutes. The code shares the Account budget | `src/security.ts` |
-| Current-address code | one slot (`email-verification`) serves both A1 and P-4: both prove the same mailbox, so a code sent with either wording works for either, and only the latest works. Both wordings say never to share it | Better Auth, `src/email.ts` |
-| Passkey added | the current address gets a "Passkey added" notice at once (best effort, `security-notice` alert on failure) | `src/passkeys.ts` |
+| Passkey | bound to this exact host (`login.yesid.dev`), discoverable and user-verified, so it is a two-factor sign-in on its own. It belongs to the person, not to a site | `passkey()`, `src/auth/internal/auth.ts` |
+| Passkey challenge | 5 minutes, single use, carried in the `X-Login-Challenge` header both ways, never a cookie | `src/auth/internal/passkeys.ts` |
+| Passkey sign-in refusals | unknown key, wrong origin, missing, forged or used challenge, or a person with no eligible site: the same reply, 400 `Passkey not accepted` | `src/auth/internal/passkeys.ts`, trigger `session_needs_site` |
+| Confirmation | a current-address code checked by `/auth/security/confirm` lets that session change sign-in methods for 10 minutes. The code shares the Account budget | `src/auth/internal/security.ts` |
+| Current-address code | one slot (`email-verification`) serves both A1 and P-4: both prove the same mailbox, so a code sent with either wording works for either, and only the latest works. Both wordings say never to share it | Better Auth, `src/mail/internal/email.ts` |
+| Passkey added | the current address gets a "Passkey added" notice at once (best effort, `security-notice` alert on failure) | `src/auth/internal/passkeys.ts` |
 | Passkeys per person | 10 | `PASSKEY_LIMIT`, trigger `passkey_cap` |
-| Second step | with two-step verification on, every new session except a passkey's starts owing an app code (trigger `session_second_factor`). Until `/auth/second-factor` accepts one, the session works nowhere: sites, bind, session, Account and the relay all answer 401. It must be finished within 10 minutes of sign-in | `migrations/0013_two_step.sql`, `sessionSite`, `src/second-factor.ts` |
-| App codes | 6 digits, 30-second steps, one step of drift either side, each step accepted once. Every check is counted before anything is compared, so 5 tries in a row, even sent at once, lock the second step for 15 minutes, for sign-in and Confirmation alike; a correct code clears the count. Each client IP may also check 30 codes an hour and 100 a day on `/auth/second-factor` and `/auth/security/confirm` | `src/totp.ts`, `checkSecondFactor`, `CODE_CHECK_IP_BUDGET` |
+| Second step | with two-step verification on, every new session except a passkey's starts owing an app code (trigger `session_second_factor`). Until `/auth/second-factor` accepts one, the session works nowhere: sites, bind, session, Account and the relay all answer 401. It must be finished within 10 minutes of sign-in | `migrations/0013_two_step.sql`, `sessionSite`, `src/auth/internal/second-factor.ts` |
+| App codes | 6 digits, 30-second steps, one step of drift either side, each step accepted once. Every check is counted before anything is compared, so 5 tries in a row, even sent at once, lock the second step for 15 minutes, for sign-in and Confirmation alike; a correct code clears the count. Each client IP may also check 30 codes an hour and 100 a day on `/auth/second-factor` and `/auth/security/confirm` | `src/auth/internal/totp.ts`, `checkSecondFactor`, `CODE_CHECK_IP_BUDGET` |
 | Invitations with two-step on | confirmed, and their Owner notices sent, only when the second step is passed, not on the first factor alone | triggers `confirm_invitations`, `confirm_invitations_second_step` |
-| Recovery codes | 10, shown once, kept as keyed hashes, each deleted when used; case, spaces and dashes are forgiven | `src/second-factor.ts` |
-| Confirmation with two-step on | only an app code or a recovery code confirms; a current-address code is refused, so the mailbox alone cannot undo the second step | `src/security.ts` |
-| Password | optional, 12 to 128 characters, refused when Have I Been Pwned lists it (allowed when that service is unreachable), PBKDF2-SHA256 at 100 000 iterations. Every refused password sign-in reads `400 Invalid email or password` after at least 1 second, with 10 attempts an hour and 20 a day per address. Replacing a password signs out the person's other sessions | `src/password.ts`, `src/index.ts`, `PASSWORD_BUDGET` |
-| Turnstile (optional) | off unless both `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` are non-empty. When on, gates sign-in email code sends, password sign-in and SMS code sends via single-use `X-Turnstile-Token` checked against Siteverify (secret, `cf-connecting-ip`, request hostname and action; 3 s timeout, fail closed) before claiming any address budget, held to the 1 s floor (`403 Verification failed`). Never gates code checks, passkeys, the second step or Account | `src/turnstile.ts`, `src/index.ts`, `src/sms.ts` |
+| Recovery codes | 10, shown once, kept as keyed hashes, each deleted when used; case, spaces and dashes are forgiven | `src/auth/internal/second-factor.ts` |
+| Confirmation with two-step on | only an app code or a recovery code confirms; a current-address code is refused, so the mailbox alone cannot undo the second step | `src/auth/internal/security.ts` |
+| Password | optional, 12 to 128 characters, refused when Have I Been Pwned lists it (allowed when that service is unreachable), PBKDF2-SHA256 at 100 000 iterations. Every refused password sign-in reads `400 Invalid email or password` after at least 1 second, with 10 attempts an hour and 20 a day per address. Replacing a password signs out the person's other sessions | `src/auth/internal/password.ts`, `src/auth/internal/route.ts`, `PASSWORD_BUDGET` |
+| Turnstile (optional) | off unless both `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` are non-empty. When on, gates sign-in email code sends, password sign-in and SMS code sends via single-use `X-Turnstile-Token` checked against Siteverify (secret, `cf-connecting-ip`, request hostname and action; 3 s timeout, fail closed) before claiming any address budget, held to the 1 s floor (`403 Verification failed`). Never gates code checks, passkeys, the second step or Account | `src/auth/internal/turnstile.ts`, `src/auth/internal/route.ts`, `src/auth/internal/sms.ts` |
 | Security notices | adding a passkey, saving a password and turning two-step verification off each send the current address a notice | `securityNoticeEmail` |
 
 The app may never tell apart what the server keeps identical: unusable codes, known and unknown addresses, and in-budget and over-budget sign-in requests.
@@ -179,7 +179,7 @@ The token is posted once per popup. A non-null opener alone is never success.
 
 ## Account
 
-Account lives at `/account?site=<slug>` and needs the stored token for that site, a valid session, a bound session and the site in `/auth/sites`. It is open to every signed-in role. The Worker checks the bound site, not the role (`src/index.ts`).
+Account lives at `/account?site=<slug>` and needs the stored token for that site, a valid session, a bound session and the site in `/auth/sites`. It is open to every signed-in role. The Worker checks the bound site, not the role (`src/router.ts`).
 
 ### Stages
 

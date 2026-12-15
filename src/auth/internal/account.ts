@@ -1,10 +1,9 @@
 import { z } from 'zod';
-import { deliverMail } from './alerts.ts';
+import { deliverMail, emailChangedEmail, emailLanguage } from '../../mail/index.ts';
 import type { createAuth } from './auth.ts';
-import type { Env } from './env.ts';
-import { emailChangedEmail, emailLanguage } from './email.ts';
-import { denied, json, sameCodeFailure } from './responses.ts';
-import { sessionSite } from './sites.ts';
+import type { Env } from '../../env.ts';
+import { denied, json, sameCodeFailure } from '../../responses.ts';
+import { sessionSite } from '../../sites/index.ts';
 
 export const ACCOUNT_PATHS = ['/email-otp/request-email-change', '/email-otp/change-email'];
 export interface VerifiedAccountMember { id: string; email: string; siteSlug: string }

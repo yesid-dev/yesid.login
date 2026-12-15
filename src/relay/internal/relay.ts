@@ -1,9 +1,9 @@
-import type { Env } from './env.ts';
-import type { ClientSite } from './sites.ts';
+import type { Env } from '../../env.ts';
+import type { RelaySite as ClientSite } from './content.ts';
 import { editorProfile, forward, installationToken, withPushPermission, type Member } from './github.ts';
 import { checkGraphql, checkRest, isContentPath, withEditor, type GraphqlBody } from './guard.ts';
-import { json, denied } from './responses.ts';
-import { alertFailure } from './alerts.ts';
+import { json, denied } from '../../responses.ts';
+import { alertFailure } from '../../mail/index.ts';
 
 const REST_PREFIX = '/api/v3';
 /** GitHub's own limit per commit is about 16 MB of Base64, so this leaves room without being open-ended. */

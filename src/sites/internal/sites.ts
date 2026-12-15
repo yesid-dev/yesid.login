@@ -1,5 +1,5 @@
-import type { Site } from './guard.ts';
-import { RESERVED, validSlug } from './shared.ts';
+import type { Site } from '../../relay/index.ts';
+import { RESERVED, validSlug } from '../../shared.ts';
 
 export { RESERVED, validSlug };
 

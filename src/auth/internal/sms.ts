@@ -3,19 +3,16 @@ import { APIError, createAuthEndpoint } from 'better-auth/api';
 import { setSessionCookie } from 'better-auth/cookies';
 import { symmetricDecrypt, symmetricEncrypt } from 'better-auth/crypto';
 import { z } from 'zod';
-import { alertFailure, deliverMail } from './alerts.ts';
-import type { createAuth } from './auth.ts';
+import { alertFailure, deliverMail, emailLanguage, securityNoticeEmail, type EmailLanguage } from '../../mail/index.ts';
 import { atLeast, keyedDigest } from './code-requests.ts';
-import { emailLanguage, securityNoticeEmail, type EmailLanguage } from './email.ts';
-import type { Env } from './env.ts';
-import { confirmInvitations } from './invitations.ts';
-import { maskPhone, normalizePhone } from './phone.ts';
-import { denied, json } from './responses.ts';
+import type { Env } from '../../env.ts';
+import { confirmInvitations, eligible } from '../../sites/index.ts';
+import { maskPhone, normalizePhone } from '../../phone.ts';
+import { denied, json } from '../../responses.ts';
 import { markSecondStep } from './second-factor.ts';
-import type { SecurityMember } from './security.ts';
-import { CODE_TTL_SECONDS } from './shared.ts';
-import { eligible } from './sites.ts';
+import { CODE_TTL_SECONDS } from '../../shared.ts';
 import { TURNSTILE_ACTIONS, verifyRequestTurnstile } from './turnstile.ts';
+import type { SecurityMember, SmsAuth } from './types.ts';
 
 const TELNYX_MESSAGES_URL = 'https://api.telnyx.com/v2/messages';
 const DEFAULT_SMS_DAILY_CAP = 50;
@@ -30,7 +27,7 @@ const ENROLL_VERIFY_BUDGET = { bucket: 'enroll-verify', hour: 10, day: 30 } as c
 export const smsEnabled = (env: Pick<Env, 'SMS_SIGN_IN' | 'TELNYX_API_KEY' | 'TELNYX_FROM'>): boolean =>
   env.SMS_SIGN_IN === 'on' && Boolean(env.TELNYX_API_KEY?.trim()) && Boolean(env.TELNYX_FROM?.trim());
 
-export function smsDailyCap(env: Pick<Env, 'SMS_DAILY_CAP'>): number {
+function smsDailyCap(env: Pick<Env, 'SMS_DAILY_CAP'>): number {
   const raw = env.SMS_DAILY_CAP?.trim();
   return raw !== undefined && /^\d+$/.test(raw) ? Number(raw) : DEFAULT_SMS_DAILY_CAP;
 }
@@ -48,7 +45,7 @@ function randomCode(): string {
 }
 
 /** Short localized SMS code text ending with the origin-bound WebOTP line. */
-export function smsMessage(code: string, language: EmailLanguage, host: string): string {
+function smsMessage(code: string, language: EmailLanguage, host: string): string {
   if (!/^\d{6}$/.test(code)) throw new Error('An SMS code must be six digits');
   const line = {
     fr: `login.yesid.dev : votre code est ${code}. Il expire dans 5 minutes.`,
@@ -59,7 +56,7 @@ export function smsMessage(code: string, language: EmailLanguage, host: string):
 }
 
 /** Sends one SMS through Telnyx with PII-free failure logs. */
-export async function postTelnyx(env: Pick<Env, 'TELNYX_API_KEY' | 'TELNYX_FROM'>, to: string, text: string): Promise<{ ok: true } | { ok: false; status?: number }> {
+async function postTelnyx(env: Pick<Env, 'TELNYX_API_KEY' | 'TELNYX_FROM'>, to: string, text: string): Promise<{ ok: true } | { ok: false; status?: number }> {
   try {
     const response = await fetch(TELNYX_MESSAGES_URL, {
       method: 'POST',
@@ -213,7 +210,7 @@ export async function smsSignInRoute(
   url: URL,
   env: Env,
   ctx: ExecutionContext,
-  getAuth: () => ReturnType<typeof createAuth>,
+  getAuth: () => SmsAuth,
   codeFloorMs: number
 ): Promise<Response> {
   if (!smsEnabled(env)) return denied('Not found', 404);

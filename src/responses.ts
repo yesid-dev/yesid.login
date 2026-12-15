@@ -1,4 +1,4 @@
-import { PAGE_HEADERS } from './pages.ts';
+import { PAGE_HEADERS } from './pages/index.ts';
 export const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { ...PAGE_HEADERS, 'Content-Type': 'application/json' }
 });

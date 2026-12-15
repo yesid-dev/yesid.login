@@ -1,4 +1,4 @@
-import { validSlug } from '../src/sites.ts';
+import { validSlug } from '../src/sites/index.ts';
 
 const quote = (value: string) => "'" + value.replaceAll("'", "''") + "'";
 /** The Operator's own repositories share the App's account; a typo must never hand one to a Client Site. */

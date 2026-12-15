@@ -1,8 +1,7 @@
-import type { Env } from './env.ts';
+import type { Env } from '../../env.ts';
 import type { ClientSite } from './sites.ts';
-import { forward } from './github.ts';
-import { githubToken } from './relay.ts';
-import { denied } from './responses.ts';
+import { forward, githubToken } from '../../relay/index.ts';
+import { denied } from '../../responses.ts';
 
 /** The shared copy stays inside this Worker. What leaves it is for one signed-in member only. */
 const forMember = (stored: Response): Response => new Response(stored.body, {

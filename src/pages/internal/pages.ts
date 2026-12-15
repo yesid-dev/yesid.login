@@ -1,5 +1,5 @@
-import { notFoundCopy } from '../login/copy.ts';
-import { legalLabels, legalLocale, legalPage, renderLegal, escapeLegal } from '../login/legal/render.ts';
+import { notFoundCopy } from '../../../login/copy.ts';
+import { legalLabels, legalLocale, legalPage, renderLegal, escapeLegal } from '../../../login/legal/render.ts';
 
 /** Baseline for every Worker response; pages and assets may supply their own CSP. */
 export const SECURITY_HEADERS = {

@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test';
-import { checkGraphql } from '../src/guard.ts';
-import { CONTENT_FILES } from '../src/sites.ts';
+import { checkGraphql } from '../src/relay/internal/guard.ts';
+import { CONTENT_FILES } from '../src/sites/index.ts';
 const site = { owner: 'sample-owner', repo: 'sample-site', branch: 'main', contentFiles: CONTENT_FILES };
 const variables = { owner: site.owner, repo: site.repo, branch: 'main' };
 const read = (selection: string) => {

@@ -1,10 +1,9 @@
 import { z } from 'zod';
-import { deliverMail } from './alerts.ts';
-import type { Env } from './env.ts';
+import { deliverMail, emailLanguage, welcomeEmail } from '../../mail/index.ts';
+import type { Env } from '../../env.ts';
 import type { ClientSite } from './sites.ts';
 import { eligible } from './sites.ts';
-import { denied, json } from './responses.ts';
-import { emailLanguage, welcomeEmail } from './email.ts';
+import { denied, json } from '../../responses.ts';
 
 export const canManage = async (db: D1Database, slug: string, id: string) => {
   const row = await db.prepare(`SELECT role FROM membership m WHERE site_slug = ? AND user_id = ? AND ${eligible}`).bind(slug, id).first<{ role: string }>();

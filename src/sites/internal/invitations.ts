@@ -1,6 +1,5 @@
-import { deliverMail } from './alerts.ts';
-import type { Env } from './env.ts';
-import { ownerNoticeEmail } from './email.ts';
+import { deliverMail, ownerNoticeEmail } from '../../mail/index.ts';
+import type { Env } from '../../env.ts';
 
 const NOTICES = 'SELECT site_slug, user_id FROM invitation_notice';
 

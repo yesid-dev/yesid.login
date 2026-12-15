@@ -1,12 +1,11 @@
 import { passkey } from '@better-auth/passkey';
-import { deliverMail } from './alerts.ts';
 import { betterAuth, type BetterAuthOptions } from 'better-auth';
 import { bearer, emailOTP } from 'better-auth/plugins';
-import { emailLanguage, emailTheme, passcodeEmail, type EmailLanguage, type EmailTheme } from './email.ts';
-import type { Env } from './env.ts';
+import { deliverMail, emailLanguage, emailTheme, passcodeEmail, type EmailLanguage, type EmailTheme } from '../../mail/index.ts';
+import type { Env } from '../../env.ts';
 import { hashPassword, PASSWORD_MAX, PASSWORD_MIN, verifyPassword } from './password.ts';
-import { CODE_TTL_SECONDS } from './shared.ts';
-import { hasSite } from './sites.ts';
+import { CODE_TTL_SECONDS } from '../../shared.ts';
+import { hasSite } from '../../sites/index.ts';
 import { smsSignInPlugin } from './sms.ts';
 
 export const AUTH_BASE_PATH = '/auth/api';

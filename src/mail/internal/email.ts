@@ -1,6 +1,6 @@
 import tokens from '@yesid/tokens/tokens.json';
-import type { Env } from './env.ts';
-import { defaultLocale, escapeHtml, type Locale } from './shared.ts';
+import type { Env } from '../../env.ts';
+import { defaultLocale, escapeHtml, type Locale } from '../../shared.ts';
 
 type Token = { $value?: string; value?: string };
 const palette = tokens.color as unknown as Record<'dark' | 'light' | 'brand', Record<string, Token>>;
@@ -13,7 +13,6 @@ export interface Email { subject: string; html: string; text: string }
 export interface MailPayload { to: string; subject: string; text: string; html?: string }
 export const emailLanguage = defaultLocale;
 export const emailTheme = (value: unknown): EmailTheme => value === 'light' ? 'light' : 'dark';
-export { escapeHtml };
 
 const colours = (theme: EmailTheme) => ({
   background: colour(palette[theme].background), foreground: colour(palette[theme].foreground),

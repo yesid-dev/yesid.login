@@ -8,7 +8,8 @@
   "scripts": {
     "test": "bun test tests",
     "test:e2e": "bun e2e/run.ts",
-    "check": "tsc --noEmit && svelte-check --tsconfig login/tsconfig.json",
+    "check": "tsc --noEmit && svelte-check --tsconfig login/tsconfig.json && bun run lint:boundaries",
+    "lint:boundaries": "depcruise --config .dependency-cruiser.json src login scripts",
     "copy-editor": "bun scripts/copy-editor.ts",
     "schema": "bun scripts/generate-schema.ts",
     "deploy": "bun run copy-editor && bun run build:login && bun test tests && bun run check && bun run test:e2e && wrangler deploy",
@@ -45,6 +46,7 @@
     "@sveltejs/vite-plugin-svelte": "7.3.1",
     "@tailwindcss/vite": "4.3.3",
     "@types/bun": "latest",
+    "dependency-cruiser": "18.9.1",
     "playwright-core": "1.62.0",
     "svelte-check": "4.7.7",
     "tailwindcss": "4.3.3",

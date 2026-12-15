@@ -1,15 +1,15 @@
 import { symmetricDecrypt, symmetricEncrypt } from 'better-auth/crypto';
-import type { createAuth } from './auth.ts';
 import { claimCodeCheck, keyedDigest } from './code-requests.ts';
-import type { Env } from './env.ts';
-import { confirmInvitations } from './invitations.ts';
-import { denied, json } from './responses.ts';
+import type { Env } from '../../env.ts';
+import { confirmInvitations } from '../../sites/index.ts';
+import { denied, json } from '../../responses.ts';
 import { matchStep, newRecoveryCodes, newTotpSecret, normalizeRecoveryCode, otpauthUri } from './totp.ts';
+import type { SessionAuth } from './types.ts';
 
 const MAX_FAILURES = 5;
 const LOCK_SECONDS = 15 * 60;
 /** Tells the sign-in page that the new session still owes its second step. */
-export const SECOND_STEP_HEADER = 'X-Login-Second-Factor';
+const SECOND_STEP_HEADER = 'X-Login-Second-Factor';
 
 export type TwoStep = 'off' | 'pending' | 'on';
 type Factor = { secret: string; last_step: number | null; confirmed: number; locked: number };
@@ -117,7 +117,7 @@ export async function markSecondStep(db: D1Database, response: Response): Promis
  * POST `/auth/second-factor` `{ code }` with the new session's token: an app code or a recovery code completes the
  * sign-in. Only a session that owes the step, is unbound and is under ten minutes old can use it.
  */
-export async function secondStep(request: Request, env: Env, ctx: ExecutionContext, auth: ReturnType<typeof createAuth>): Promise<Response> {
+export async function secondStep(request: Request, env: Env, ctx: ExecutionContext, auth: SessionAuth): Promise<Response> {
   if (request.method !== 'POST') return denied('Not allowed', 405);
   const token = request.headers.get('Authorization')?.match(/^Bearer ([^\s,]+)$/)?.[1];
   const session = token ? await auth.api.getSession({ headers: new Headers({ Authorization: 'Bearer ' + token }) }) : null;

@@ -2,12 +2,12 @@ import { exampleSiteSql } from '../scripts/example-fixture.ts';
 // Real Better Auth against SQLite with the real migrations, because these guarantees live in its behavior.
 import type { Database } from 'bun:sqlite';
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { createAuth, deliverCode, codeDelivery } from '../src/auth.ts';
+import { createAuth } from '../src/auth/index.ts';
+import { deliverCode, codeDelivery } from '../src/auth/internal/auth.ts';
 import type { Env } from '../src/env.ts';
-import { people } from '../src/people.ts';
-import { account } from '../src/account.ts';
+import { people, type ClientSite } from '../src/sites/index.ts';
+import { account } from '../src/auth/internal/account.ts';
 import { sameCodeFailure } from '../src/responses.ts';
-import type { ClientSite } from '../src/sites.ts';
 import { createTestDb } from './d1.ts';
 
 const site = { slug: 'a', owner: 'owner', repo: 'a', branch: 'main', label: 'Site A', installation_id: '1', contentFiles: [] } as ClientSite;
@@ -207,8 +207,7 @@ test('the public sign-in sender cannot be used for a new-address email-change co
 
 
 test('expired invitations fail every gate and a different valid site remains usable', async () => {
-  const { hasSite, isMember, sitesFor } = await import('../src/sites.ts');
-  const { canManage } = await import('../src/people.ts');
+  const { hasSite, isMember, sitesFor, canManage } = await import('../src/sites/index.ts');
   await manage('POST', '/people/members', { email: 'expired@example.test' });
   await requestCode('expired@example.test'); const valid = code;
   const { id } = db.query("SELECT id FROM user WHERE email='expired@example.test'").get() as { id: string };
@@ -277,7 +276,7 @@ test('expired invitations receive no email; renewal consumes the site hourly bud
 
 
 test('Owner notice is French and reaches the Owner, and its failure cannot undo sign-in', async () => {
-  const { confirmInvitations } = await import('../src/invitations.ts');
+  const { confirmInvitations } = await import('../src/sites/index.ts');
   db.exec("INSERT INTO user (id,name,email,emailVerified,image,createdAt,updatedAt) VALUES ('owner-user','Owner','owner@example.test',1,NULL,0,0); INSERT INTO membership(site_slug,user_id,role) VALUES ('a','owner-user','owner')");
   await manage('POST','/people/members',{email:'notice@example.test'});
   await requestCode('notice@example.test'); expect((await signIn('notice@example.test',code)).status).toBe(200);
@@ -293,7 +292,7 @@ test('Owner notice is French and reaches the Owner, and its failure cannot undo 
 });
 
 test('an Owner alert that fails is kept and retried, under one key, until it is accepted', async () => {
-  const { confirmInvitations, retryNotices } = await import('../src/invitations.ts');
+  const { confirmInvitations, retryNotices } = await import('../src/sites/index.ts');
   db.exec(`INSERT INTO user (id,name,email,emailVerified,createdAt,updatedAt) VALUES
     ('site-owner','O','owner@example.test',1,'2026-01-01','2026-01-01'),('person','P','person@example.test',1,'2026-01-01','2026-01-01');
     INSERT INTO membership (site_slug,user_id,role,confirmed_at) VALUES ('a','site-owner','owner',datetime('now'));
@@ -387,7 +386,7 @@ test('sign-in verification also keeps its IP budget',async()=>{
 });
 
 test('Owner notice refusal alerts without exposing the invitation',async()=>{
- const {confirmInvitations}=await import('../src/invitations.ts');
+ const {confirmInvitations}=await import('../src/sites/index.ts');
  await manage('POST','/people/members',{email:'owner-alert@example.test'});
  await requestCode('owner-alert@example.test'); await signIn('owner-alert@example.test',code);
  const user=db.query("SELECT id FROM user WHERE email='owner-alert@example.test'").get() as {id:string};

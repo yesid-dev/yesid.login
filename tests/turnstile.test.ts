@@ -3,8 +3,8 @@ import type { Database } from 'bun:sqlite';
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import type { Env } from '../src/env.ts';
 import { createHandler } from '../src/index.ts';
-import { LOGIN_HEADERS, loginHeaders } from '../src/pages.ts';
-import { hashPassword } from '../src/password.ts';
+import { LOGIN_HEADERS, loginHeaders } from '../src/pages/index.ts';
+import { hashPassword } from '../src/auth/internal/password.ts';
 import {
   TURNSTILE_ACTIONS,
   TURNSTILE_HEADER,
@@ -12,7 +12,7 @@ import {
   turnstileEnabled,
   turnstileSiteKey,
   verifyTurnstile
-} from '../src/turnstile.ts';
+} from '../src/auth/internal/turnstile.ts';
 import { createExecutionContext, createTestDb } from './d1.ts';
 
 // Cloudflare's documented dummy testing keys (used inside tests only).

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { publicHtml } from '../src/pages.ts';
+import { publicHtml } from '../src/pages/index.ts';
 import { privacy, terms, LEGAL_UPDATED, type LegalSection } from '../login/legal/copy.ts';
 import { escapeLegal, legalDate, renderLegal } from '../login/legal/render.ts';
 

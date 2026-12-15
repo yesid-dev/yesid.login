@@ -3,10 +3,10 @@ import type { Database } from 'bun:sqlite';
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { createHandler } from '../src/index.ts';
 import type { Env } from '../src/env.ts';
-import { CHALLENGE_HEADER } from '../src/passkeys.ts';
-import { hashPassword, passwordBreached, verifyPassword } from '../src/password.ts';
-import { confirmTwoStep, startTwoStep } from '../src/second-factor.ts';
-import { currentStep, totpAt } from '../src/totp.ts';
+import { CHALLENGE_HEADER } from '../src/auth/index.ts';
+import { hashPassword, passwordBreached, verifyPassword } from '../src/auth/internal/password.ts';
+import { confirmTwoStep, startTwoStep } from '../src/auth/internal/second-factor.ts';
+import { currentStep, totpAt } from '../src/auth/internal/totp.ts';
 import { createExecutionContext, createTestDb } from './d1.ts';
 import { softwarePasskey } from './webauthn.ts';
 

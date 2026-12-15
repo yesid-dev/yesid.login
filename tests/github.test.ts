@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createVerify, generateKeyPairSync } from 'node:crypto';
 import { test } from 'bun:test';
-import { appJwt, editorProfile, tokenCacheKey, withPushPermission } from '../src/github.ts';
+import { appJwt, editorProfile, tokenCacheKey, withPushPermission } from '../src/relay/internal/github.ts';
 
 const decode = (part: string) => JSON.parse(Buffer.from(part, 'base64url').toString());
 

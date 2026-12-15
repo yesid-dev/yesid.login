@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { currentStep, matchStep, newRecoveryCodes, newTotpSecret, normalizeRecoveryCode, otpauthUri, totpAt } from '../src/totp.ts';
+import { currentStep, matchStep, newRecoveryCodes, newTotpSecret, normalizeRecoveryCode, otpauthUri, totpAt } from '../src/auth/internal/totp.ts';
 
 // RFC 6238 appendix B, SHA-1 seed "12345678901234567890", truncated to six digits.
 const RFC_SECRET = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';

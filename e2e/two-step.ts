@@ -2,7 +2,7 @@ import { resolve } from 'node:path';
 import type { Browser, Page } from 'playwright-core';
 import type { Check } from './checks.ts';
 import { accountCopy, copy } from '../login/copy.ts';
-import { currentStep, totpAt } from '../src/totp.ts';
+import { currentStep, totpAt } from '../src/auth/internal/totp.ts';
 
 type Sql = (command: string) => Promise<string>;
 type RequestCode = (page: Page, query: string, email: string) => Promise<void>;
