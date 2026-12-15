@@ -29,7 +29,7 @@
     {:else if view.stage === 'leaving'}
       <p role="status">{fill(text.leaving, { app: view.app })}</p>
     {:else if view.stage === 'stopped'}
-      <p role="alert" class="message state-panel">{text[view.reason]}</p>
+      <p role="alert" class="message">{text[view.reason]}</p>
       {#if view.reason === 'sessionEnded'}<Button size="cta" onclick={() => controller.signIn(true)}>{text.signIn}</Button>
       {:else if view.reason === 'failed' || view.reason === 'rate'}<Button size="cta" variant="outline" onclick={() => void controller.load()}>{text.retry}</Button>{/if}
     {:else}
