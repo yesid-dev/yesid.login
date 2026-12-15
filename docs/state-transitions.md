@@ -31,6 +31,13 @@ These come from the code at the time of writing (Better Auth 1.7.18). A change t
 | Current-address code | one slot (`email-verification`) serves both A1 and P-4: both prove the same mailbox, so a code sent with either wording works for either, and only the latest works. Both wordings say never to share it | Better Auth, `src/email.ts` |
 | Passkey added | the current address gets a "Passkey added" notice at once (best effort, `security-notice` alert on failure) | `src/passkeys.ts` |
 | Passkeys per person | 10 | `PASSKEY_LIMIT`, trigger `passkey_cap` |
+| Second step | with two-step verification on, every new session except a passkey's starts owing an app code (trigger `session_second_factor`). Until `/auth/second-factor` accepts one, the session works nowhere: sites, bind, session, Account and the relay all answer 401. It must be finished within 10 minutes of sign-in | `migrations/0013_two_step.sql`, `sessionSite`, `src/second-factor.ts` |
+| App codes | 6 digits, 30-second steps, one step of drift either side, each step accepted once. Every check is counted before anything is compared, so 5 tries in a row, even sent at once, lock the second step for 15 minutes, for sign-in and Confirmation alike; a correct code clears the count. Each client IP may also check 30 codes an hour and 100 a day on `/auth/second-factor` and `/auth/security/confirm` | `src/totp.ts`, `checkSecondFactor`, `CODE_CHECK_IP_BUDGET` |
+| Invitations with two-step on | confirmed, and their Owner notices sent, only when the second step is passed, not on the first factor alone | triggers `confirm_invitations`, `confirm_invitations_second_step` |
+| Recovery codes | 10, shown once, kept as keyed hashes, each deleted when used; case, spaces and dashes are forgiven | `src/second-factor.ts` |
+| Confirmation with two-step on | only an app code or a recovery code confirms; a current-address code is refused, so the mailbox alone cannot undo the second step | `src/security.ts` |
+| Password | optional, 12 to 128 characters, refused when Have I Been Pwned lists it (allowed when that service is unreachable), PBKDF2-SHA256 at 100 000 iterations. Every refused password sign-in reads `400 Invalid email or password` after at least 1 second, with 10 attempts an hour and 20 a day per address. Replacing a password signs out the person's other sessions | `src/password.ts`, `src/index.ts`, `PASSWORD_BUDGET` |
+| Security notices | adding a passkey, saving a password and turning two-step verification off each send the current address a notice | `securityNoticeEmail` |
 
 The app may never tell apart what the server keeps identical: unusable codes, known and unknown addresses, and in-budget and over-budget sign-in requests.
 
@@ -233,3 +240,21 @@ Passkeys belong to the person, so one added from any site's Account signs in to 
 **P-3. Add or remove a passkey.** Account lists the person's passkeys with their date and whether they are synced. Adding or removing one needs a confirmation (P-4) less than 10 minutes old; otherwise the action first asks to confirm, then carries on with what was asked. A refusal for a missing confirmation (403) asks again. At 10 passkeys, adding says to remove one first. Closing the browser prompt during an addition adds nothing and shows no error.
 
 **P-4. Confirm it is you.** "Confirm it is you" names the current address and sends it a security code (`send-verification-otp`, `type: 'email-verification'`, `X-Login-Purpose: security`), worded as a security code, under the Account budget. The code field follows S-4 and S-6. A correct code opens the 10-minute window for this session only and runs the waiting action. Cancel closes the confirmation without sending anything more.
+
+## Two-step verification and password
+
+**T-1. Sign in with a password.** "Use my password" below the Email form adds a password field to the same form and drops the step counter; "Get a code by email instead" removes it. Signing in posts `sign-in/email` with the address and password only. A 400 shows "That email and password did not work. Check them, or get a code by email." with focus back in the password field; a 429 shows the S-12 message. Without a second step it goes to the site list (S-13).
+
+**T-2. Second step.** A sign-in reply carrying `X-Login-Second-Factor: required` (from a code, a password, or later an SMS code) goes to Second step and keeps its token in memory only. Second step asks for the 6-digit app code, with "Use a recovery code" switching the field to a recovery code. Nothing about it is stored in the browser, so a reload starts sign-in again.
+
+**T-3. Finish or leave the second step.** A correct code goes to the site list. A 400 shows "That code did not work. Use the newest code from your app, or a recovery code." tied to the field; a 429 (locked) shows the S-12 message; a 401 (more than 10 minutes, or the session ended) returns to Email with the session-ended message. "Change email address" returns to Email and forgets the unfinished session.
+
+**T-4. Passkeys skip it.** A passkey is already two factors, so P-1 never shows Second step.
+
+**W-1. Turn on two-step verification.** On Account, after P-4, "Turn on two-step verification" shows a QR code drawn on the page (never fetched from elsewhere), the key in groups of four for typing by hand, and a field for the app's first code. A wrong code keeps the setup with the S-6-style message. A correct code turns it on, signs out the person's other sessions (they never passed a second step), and shows the 10 recovery codes once, with Copy and "I have saved these codes".
+
+**W-2. While it is on.** Account says it is on and how many recovery codes are left, and offers "New recovery codes" (the old ones stop working) and "Turn off". Both need P-4, which then asks for an app code or a recovery code directly, without sending an email.
+
+**W-3. Password.** "Add a password" or "Change password" opens a new-password field (12 to 128 characters, checked before sending). Saving needs P-4. A breached password shows "This password appears in known data breaches. Choose another one." "Remove password" also needs P-4. Replacing a password signs out the person's other sessions; adding a first one does not.
+
+**W-4. Notices.** Saving a password and turning two-step verification off send the current address a notice, as adding a passkey does (P-3).

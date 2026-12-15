@@ -67,8 +67,19 @@ A sign-in method kept on the person's device or in their password manager and bo
 _Avoid_: security key, WebAuthn credential (in interface copy)
 
 **Confirmation**:
-A fresh code to the person's current address that lets one session change sign-in methods for ten minutes.
+A fresh code that lets one session change sign-in methods for ten minutes: from the person's current address, or from their authenticator app once two-step verification is on.
 _Avoid_: step-up, sudo mode, re-authentication (in interface copy)
+
+**Two-step verification**:
+An optional second step after a code or a password: a code from an authenticator app, or a one-time recovery code. A passkey needs no second step.
+_Avoid_: 2FA, MFA, TOTP (in interface copy)
+
+**Recovery code**:
+One of ten one-time codes shown once when two-step verification is turned on, for when the app is unavailable.
+_Avoid_: backup code
+
+**Password**:
+An optional sign-in method a person may add on Account. Never offered at first sign-in, and never needed.
 
 ## Content
 

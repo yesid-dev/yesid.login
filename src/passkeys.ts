@@ -44,6 +44,7 @@ async function withChallenge(auth: Auth, request: Request, body: unknown): Promi
   if (!value || value.length > 256 || !/^[\w%.~+/=-]+$/.test(value)) return undefined;
   const headers = new Headers(request.headers);
   headers.delete(CHALLENGE_HEADER);
+  headers.delete('Content-Length');
   headers.set('Cookie', `${await cookieName(auth)}=${value}`);
   headers.set('Content-Type', 'application/json');
   return new Request(new URL(request.url).origin + new URL(request.url).pathname, { method: 'POST', headers, body: JSON.stringify(body) });
@@ -87,6 +88,8 @@ export async function passkeyRoute(request: Request, subPath: string, env: Env, 
     const response = bridged ? await auth.handler(bridged) : undefined;
     const token = response?.ok ? response.headers.get('set-auth-token') : null;
     if (!response || !token) return response?.status === 429 ? response : denied('Passkey not accepted', 400);
+    // A user-verified passkey is already two factors, so this session owes no second step.
+    await env.DB.prepare('UPDATE session SET second_factor_due = NULL WHERE token = ?').bind(token.split('.')[0]).run();
     const payload = await response.json().catch(() => null) as { user?: { id?: unknown } } | null;
     if (typeof payload?.user?.id === 'string') ctx.waitUntil(confirmInvitations(env, payload.user.id));
     const reply = json({ success: true });

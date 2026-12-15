@@ -78,6 +78,16 @@ const securityNotices = {
     fr: ['Clé d’accès ajoutée', 'Une clé d’accès a été ajoutée à votre compte. Si ce n’est pas vous, connectez-vous avec un code, retirez-la sur votre page Compte et contactez la personne responsable de votre site.'],
     en: ['Passkey added', 'A passkey was added to your account. If this was not you, sign in with a code, remove it on your Account page and contact the person responsible for your site.'],
     es: ['Llave de acceso agregada', 'Se agregó una llave de acceso a tu cuenta. Si no fuiste tú, inicia sesión con un código, quítala en tu página Cuenta y contacta a la persona responsable de tu sitio.']
+  },
+  'password-set': {
+    fr: ['Mot de passe enregistré', 'Un mot de passe a été enregistré pour votre compte. Si ce n’est pas vous, connectez-vous avec un code, retirez-le sur votre page Compte et contactez la personne responsable de votre site.'],
+    en: ['Password saved', 'A password was saved for your account. If this was not you, sign in with a code, remove it on your Account page and contact the person responsible for your site.'],
+    es: ['Contraseña guardada', 'Se guardó una contraseña para tu cuenta. Si no fuiste tú, inicia sesión con un código, quítala en tu página Cuenta y contacta a la persona responsable de tu sitio.']
+  },
+  'two-step-off': {
+    fr: ['Vérification en deux étapes désactivée', 'La vérification en deux étapes a été désactivée pour votre compte. Si ce n’est pas vous, contactez la personne responsable de votre site.'],
+    en: ['Two-step verification turned off', 'Two-step verification was turned off for your account. If this was not you, contact the person responsible for your site.'],
+    es: ['Verificación en dos pasos desactivada', 'Se desactivó la verificación en dos pasos de tu cuenta. Si no fuiste tú, contacta a la persona responsable de tu sitio.']
   }
 } as const;
 export type SecurityNotice = keyof typeof securityNotices;

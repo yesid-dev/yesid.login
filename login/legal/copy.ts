@@ -26,7 +26,7 @@ export const LEGAL_CONTACT = 'contact@yesid.dev';
 export const privacy: Record<Locale, LegalPage> = {
   fr: {
     title: 'Politique de confidentialité',
-    intro: 'Cette politique explique quels renseignements personnels le service de connexion recueille, pourquoi, où ils vont et quels droits la loi québécoise vous donne sur eux. Elle vise les personnes qui modifient le site d’un client. En bref : un courriel, un code temporaire et un journal des modifications. Aucun mot de passe, aucune donnée de paiement.',
+    intro: 'Cette politique explique quels renseignements personnels le service de connexion recueille, pourquoi, où ils vont et quels droits la loi québécoise vous donne sur eux. Elle vise les personnes qui modifient le site d’un client. En bref : un courriel, un code temporaire et un journal des modifications. Aucune donnée de paiement, et aucun mot de passe à moins que vous choisissiez d’en ajouter un.',
     updatedLabel: 'Dernière mise à jour :',
     sections: [
       { id: 'who-i-am', heading: 'Qui je suis', paragraphs: ['login.yesid.dev est le service de connexion et l’éditeur de site de Yesid Fernando Otalora, qui exploite une entreprise individuelle au Québec, au Canada. Il permet aux propriétaires et aux employés de modifier le site d’un client. Cette politique ne vise pas les visiteurs du site d’un client ni les formulaires de ce site : chaque site a sa propre politique.'] },
@@ -38,6 +38,8 @@ export const privacy: Record<Locale, LegalPage> = {
         'Des codes de connexion, conservés seulement sous forme hachée.',
         'Vos sessions de connexion.',
         'Si vous ajoutez une clé d’accès : sa clé publique, sa date d’ajout et, s’il y en a un, son nom. La clé privée reste sur votre appareil ou dans votre gestionnaire de mots de passe.',
+        'Si vous activez la vérification en deux étapes : la clé secrète de votre application d’authentification, chiffrée, et vos codes de secours, conservés seulement sous forme hachée.',
+        'Si vous ajoutez un mot de passe : il est conservé seulement sous forme hachée. Pour vérifier qu’il ne figure pas dans des fuites connues, seuls les 5 premiers caractères de son empreinte sont envoyés à Have I Been Pwned; le mot de passe lui-même ne quitte jamais login.yesid.dev.',
         'Un journal de ce qui a été modifié, quand et par quel identifiant interne, ainsi que des ajouts et retraits de personnes.',
         'Des données techniques comme votre adresse IP, pour limiter les tentatives et protéger le service.'
       ], subsections: [
@@ -64,12 +66,13 @@ export const privacy: Record<Locale, LegalPage> = {
       { id: 'what-i-do-not-do', heading: 'Ce que je ne fais pas', list: [
         'Aucune vente de vos renseignements et aucun partage à des fins publicitaires.',
         'Aucune publicité et aucun suivi d’un site ou d’un appareil à l’autre.',
-        'Aucun mot de passe et aucune donnée de paiement.'
+        'Aucune donnée de paiement, et aucun mot de passe à moins que vous choisissiez d’en ajouter un.'
       ] },
       { id: 'retention', heading: 'Conservation', list: [
         'Codes de connexion : valides 5 minutes, puis supprimés au prochain nettoyage quotidien.',
         'Sessions : valides 8 heures au plus, puis supprimées au prochain nettoyage quotidien.',
         'Clés d’accès : jusqu’à ce que vous les retiriez ou que votre compte soit supprimé.',
+        'Vérification en deux étapes et mot de passe : jusqu’à ce que vous les retiriez ou que votre compte soit supprimé. Un code de secours est supprimé dès qu’il sert.',
         'Données techniques servant à limiter les tentatives, comme votre adresse IP : supprimées après 1 jour.',
         'Journaux : supprimés automatiquement par ce nettoyage une fois qu’ils ont 12 mois.',
         'Invitations non utilisées : elles expirent après 7 jours.',
@@ -88,7 +91,7 @@ export const privacy: Record<Locale, LegalPage> = {
   },
   en: {
     title: 'Privacy Policy',
-    intro: 'This policy explains what personal information the login service collects, why, where it goes and the rights Quebec law gives you over it. It covers people who edit a client’s site. The short version: an email address, a temporary code and a log of edits. No passwords and no payment data.',
+    intro: 'This policy explains what personal information the login service collects, why, where it goes and the rights Quebec law gives you over it. It covers people who edit a client’s site. The short version: an email address, a temporary code and a log of edits. No payment data, and no password unless you choose to add one.',
     updatedLabel: 'Last updated:',
     sections: [
       { id: 'who-i-am', heading: 'Who I am', paragraphs: ['login.yesid.dev is the sign-in service and site editor of Yesid Fernando Otalora, operating as a sole proprietor in Quebec, Canada. It lets Owners and Employees edit a client’s site. This policy does not cover visitors to a client’s site or that site’s forms: each site has its own policy.'] },
@@ -100,6 +103,8 @@ export const privacy: Record<Locale, LegalPage> = {
         'Sign-in codes, kept only in hashed form.',
         'Your sign-in sessions.',
         'If you add a passkey: its public key, when it was added and, if it has one, its name. The private key stays on your device or in your password manager.',
+        'If you turn on two-step verification: your authenticator app’s secret key, encrypted, and your recovery codes, kept only in hashed form.',
+        'If you add a password: it is kept only in hashed form. To check it against known breaches, only the first 5 characters of its hash are sent to Have I Been Pwned; the password itself never leaves login.yesid.dev.',
         'A log of what was edited, when and by which internal ID, and of people being added and removed.',
         'Technical data such as your IP address, to limit attempts and protect the service.'
       ], subsections: [
@@ -126,12 +131,13 @@ export const privacy: Record<Locale, LegalPage> = {
       { id: 'what-i-do-not-do', heading: 'What I do not do', list: [
         'No selling of your information and no sharing it for advertising.',
         'No advertising, and no tracking across sites or devices.',
-        'No passwords and no payment data.'
+        'No payment data, and no password unless you choose to add one.'
       ] },
       { id: 'retention', heading: 'Retention', list: [
         'Sign-in codes: valid for 5 minutes, then deleted by the next daily cleanup.',
         'Sessions: valid for 8 hours at most, then deleted by the next daily cleanup.',
         'Passkeys: until you remove them or your account is deleted.',
+        'Two-step verification and password: until you remove them or your account is deleted. A recovery code is deleted as soon as it is used.',
         'Technical data used to limit attempts, such as your IP address: deleted after 1 day.',
         'Logs: deleted automatically by the same cleanup once they are 12 months old.',
         'Unused invitations: they expire after 7 days.',
@@ -150,7 +156,7 @@ export const privacy: Record<Locale, LegalPage> = {
   },
   es: {
     title: 'Política de privacidad',
-    intro: 'Esta política explica qué información personal recopila el servicio de inicio de sesión, por qué, a dónde va y qué derechos le da la ley de Quebec sobre ella. Se aplica a las personas que editan el sitio de un cliente. En resumen: un correo electrónico, un código temporal y un registro de ediciones. Sin contraseñas ni datos de pago.',
+    intro: 'Esta política explica qué información personal recopila el servicio de inicio de sesión, por qué, a dónde va y qué derechos le da la ley de Quebec sobre ella. Se aplica a las personas que editan el sitio de un cliente. En resumen: un correo electrónico, un código temporal y un registro de ediciones. Sin datos de pago, y sin contraseña a menos que decida agregar una.',
     updatedLabel: 'Última actualización:',
     sections: [
       { id: 'who-i-am', heading: 'Quién soy', paragraphs: ['login.yesid.dev es el servicio de inicio de sesión y el editor de sitios de Yesid Fernando Otalora, quien opera una empresa individual en Quebec, Canadá. Permite a los propietarios y empleados editar el sitio de un cliente. Esta política no cubre a los visitantes del sitio de un cliente ni los formularios de ese sitio: cada sitio tiene su propia política.'] },
@@ -162,6 +168,8 @@ export const privacy: Record<Locale, LegalPage> = {
         'Códigos de inicio de sesión, guardados solo en forma de hash.',
         'Sus sesiones.',
         'Si agrega una llave de acceso: su clave pública, cuándo se agregó y, si tiene uno, su nombre. La clave privada se queda en su dispositivo o en su gestor de contraseñas.',
+        'Si activa la verificación en dos pasos: la clave secreta de su aplicación de autenticación, cifrada, y sus códigos de recuperación, guardados solo en forma de hash.',
+        'Si agrega una contraseña: se guarda solo en forma de hash. Para comprobar que no aparece en filtraciones conocidas, solo se envían a Have I Been Pwned los 5 primeros caracteres de su hash; la contraseña misma nunca sale de login.yesid.dev.',
         'Un registro de qué se editó, cuándo y con qué identificador interno, y de las personas añadidas y quitadas.',
         'Datos técnicos como su dirección IP, para limitar los intentos y proteger el servicio.'
       ], subsections: [
@@ -188,12 +196,13 @@ export const privacy: Record<Locale, LegalPage> = {
       { id: 'what-i-do-not-do', heading: 'Lo que no hago', list: [
         'Sin venta de su información y sin compartirla con fines publicitarios.',
         'Sin publicidad y sin rastreo entre sitios o dispositivos.',
-        'Sin contraseñas y sin datos de pago.'
+        'Sin datos de pago, y sin contraseña a menos que decida agregar una.'
       ] },
       { id: 'retention', heading: 'Conservación', list: [
         'Códigos de inicio de sesión: válidos durante 5 minutos, luego se eliminan en la siguiente limpieza diaria.',
         'Sesiones: válidas 8 horas como máximo, luego se eliminan en la siguiente limpieza diaria.',
         'Llaves de acceso: hasta que las quite o se elimine su cuenta.',
+        'Verificación en dos pasos y contraseña: hasta que las quite o se elimine su cuenta. Un código de recuperación se elimina en cuanto se usa.',
         'Datos técnicos usados para limitar los intentos, como su dirección IP: se eliminan después de 1 día.',
         'Registros: esa limpieza los elimina automáticamente cuando cumplen 12 meses.',
         'Invitaciones sin usar: vencen después de 7 días.',
@@ -218,7 +227,7 @@ export const terms: Record<Locale, LegalPage> = {
     intro: 'Ces conditions s’appliquent au service de connexion et à l’éditeur de site offerts à login.yesid.dev, exploités par Yesid Fernando Otalora, travailleur autonome au Québec, Canada. En vous connectant, vous les acceptez.',
     updatedLabel: 'Dernière mise à jour :',
     sections: [
-      { id: 'what-this-service-is', heading: 'Ce qu’est ce service', paragraphs: ['Il permet aux personnes autorisées de modifier le contenu du site d’un client, sans mot de passe. Toute entente sur la création ou l’entretien d’un site est distincte et l’emporte sur ces conditions en cas de contradiction.'] },
+      { id: 'what-this-service-is', heading: 'Ce qu’est ce service', paragraphs: ['Il permet aux personnes autorisées de modifier le contenu du site d’un client. Toute entente sur la création ou l’entretien d’un site est distincte et l’emporte sur ces conditions en cas de contradiction.'] },
       { id: 'who-can-use-it', heading: 'Qui peut l’utiliser', paragraphs: ['Seules les personnes ajoutées par le propriétaire du site, ou par moi, peuvent se connecter. Le propriétaire décide qui a accès à son site et il est responsable des personnes qu’il ajoute.'] },
       { id: 'your-access', heading: 'Votre accès', list: [
         'Votre code est personnel. Ne le partagez avec personne.',
@@ -245,7 +254,7 @@ export const terms: Record<Locale, LegalPage> = {
     intro: 'These terms apply to the login service and site editor at login.yesid.dev, run by Yesid Fernando Otalora, a sole proprietor in Quebec, Canada. By signing in, you accept them.',
     updatedLabel: 'Last updated:',
     sections: [
-      { id: 'what-this-service-is', heading: 'What this service is', paragraphs: ['It lets authorized people edit the content of a client’s site, without a password. Any agreement about building or maintaining a site is separate, and it prevails over these terms if they conflict.'] },
+      { id: 'what-this-service-is', heading: 'What this service is', paragraphs: ['It lets authorized people edit the content of a client’s site. Any agreement about building or maintaining a site is separate, and it prevails over these terms if they conflict.'] },
       { id: 'who-can-use-it', heading: 'Who can use it', paragraphs: ['Only people added by the site’s Owner, or by me, can sign in. The Owner decides who has access to their site and is responsible for the people they add.'] },
       { id: 'your-access', heading: 'Your access', list: [
         'Your code is personal. Do not share it with anyone.',
@@ -272,7 +281,7 @@ export const terms: Record<Locale, LegalPage> = {
     intro: 'Estas condiciones se aplican al servicio de inicio de sesión y al editor de sitios de login.yesid.dev, operados por Yesid Fernando Otalora, trabajador independiente en Quebec, Canadá. Al iniciar sesión, usted las acepta.',
     updatedLabel: 'Última actualización:',
     sections: [
-      { id: 'what-this-service-is', heading: 'Qué es este servicio', paragraphs: ['Permite a las personas autorizadas editar el contenido del sitio de un cliente, sin contraseña. Cualquier acuerdo sobre la creación o el mantenimiento de un sitio es independiente y prevalece sobre estas condiciones en caso de contradicción.'] },
+      { id: 'what-this-service-is', heading: 'Qué es este servicio', paragraphs: ['Permite a las personas autorizadas editar el contenido del sitio de un cliente. Cualquier acuerdo sobre la creación o el mantenimiento de un sitio es independiente y prevalece sobre estas condiciones en caso de contradicción.'] },
       { id: 'who-can-use-it', heading: 'Quién puede usarlo', paragraphs: ['Solo pueden iniciar sesión las personas añadidas por el propietario del sitio o por mí. El propietario decide quién tiene acceso a su sitio y es responsable de las personas que añade.'] },
       { id: 'your-access', heading: 'Su acceso', list: [
         'Su código es personal. No lo comparta con nadie.',
