@@ -23,20 +23,21 @@
     if (changed && value.step !== 'enter' && value.step !== 'loadingSites') void tick().then(() => value.step === 'sitesFailure' ? messageElement?.focus() : heading?.focus());
   });
 
-  let view = $state<State>(controller.state), email = $state(controller.state.email), code = $state('');
+  let view = $state<State>(controller.state), email = $state(controller.state.email), phone = $state(''), code = $state('');
   let messageElement = $state<HTMLParagraphElement>(), heading = $state<HTMLHeadingElement>();
-  let codeInput = $state<HTMLInputElement | null>(null), emailInput = $state<HTMLInputElement | null>(null), resendButton = $state<HTMLButtonElement | null>(null);
-  // Known before the first paint, so the passkey choice never appears late or moves the form.
+  let codeInput = $state<HTMLInputElement | null>(null), emailInput = $state<HTMLInputElement | null>(null), phoneInput = $state<HTMLInputElement | null>(null), resendButton = $state<HTMLButtonElement | null>(null);
+  // Known before the first paint, so neither the passkey nor the SMS choice ever appears late or moves the form.
   const passkeys = passkeysAvailable();
+  const sms = typeof document !== 'undefined' && document.documentElement.dataset.sms === 'on';
   let autofill = false;
-  let passwordMode = $state(false), password = $state(''), recovery = $state(false), secondCode = $state('');
+  let askMode = $state<'email' | 'password' | 'sms'>('email'), password = $state(''), recovery = $state(false), secondCode = $state('');
   let passwordInput = $state<HTMLInputElement | null>(null), secondInput = $state<HTMLInputElement | null>(null);
 
-  const screenTitle = $derived(view.step === 'second' ? text.secondTitle : view.step === 'enter' ? text.codeTitle : view.step === 'opening' ? view.message === 'connected' ? text.connected : text.openingEditor : view.step === 'loadingSites' ? text.loadingSites : view.step === 'sitesFailure' ? text.sitesError : view.step === 'sites' ? view.empty ? text.empty : view.switching ? text.switchWebsites : text.choose : text.title);
-  const fieldMessage = $derived(view.expired ? text.expired : view.message === 'format' || view.message === 'invalid' || view.message === 'secondInvalid' ? text[view.message] : '');
-  const statusMessage = $derived(view.message === 'rate' ? throttleMessage(locale, view.retryMinutes) : view.message && !['neutral', 'format', 'invalid', 'secondInvalid', 'empty', 'connected', 'reopen', 'openingEditor', 'handoverFailed'].includes(view.message) ? text[view.message] : '');
+  const screenTitle = $derived(view.step === 'second' ? text.secondTitle : view.step === 'enter' ? view.channel === 'sms' ? text.smsCodeTitle : text.codeTitle : view.step === 'opening' ? view.message === 'connected' ? text.connected : text.openingEditor : view.step === 'loadingSites' ? text.loadingSites : view.step === 'sitesFailure' ? text.sitesError : view.step === 'sites' ? view.empty ? text.empty : view.switching ? text.switchWebsites : text.choose : text.title);
+  const fieldMessage = $derived(view.expired ? text.expired : view.message === 'format' || view.message === 'invalid' || view.message === 'secondInvalid' || view.message === 'smsFormat' || view.message === 'smsInvalid' || view.message === 'phoneInvalid' ? text[view.message] : '');
+  const statusMessage = $derived(view.message === 'rate' ? throttleMessage(locale, view.retryMinutes) : view.message && !['neutral', 'smsNeutral', 'format', 'smsFormat', 'invalid', 'smsInvalid', 'phoneInvalid', 'secondInvalid', 'empty', 'connected', 'reopen', 'openingEditor', 'handoverFailed'].includes(view.message) ? text[view.message] : '');
 
-  async function back() { if (view.busy) return; code = ''; controller.back(); await tick(); emailInput?.focus(); }
+  async function back() { if (view.busy) return; code = ''; controller.back(); await tick(); (askMode === 'sms' ? phoneInput : emailInput)?.focus(); }
   /** Saved passkeys join the email field's suggestions once the person is in it, never on page load. */
   async function offerAutofill() {
     if (!passkeys || autofill || view.busy) return;
@@ -56,21 +57,39 @@
     if (!sent) { await tick(); (resending ? resendButton : emailInput)?.focus(); return; }
     email = view.email; code = ''; await tick(); codeInput?.focus({ preventScroll: true }); window.scrollTo({ top: 0 });
   }
+  async function requestSmsCode(resending = false) {
+    if (view.busy) return;
+    if (passkeys) browserWebAuthn.cancel();
+    const sent = await controller.sendSms(phone, locale, resending);
+    if (!sent) { await tick(); (resending ? resendButton : phoneInput)?.focus(); return; }
+    phone = view.phone; code = ''; await tick(); codeInput?.focus({ preventScroll: true }); window.scrollTo({ top: 0 });
+  }
   async function verify() {
     if (view.busy) return;
-    await controller.verify(email, code); await tick();
-    if (view.message === 'format' || view.message === 'invalid') { codeInput?.focus(); if (view.message === 'invalid') codeInput?.select(); }
-    else if (view.step === 'second') { secondCode = ''; secondInput?.focus(); }
+    if (view.channel === 'sms') await controller.verifySms(phone, code);
+    else await controller.verify(email, code);
+    await tick();
+    if (view.message === 'format' || view.message === 'invalid' || view.message === 'smsFormat' || view.message === 'smsInvalid') {
+      codeInput?.focus();
+      if (view.message === 'invalid' || view.message === 'smsInvalid') codeInput?.select();
+    } else if (view.step === 'second') { secondCode = ''; secondInput?.focus(); }
   }
   async function submitAsk() {
-    if (!passwordMode) return requestCode();
+    if (askMode === 'sms') return requestSmsCode();
+    if (askMode === 'email') return requestCode();
     if (view.busy) return;
     if (passkeys) browserWebAuthn.cancel();
     await controller.signInWithPassword(email, password); await tick();
     if (view.step === 'second') { password = ''; secondCode = ''; secondInput?.focus(); }
     else if (view.message === 'passwordInvalid') { passwordInput?.focus(); passwordInput?.select(); }
   }
-  async function togglePassword() { passwordMode = !passwordMode; password = ''; await tick(); (passwordMode ? passwordInput : emailInput)?.focus(); }
+  async function switchAsk(next: 'email' | 'password' | 'sms') {
+    if (next === 'sms' && !sms) return;
+    askMode = next; password = '';
+    if (view.message) controller.back();
+    await tick();
+    (next === 'password' ? passwordInput : next === 'sms' ? phoneInput : emailInput)?.focus();
+  }
   async function finishSecond() {
     await controller.secondStep(secondCode); await tick();
     if (view.message === 'secondInvalid') { secondInput?.focus(); secondInput?.select(); }
@@ -87,20 +106,39 @@
 <Chrome {locale} center>
   <main id="main" tabindex="-1">
     {#if view.step !== 'loadingSites' && view.step !== 'sitesFailure'}<h1 tabindex="-1" bind:this={heading}>{screenTitle}</h1>{/if}
-    {#if view.step === 'ask' || view.step === 'enter'}{#if !passwordMode || view.step === 'enter'}<p class="task-step">{view.step === 'ask' ? text.step1 : text.step2}</p>{/if}<p class="lead">{view.step === 'enter' ? text.codeLead.replace('{email}', view.email) : text.lead}</p>{/if}
+    {#if view.step === 'ask' || view.step === 'enter'}{#if askMode !== 'password' || view.step === 'enter'}<p class="task-step">{view.step === 'ask' ? text.step1 : text.step2}</p>{/if}<p class="lead">{view.step === 'enter' ? (view.channel === 'sms' ? text.smsCodeLead.replace('{phone}', view.phone) : text.codeLead.replace('{email}', view.email)) : askMode === 'sms' ? text.phoneLead : text.lead}</p>{/if}
     {#if view.step === 'ask'}
       <Card edge="neutral" textSize="inherit" class="form-card"><form onsubmit={event => { event.preventDefault(); void submitAsk(); }}>
-        <label for="email">{text.email}</label>
-        <Input id="email" name="email" type="email" textSize="body" autocapitalize="none" autocorrect="off" spellcheck={false} autocomplete={passkeys ? 'email webauthn' : 'email'} required bind:value={email} bind:ref={emailInput} onfocus={() => void offerAutofill()} />
-        {#if passwordMode}
-          <label for="password">{text.password}</label>
-          <Input id="password" name="password" type="password" textSize="body" autocomplete="current-password" required maxlength={128} bind:value={password} bind:ref={passwordInput} />
+        {#if askMode === 'sms'}
+          <label for="phone">{text.phone}</label>
+          <Input id="phone" name="phone" type="tel" textSize="body" inputmode="tel" autocomplete="tel" required aria-describedby={fieldMessage ? 'phone-hint phone-error' : 'phone-hint'} invalid={Boolean(fieldMessage)} bind:value={phone} bind:ref={phoneInput} />
+          <p id="phone-hint" class="field-hint">{text.phoneHint}</p>
+          {#if fieldMessage}<p id="phone-error" role="alert">{fieldMessage}</p>{/if}
+          <Button type="submit" size="cta" disabled={view.busy}>{view.busy && view.operation === 'send' ? text.requesting : text.send}</Button>
+        {:else}
+          <label for="email">{text.email}</label>
+          <Input id="email" name="email" type="email" textSize="body" autocapitalize="none" autocorrect="off" spellcheck={false} autocomplete={passkeys ? 'email webauthn' : 'email'} required bind:value={email} bind:ref={emailInput} onfocus={() => void offerAutofill()} />
+          {#if askMode === 'password'}
+            <label for="password">{text.password}</label>
+            <Input id="password" name="password" type="password" textSize="body" autocomplete="current-password" required maxlength={128} bind:value={password} bind:ref={passwordInput} />
+          {/if}
+          <Button type="submit" size="cta" disabled={view.busy}>{view.busy && (view.operation === 'send' || view.operation === 'password') ? askMode === 'password' ? text.signingIn : text.requesting : askMode === 'password' ? text.verify : text.send}</Button>
         {/if}
-        <Button type="submit" size="cta" disabled={view.busy}>{view.busy && (view.operation === 'send' || view.operation === 'password') ? passwordMode ? text.signingIn : text.requesting : passwordMode ? text.verify : text.send}</Button>
       </form>
       {#if passkeys}<div class="passkey-choice"><p>{text.or}</p><Button type="button" variant="outline" size="cta" wrap disabled={view.busy} onclick={() => void usePasskey()}>{view.busy && view.operation === 'passkey' ? text.passkeyChecking : text.passkey}</Button></div>{/if}
       </Card>
-      <div class="step-actions"><Button type="button" variant="ghost" wrap disabled={view.busy} onclick={() => void togglePassword()}>{passwordMode ? text.useCode : text.usePassword}</Button></div>
+      <div class="step-actions">
+        {#if askMode === 'email'}
+          <Button type="button" variant="ghost" wrap disabled={view.busy} onclick={() => void switchAsk('password')}>{text.usePassword}</Button>
+          {#if sms}<Button type="button" variant="ghost" wrap disabled={view.busy} onclick={() => void switchAsk('sms')}>{text.useSms}</Button>{/if}
+        {:else if askMode === 'password'}
+          <Button type="button" variant="ghost" wrap disabled={view.busy} onclick={() => void switchAsk('email')}>{text.useCode}</Button>
+          {#if sms}<Button type="button" variant="ghost" wrap disabled={view.busy} onclick={() => void switchAsk('sms')}>{text.useSms}</Button>{/if}
+        {:else}
+          <Button type="button" variant="ghost" wrap disabled={view.busy} onclick={() => void switchAsk('email')}>{text.useCode}</Button>
+          <Button type="button" variant="ghost" wrap disabled={view.busy} onclick={() => void switchAsk('password')}>{text.usePassword}</Button>
+        {/if}
+      </div>
     {:else if view.step === 'second'}
       <p class="lead">{recovery ? text.recoveryLead : text.secondLead}</p>
       <Card edge="neutral" textSize="inherit" class="form-card"><form onsubmit={event => { event.preventDefault(); void finishSecond(); }}>
@@ -118,7 +156,7 @@
         {#key view.codeAttempt}{#if fieldMessage}<p id="code-error" role="alert">{fieldMessage}</p>{/if}{/key}
         <Button id="sign-in" type="submit" size="cta" disabled={view.busy || view.expired}>{view.busy && view.operation === 'verify' ? text.checking : text.verify}</Button>
       </form></Card>
-      <div class="step-actions"><Button variant="ghost" wrap disabled={view.busy} bind:ref={resendButton} onclick={() => requestCode(true)}>{view.busy && view.operation === 'send' ? text.requesting : text.resend}</Button><Button variant="ghost" wrap disabled={view.busy} onclick={back}>{text.change}</Button></div>
+      <div class="step-actions"><Button variant="ghost" wrap disabled={view.busy} bind:ref={resendButton} onclick={() => view.channel === 'sms' ? requestSmsCode(true) : requestCode(true)}>{view.busy && view.operation === 'send' ? text.requesting : text.resend}</Button><Button variant="ghost" wrap disabled={view.busy} onclick={back}>{view.channel === 'sms' ? text.changePhone : text.change}</Button></div>
     {:else if view.step === 'loadingSites'}
       <p role="status">{view.opening ? text.openingSite.replace('{site}', view.sites.find(site => site.slug === view.opening)?.label ?? '') : text.loadingSites}</p>
     {:else if view.step === 'opening'}

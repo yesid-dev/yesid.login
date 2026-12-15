@@ -29,6 +29,16 @@ const fr = {
   secondTitle: 'Vérification en deux étapes', secondLead: 'Entrez le code à 6 chiffres de votre application d’authentification.', recoveryLead: 'Entrez un de vos codes de secours. Chacun ne fonctionne qu’une fois.',
   secondCode: 'Code de l’application', recoveryCode: 'Code de secours', useRecovery: 'Utiliser un code de secours', useApp: 'Utiliser le code de l’application',
   secondInvalid: 'Ce code n’a pas fonctionné. Utilisez le code le plus récent de votre application ou un code de secours.',
+  useSms: 'Recevoir un code par texto', phone: 'Numéro de téléphone',
+  phoneLead: 'Utilisez le numéro nord-américain (+1) lié à votre compte. Nous vous enverrons un code à 6 chiffres par texto.',
+  phoneHint: 'Numéros nord-américains (+1) uniquement.', phoneInvalid: 'Entrez un numéro de téléphone nord-américain valide (+1).',
+  smsCodeTitle: 'Entrez le code reçu par texto',
+  smsCodeLead: 'Si {phone} a accès à un site, un code y a été envoyé. Il est valide pendant 5 minutes.',
+  smsNeutral: 'Si ce numéro a accès, un code vient d’être envoyé.',
+  smsResent: 'Demande reçue. Vérifiez vos textos. Utilisez le dernier code.',
+  smsInvalid: 'Ce code n’a pas fonctionné. Vérifiez le dernier texto ou demandez un autre code.',
+  smsFormat: 'Entrez le code à 6 chiffres reçu par texto. Vous pouvez le coller.',
+  changePhone: 'Changer de numéro de téléphone',
 };
 type Copy = Record<keyof typeof fr, string>;
 export const copy: Record<Locale, Copy> = {
@@ -58,6 +68,16 @@ export const copy: Record<Locale, Copy> = {
     secondTitle: 'Two-step verification', secondLead: 'Enter the 6-digit code from your authenticator app.', recoveryLead: 'Enter one of your recovery codes. Each one works once.',
     secondCode: 'App code', recoveryCode: 'Recovery code', useRecovery: 'Use a recovery code', useApp: 'Use the app code',
     secondInvalid: 'That code did not work. Use the newest code from your app, or a recovery code.',
+    useSms: 'Get a code by text message', phone: 'Phone number',
+    phoneLead: 'Use the +1 phone number linked to your account. We will send you a 6-digit code by text message.',
+    phoneHint: 'North American (+1) numbers only.', phoneInvalid: 'Enter a valid +1 phone number.',
+    smsCodeTitle: 'Enter the code from your text message',
+    smsCodeLead: 'If {phone} has access to a site, a code has been sent there. It is valid for 5 minutes.',
+    smsNeutral: 'If this number has access, a code has just been sent.',
+    smsResent: 'Request received. Check your text messages. Use the latest code.',
+    smsInvalid: 'That code did not work. Check the latest text message, or request another code.',
+    smsFormat: 'Enter the 6-digit code from the text message. You can paste it.',
+    changePhone: 'Change phone number',
   },
   es: {
     switchSite: 'Cerrar sesión y continuar', switchWebsites: 'Cambiar de sitio', switchNotice: 'Para cambiar de sitio, cierra sesión e inicia sesión de nuevo con un código nuevo.',
@@ -84,6 +104,16 @@ export const copy: Record<Locale, Copy> = {
     secondTitle: 'Verificación en dos pasos', secondLead: 'Escribe el código de 6 dígitos de tu aplicación de autenticación.', recoveryLead: 'Escribe uno de tus códigos de recuperación. Cada uno funciona una sola vez.',
     secondCode: 'Código de la aplicación', recoveryCode: 'Código de recuperación', useRecovery: 'Usar un código de recuperación', useApp: 'Usar el código de la aplicación',
     secondInvalid: 'Ese código no funcionó. Usa el código más reciente de tu aplicación o un código de recuperación.',
+    useSms: 'Recibir un código por mensaje de texto', phone: 'Número de teléfono',
+    phoneLead: 'Usa el número +1 vinculado a tu cuenta. Te enviaremos un código de 6 dígitos por mensaje de texto.',
+    phoneHint: 'Solo números de América del Norte (+1).', phoneInvalid: 'Escribe un número de teléfono válido (+1).',
+    smsCodeTitle: 'Escribe el código del mensaje de texto',
+    smsCodeLead: 'Si {phone} tiene acceso a un sitio, se ha enviado un código a ese número. Es válido durante 5 minutos.',
+    smsNeutral: 'Si este número tiene acceso, se acaba de enviar un código.',
+    smsResent: 'Solicitud recibida. Revisa tus mensajes de texto. Usa el código más reciente.',
+    smsInvalid: 'Ese código no funcionó. Revisa el mensaje de texto más reciente o pide otro código.',
+    smsFormat: 'Escribe el código de 6 dígitos del mensaje de texto. Puedes pegarlo.',
+    changePhone: 'Cambiar el número de teléfono',
   }
 };
 export type Message = keyof typeof fr;
@@ -161,7 +191,12 @@ export const accountCopy = {
     passwordHeading: 'Mot de passe', passwordLead: 'Facultatif. Le code par courriel et les clés d’accès fonctionnent toujours.', passwordIsSet: 'Un mot de passe est enregistré.',
     passwordAdd: 'Ajouter un mot de passe', passwordChange: 'Changer le mot de passe', passwordRemove: 'Retirer le mot de passe', passwordNew: 'Nouveau mot de passe', passwordSave: 'Enregistrer le mot de passe',
     passwordHint: 'De 12 à 128 caractères. Une phrase facile à retenir fonctionne bien.', passwordLength: 'Utilisez de 12 à 128 caractères.', passwordBreached: 'Ce mot de passe figure dans des fuites de données connues. Choisissez-en un autre.',
-    passwordSaved: 'Mot de passe enregistré. Si vous en aviez déjà un, vos autres sessions sont fermées.', passwordRemoved: 'Mot de passe retiré.'
+    passwordSaved: 'Mot de passe enregistré. Si vous en aviez déjà un, vos autres sessions sont fermées.', passwordRemoved: 'Mot de passe retiré.',
+    phoneHeading: 'Téléphone', phoneLead: 'Facultatif. Ajoutez un numéro nord-américain (+1) pour recevoir des codes de connexion par texto. Le code par courriel et les clés d’accès fonctionnent toujours.',
+    phoneCurrent: 'Numéro enregistré : {phone}', phoneAdd: 'Ajouter un numéro de téléphone', phoneChange: 'Changer le numéro de téléphone',
+    phoneRemove: 'Retirer le numéro de téléphone', phoneNew: 'Numéro de téléphone', phoneSendCode: 'Envoyer un code par texto',
+    phoneCodeLead: 'Si ce numéro peut être utilisé, un code vient d’y être envoyé. Il expire dans 5 minutes.',
+    phoneSaved: 'Numéro de téléphone enregistré.', phoneRemoved: 'Numéro de téléphone retiré.'
   },
   en: {
     steps: ['New address', 'Code to current address', 'Code to new address'] as const,
@@ -190,7 +225,12 @@ export const accountCopy = {
     passwordHeading: 'Password', passwordLead: 'Optional. Email codes and passkeys always work too.', passwordIsSet: 'A password is saved.',
     passwordAdd: 'Add a password', passwordChange: 'Change password', passwordRemove: 'Remove password', passwordNew: 'New password', passwordSave: 'Save password',
     passwordHint: '12 to 128 characters. A phrase you can remember works well.', passwordLength: 'Use 12 to 128 characters.', passwordBreached: 'This password appears in known data breaches. Choose another one.',
-    passwordSaved: 'Password saved. If you had one before, your other sessions are closed.', passwordRemoved: 'Password removed.'
+    passwordSaved: 'Password saved. If you had one before, your other sessions are closed.', passwordRemoved: 'Password removed.',
+    phoneHeading: 'Phone', phoneLead: 'Optional. Add a +1 phone number to get sign-in codes by text message. Email codes and passkeys always work too.',
+    phoneCurrent: 'Saved number: {phone}', phoneAdd: 'Add a phone number', phoneChange: 'Change phone number',
+    phoneRemove: 'Remove phone number', phoneNew: 'Phone number', phoneSendCode: 'Send code by text message',
+    phoneCodeLead: 'If this number can be used, a code has just been sent there. It expires in 5 minutes.',
+    phoneSaved: 'Phone number saved.', phoneRemoved: 'Phone number removed.'
   },
   es: {
     steps: ['Nueva dirección', 'Código a la dirección actual', 'Código a la nueva dirección'] as const,
@@ -219,7 +259,12 @@ export const accountCopy = {
     passwordHeading: 'Contraseña', passwordLead: 'Opcional. El código por correo y las llaves de acceso siempre funcionan también.', passwordIsSet: 'Hay una contraseña guardada.',
     passwordAdd: 'Agregar una contraseña', passwordChange: 'Cambiar la contraseña', passwordRemove: 'Quitar la contraseña', passwordNew: 'Nueva contraseña', passwordSave: 'Guardar la contraseña',
     passwordHint: 'De 12 a 128 caracteres. Una frase fácil de recordar funciona bien.', passwordLength: 'Usa de 12 a 128 caracteres.', passwordBreached: 'Esta contraseña aparece en filtraciones de datos conocidas. Elige otra.',
-    passwordSaved: 'Contraseña guardada. Si ya tenías una, tus otras sesiones se cerraron.', passwordRemoved: 'Contraseña quitada.'
+    passwordSaved: 'Contraseña guardada. Si ya tenías una, tus otras sesiones se cerraron.', passwordRemoved: 'Contraseña quitada.',
+    phoneHeading: 'Teléfono', phoneLead: 'Opcional. Agrega un número +1 para recibir códigos de inicio de sesión por mensaje de texto. El código por correo y las llaves de acceso siempre funcionan también.',
+    phoneCurrent: 'Número guardado: {phone}', phoneAdd: 'Agregar un número de teléfono', phoneChange: 'Cambiar el número de teléfono',
+    phoneRemove: 'Quitar el número de teléfono', phoneNew: 'Número de teléfono', phoneSendCode: 'Enviar código por mensaje de texto',
+    phoneCodeLead: 'Si este número se puede usar, acabamos de enviarle un código. Vence en 5 minutos.',
+    phoneSaved: 'Número de teléfono guardado.', phoneRemoved: 'Número de teléfono quitado.'
   }
 };
 

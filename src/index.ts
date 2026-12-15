@@ -16,6 +16,7 @@ import { PASSKEY_PATHS, passkeyRoute } from './passkeys.ts';
 import { security } from './security.ts';
 import { markSecondStep, secondStep } from './second-factor.ts';
 import { PASSWORD_MAX } from './password.ts';
+import { smsEnabled, smsSignInRoute } from './sms.ts';
 
 type SessionMember = Member & { sessionId?: string; siteSlug?: string | null };
 type SessionLookup = (request: Request, env: Env, ctx: ExecutionContext) => Promise<SessionMember | undefined>;
@@ -110,17 +111,17 @@ async function authRoute(request: Request, url: URL, env: Env, ctx: ExecutionCon
 
 async function route(request: Request, url: URL, env: Env, ctx: ExecutionContext, lookup: SessionLookup | undefined, codeFloorMs: number): Promise<Response> {
   let cachedAuth: ReturnType<typeof createAuth> | undefined;
-  const getAuth: AuthFactory = () => cachedAuth ??= createAuth({ database: env.DB, origin: url.origin, secret: env.BETTER_AUTH_SECRET, sendCode: codeDelivery(request, env, ctx) });
+  const getAuth: AuthFactory = () => cachedAuth ??= createAuth({ database: env.DB, origin: url.origin, secret: env.BETTER_AUTH_SECRET, sendCode: codeDelivery(request, env, ctx), smsDb: env.DB });
   const resolveMember = () => lookup ? lookup(request, env, ctx) : lookupMember(request, env, getAuth);
   const authResponse = await authRoute(request, url, env, ctx, resolveMember, getAuth, !lookup, codeFloorMs);
   if (authResponse) return withoutSetCookie(authResponse);
 
-  const path = url.pathname, lang = url.searchParams.get('lang');
+  const path = url.pathname, lang = url.searchParams.get('lang'), sms = smsEnabled(env);
   if (path === '/legal/privacy' || path === '/legal/terms') return page(publicHtml(path === '/legal/privacy' ? 'privacy' : 'terms', lang), 'text/html; charset=utf-8', LOGIN_HEADERS);
   if (path === ANALYTICS_ENDPOINT) return relayAnalytics(request);
   // The first published addresses, in case they were shared.
   if (path === '/privacy' || path === '/terms') return Response.redirect(`${url.origin}/legal${path}${url.search}`, 301);
-  if (path === '/auth/popup' || path === '/') return page(homeHtml(lang), 'text/html; charset=utf-8', LOGIN_HEADERS);
+  if (path === '/auth/popup' || path === '/') return page(homeHtml(lang, false, sms), 'text/html; charset=utf-8', LOGIN_HEADERS);
   if (path === '/account') {
     // The browser must load a public shell to supply its localStorage bearer.
     if (!request.headers.has('Authorization')) return page(homeHtml(lang), 'text/html; charset=utf-8', LOGIN_HEADERS);
@@ -141,12 +142,15 @@ async function route(request: Request, url: URL, env: Env, ctx: ExecutionContext
     await env.DB.prepare('UPDATE session SET site_slug = ? WHERE id = ? AND site_slug IS NULL').bind(slug, member.sessionId).run();
     return (await sessionSite(env.DB, member.sessionId))?.site_slug === slug ? json({ success: true }) : denied('Not allowed', 403);
   }
+  if (path === '/auth/sms/send' || path === '/auth/sms/sign-in') return smsSignInRoute(request, url, env, ctx, getAuth, codeFloorMs);
   if (path === '/auth/second-factor') return secondStep(request, env, ctx, getAuth());
   if (path === '/auth/security' || path.startsWith('/auth/security/')) {
+    const suffix = path.slice('/auth/security'.length);
+    if ((suffix === '/phone' || suffix === '/phone/confirm') && !sms) return denied('Not found', 404);
     const member = await resolveMember();
     if (!member) return denied('Sign in required', 401);
     if (!member.siteSlug || !member.sessionId) return denied('Not allowed', 403);
-    return security(request, env, ctx, getAuth(), { id: member.id, email: member.email, sessionId: member.sessionId, siteSlug: member.siteSlug }, path.slice('/auth/security'.length));
+    return security(request, env, ctx, getAuth(), { id: member.id, email: member.email, sessionId: member.sessionId, siteSlug: member.siteSlug }, suffix);
   }
   if (path === '/auth/sites') {
     if (request.method !== 'GET') return denied('Not allowed', 405);

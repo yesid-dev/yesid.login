@@ -15,7 +15,7 @@ const count = (db: Database, table: string) => (db.query(`SELECT count(*) AS n F
 
 test('a retired site row goes once retention has cleared its logs, and its slug stays retired', async () => {
   const { db, d1, close } = fixture();
-  db.exec(`INSERT INTO user VALUES ('u','U','u@example.test',1,NULL,0,0);
+  db.exec(`INSERT INTO user (id,name,email,emailVerified,image,createdAt,updatedAt) VALUES ('u','U','u@example.test',1,NULL,0,0);
     INSERT INTO edit_log (editor_id,repository,branch,paths,site_slug,created_at) VALUES ('u','example-owner/example-site','main','[]','example','2025-11-07 11:59:59');
     INSERT INTO people_log (site_slug,actor_id,action,target_id,created_at) VALUES ('example','u','add','u','2026-01-01 00:00:00')`);
   db.exec("UPDATE site SET retired_at = '2026-02-01 00:00:00' WHERE slug = 'example'");
@@ -45,22 +45,24 @@ test('retention respects the exact 12 month instant in SQLite and ISO formats', 
 
 test('expired dates normalize for both auth tables; numeric budgets use seconds and milliseconds', async () => {
   const { db, d1, close } = fixture();
-  db.exec("INSERT INTO user VALUES ('member','M','m@example.test',1,NULL,0,0); INSERT INTO membership(site_slug,user_id,role) VALUES ('example','member','owner')");
+  db.exec("INSERT INTO user (id,name,email,emailVerified,image,createdAt,updatedAt) VALUES ('member','M','m@example.test',1,NULL,0,0); INSERT INTO membership(site_slug,user_id,role) VALUES ('example','member','owner')");
   for (const [index, date] of ['2026-11-07 11:59:59', '2026-11-07T11:59:59Z', now, '2026-11-07T13:00:01+01:00'].entries()) {
     db.exec(`INSERT INTO session (id,expiresAt,token,createdAt,updatedAt,ipAddress,userAgent,userId) VALUES ('s${index}','${date}','t${index}',0,0,NULL,NULL,'member'); INSERT INTO verification VALUES ('v${index}','i','hash','${date}',0,0)`);
   }
   db.exec("INSERT INTO email_change_budget(user_id,started_at) VALUES ('member',unixepoch('2026-11-06 11:59:59')),('member',unixepoch('2026-11-06T12:00:00Z'))");
   db.exec("INSERT INTO rateLimit VALUES ('old','old',1,unixepoch('2026-11-06 12:59:59')*1000),('boundary','boundary',1,unixepoch('2026-11-06T13:00:00Z')*1000)");
   db.exec("INSERT INTO code_budget(key,started_at) VALUES ('k',unixepoch('2026-11-06 11:59:59')),('k',unixepoch('2026-11-06T12:00:00Z'))");
+  db.exec("INSERT INTO sms_code(key,user_id,code_digest,attempts,expires_at) VALUES ('old','member','d1',0,unixepoch('2026-11-07 11:59:59')),('boundary','member','d2',0,unixepoch('2026-11-07T12:00:00Z')),('live','member','d3',0,unixepoch('2026-11-07T12:00:01Z'))");
+  db.exec("INSERT INTO sms_budget(bucket,key,started_at) VALUES ('phone-send','k',unixepoch('2026-11-06 11:59:59')),('phone-send','k',unixepoch('2026-11-06T12:00:00Z'))");
   await retain(d1, now);
-  for (const table of ['session', 'verification', 'email_change_budget', 'rateLimit', 'code_budget']) expect(count(db, table)).toBe(1);
+  for (const table of ['session', 'verification', 'email_change_budget', 'rateLimit', 'code_budget', 'sms_code', 'sms_budget']) expect(count(db, table)).toBe(1);
   expect(count(db, 'user')).toBe(1);
   close();
 });
 
 test('removed people survive actor and target logs, members and notices survive, orphans cascade safely', async () => {
   const { db, d1, close } = fixture();
-  for (const id of ['member', 'actor', 'target', 'editor', 'no-logs', 'old-logs']) db.exec(`INSERT INTO user VALUES ('${id}','Name','${id}@example.test',1,NULL,0,0)`);
+  for (const id of ['member', 'actor', 'target', 'editor', 'no-logs', 'old-logs']) db.exec(`INSERT INTO user (id,name,email,emailVerified,image,createdAt,updatedAt) VALUES ('${id}','Name','${id}@example.test',1,NULL,0,0)`);
   db.exec("INSERT INTO membership(site_slug,user_id,role) VALUES ('example','member','employee'); INSERT INTO invitation_notice VALUES ('example','member')");
   db.exec("INSERT INTO people_log(site_slug,actor_id,action,target_id,created_at) VALUES ('example','actor','remove','target','2026-11-01 00:00:00')");
   db.exec("INSERT INTO edit_log(editor_id,repository,branch,paths,created_at) VALUES ('old-logs','repo','main','[]','2025-11-07T11:59:59Z')");

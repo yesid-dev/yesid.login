@@ -7,4 +7,8 @@ export interface Env {
   RESEND_API_KEY: string;
   ALERT_EMAIL: string;
   EMAIL_FROM: string;
+  SMS_SIGN_IN?: string;
+  TELNYX_API_KEY?: string;
+  TELNYX_FROM?: string;
+  SMS_DAILY_CAP?: string;
 }

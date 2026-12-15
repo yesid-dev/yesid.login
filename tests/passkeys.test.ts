@@ -58,7 +58,7 @@ async function passkeySignIn(key: Awaited<ReturnType<typeof softwarePasskey>>, o
 beforeEach(() => {
   mail = [];
   ({ db, d1 } = createTestDb());
-  db.exec(`INSERT INTO user VALUES ('member','M','member@example.test',1,NULL,0,0);
+  db.exec(`INSERT INTO user (id,name,email,emailVerified,image,createdAt,updatedAt) VALUES ('member','M','member@example.test',1,NULL,0,0);
     INSERT INTO site (slug,owner,repo,branch,label,installation_id) VALUES ('a','owner','a','main','Site A','fake-a');
     INSERT INTO membership (site_slug,user_id,role) VALUES ('a','member','owner')`);
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
@@ -158,7 +158,7 @@ test('security changes need a bound session and a live confirmation, and only to
   expect(body.confirmedFor).toBeGreaterThan(500);
   expect(JSON.stringify(body)).not.toContain('publicKey');
 
-  db.exec(`INSERT INTO user VALUES ('other','O','other@example.test',1,NULL,0,0);
+  db.exec(`INSERT INTO user (id,name,email,emailVerified,image,createdAt,updatedAt) VALUES ('other','O','other@example.test',1,NULL,0,0);
     INSERT INTO passkey (id,"publicKey","userId","credentialID",counter,"deviceType","backedUp") VALUES ('theirs','k','other','c',0,'singleDevice',0)`);
   expect((await call('/auth/security/passkeys/theirs', { token, method: 'DELETE' })).status).toBe(404);
   db.exec('UPDATE session SET elevated_until = unixepoch() - 1');

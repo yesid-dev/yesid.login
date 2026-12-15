@@ -7,6 +7,7 @@ import type { Env } from './env.ts';
 import { hashPassword, PASSWORD_MAX, PASSWORD_MIN, verifyPassword } from './password.ts';
 import { CODE_TTL_SECONDS } from './shared.ts';
 import { hasSite } from './sites.ts';
+import { smsSignInPlugin } from './sms.ts';
 
 export const AUTH_BASE_PATH = '/auth/api';
 
@@ -20,13 +21,14 @@ interface AuthInput {
   origin: string;
   secret: string;
   sendCode: SendCode;
+  smsDb?: D1Database;
 }
 
 /**
  * Only people already in the database can sign in: by a short-lived hashed code, a passkey, or a password they chose
  * to add. These settings are not Better Auth's defaults: by default it stores codes in plain text and signs up strangers.
  */
-export const authOptions = ({ database, origin, secret, sendCode }: AuthInput): BetterAuthOptions => ({
+export const authOptions = ({ database, origin, secret, sendCode, smsDb }: AuthInput) => ({
   database,
   secret,
   baseURL: origin,
@@ -82,9 +84,10 @@ export const authOptions = ({ database, origin, secret, sendCode }: AuthInput): 
       rpName: 'yesid.dev',
       origin,
       authenticatorSelection: { residentKey: 'required', userVerification: 'required' }
-    })
+    }),
+    smsSignInPlugin(smsDb, secret)
   ]
-});
+}) satisfies BetterAuthOptions;
 
 /** Unexpected library errors still become a plain 500, as before, but only their kind reaches the logs. */
 export const createAuth = (input: AuthInput) => {

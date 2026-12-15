@@ -31,10 +31,10 @@ const HEAD_BRAND = `<meta name="description" content="${SUMMARY}"><meta name="th
 export const PRELOADED_FONTS = ['inter-latin-wght-normal.woff2', 'jetbrains-mono-latin-wght-normal.woff2'] as const;
 const FONT_PRELOADS = PRELOADED_FONTS.map(file => `<link rel="preload" href="/login/fonts/${file}" as="font" type="font/woff2" crossorigin>`).join('');
 
-interface Shell { title: string; index?: boolean; page?: string; lang?: string; content: string; startup?: boolean }
+interface Shell { title: string; index?: boolean; page?: string; lang?: string; content: string; startup?: boolean; sms?: boolean }
 /** The first paint before the app mounts, and what stays on screen if its bundle cannot load. */
-const loginShell = ({ title, index, page, lang = 'fr', content, startup }: Shell) => `<!doctype html>
-<html lang="${lang}"${startup ? ' data-login-startup' : ''}${page ? ` data-page="${page}"` : ''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+const loginShell = ({ title, index, page, lang = 'fr', content, startup, sms }: Shell) => `<!doctype html>
+<html lang="${lang}"${startup ? ' data-login-startup' : ''}${page ? ` data-page="${page}"` : ''}${sms ? ' data-sms="on"' : ''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 ${index ? '' : '<meta name="robots" content="noindex">'}<title>${title}</title>
 ${HEAD_BRAND}
 <script src="/login/boot.js"></script>
@@ -56,12 +56,12 @@ const startupCopy = {
 };
 
 /** The locale allowlist also governs the first paint, before browser preferences are available. */
-export function homeHtml(query?: unknown, missing = false) {
+export function homeHtml(query?: unknown, missing = false, sms = false) {
   const lang = legalLocale(query), text = startupCopy[lang], missingText = notFoundCopy[lang], labels = legalLabels[lang];
   const status = missing ? missingCopy[lang] : text;
   const heading = missing ? missingText.heading : text.heading;
   return loginShell({
-    title: `${heading} | yesid.dev`, lang, startup: true,
+    title: `${heading} | yesid.dev`, lang, startup: true, sms: !missing && sms,
     page: missing ? 'not-found' : undefined,
     content: `<main class="startup-state"><p class="label-station">yesid. | login</p><h1>${heading}</h1>
 ${missing ? `<p>${missingText.reason}</p><a href="/?lang=${lang}">${labels.back}</a>` : ''}

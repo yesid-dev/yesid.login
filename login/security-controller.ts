@@ -1,3 +1,4 @@
+import { normalizePhone } from '../src/phone.ts';
 import { accountCopy, copy, throttleMessage, type Locale } from './copy.ts';
 import { retryMinutes, siteKey, validTarget } from './controller.ts';
 import { addPasskey, type WebAuthnPort } from './passkey.ts';
@@ -8,15 +9,19 @@ export type TwoStep = 'off' | 'pending' | 'on';
 type Pending =
   | { kind: 'add' } | { kind: 'remove'; id: string }
   | { kind: 'twoStepStart' } | { kind: 'twoStepOff' } | { kind: 'recovery' }
-  | { kind: 'password'; password: string } | { kind: 'passwordRemove' };
+  | { kind: 'password'; password: string } | { kind: 'passwordRemove' }
+  | { kind: 'phoneSend'; phone: string } | { kind: 'phoneConfirm'; code: string } | { kind: 'phoneRemove' };
 export interface SecurityState {
   loaded: boolean; failed: boolean; busy: boolean; adding: boolean; email: string; passkeys: PasskeyRow[];
-  twoStep: TwoStep; recoveryLeft: number; password: boolean;
+  twoStep: TwoStep; recoveryLeft: number; password: boolean; sms: boolean; phone: string | null;
   /** Asking the person to confirm it is them before `pending` runs. With two-step on, the app code confirms. */
   confirm?: { stage: 'send' | 'code'; pending: Pending; fieldMessage: string; codeAttempt: number };
   /** Two-step setup in progress: the secret to scan, then the recovery codes shown once. */
   setup?: { secret: string; uri: string; fieldMessage: string; codeAttempt: number };
   recoveryCodes?: string[];
+  /** Pending SMS phone enrollment waiting for its 6-digit confirmation code. */
+  phoneSetup?: { fieldMessage: string; codeAttempt: number };
+  phoneMessage: string;
   passwordMessage: string;
   message: string;
 }
@@ -33,7 +38,7 @@ export const createSecurityController = (ports: SecurityPorts, update: (state: S
  * (a refused change asks for a confirmation again).
  */
 class SecurityController {
-  state: SecurityState = { loaded: false, failed: false, busy: false, adding: false, email: '', passkeys: [], twoStep: 'off', recoveryLeft: 0, password: false, passwordMessage: '', message: '' };
+  state: SecurityState = { loaded: false, failed: false, busy: false, adding: false, email: '', passkeys: [], twoStep: 'off', recoveryLeft: 0, password: false, sms: false, phone: null, phoneMessage: '', passwordMessage: '', message: '' };
   private token = ''; private confirmedUntil = 0;
   private now: () => number; private text: typeof accountCopy[Locale]; private common: typeof copy[Locale];
 
@@ -70,7 +75,9 @@ class SecurityController {
       passkeys: Array.isArray(data.passkeys) ? data.passkeys as PasskeyRow[] : this.state.passkeys,
       twoStep: data.twoStep === 'on' || data.twoStep === 'pending' ? data.twoStep : 'off',
       recoveryLeft: typeof data.recoveryLeft === 'number' ? data.recoveryLeft : 0,
-      password: data.password === true
+      password: data.password === true,
+      sms: data.sms === true,
+      phone: typeof data.phone === 'string' ? data.phone : null
     };
   }
 
@@ -84,13 +91,20 @@ class SecurityController {
     if (password.length < 12 || password.length > 128) { this.emit({ passwordMessage: this.text.passwordLength }); return Promise.resolve(); }
     return this.run({ kind: 'password', password });
   }
-  cancel() { if (!this.state.busy) this.emit({ confirm: undefined, setup: undefined, message: '' }); }
+  sendPhoneCode(phone: string) {
+    if (!this.state.sms) return Promise.resolve();
+    const normalized = normalizePhone(phone);
+    if (!normalized) { this.emit({ phoneMessage: this.common.phoneInvalid }); return Promise.resolve(); }
+    return this.run({ kind: 'phoneSend', phone: normalized });
+  }
+  removePhone() { return this.state.sms ? this.run({ kind: 'phoneRemove' }) : Promise.resolve(); }
+  cancel() { if (!this.state.busy) this.emit({ confirm: undefined, setup: undefined, phoneSetup: undefined, phoneMessage: '', message: '' }); }
   dismissRecovery() { this.emit({ recoveryCodes: undefined, message: '' }); }
 
   private async run(pending: Pending): Promise<void> {
     if (this.state.busy || !this.state.loaded) return;
     if (pending.kind === 'add' && !this.ports.supported) { this.emit({ message: this.text.passkeyUnsupported }); return; }
-    this.emit({ message: '', passwordMessage: '' });
+    this.emit({ message: '', passwordMessage: '', phoneMessage: '' });
     if (this.now() >= this.confirmedUntil) { this.ask(pending); return; }
     this.emit({ busy: true, adding: pending.kind === 'add' });
     try { await this.perform(pending); } finally { this.emit({ busy: false, adding: false }); }
@@ -117,11 +131,27 @@ class SecurityController {
       this.emit({ message: outcome === 'limit' ? this.text.passkeyLimit : outcome === 'rate' ? this.common.rate : this.text.passkeyFailed });
       return;
     }
+    if (pending.kind === 'phoneConfirm') {
+      const response = await this.send('/auth/security/phone/confirm', 'POST', { code: pending.code });
+      if (response === 'handled') return;
+      if (response.status === 403) { this.ask(pending); return; }
+      if (response.status === 400) {
+        const setup = this.state.phoneSetup ?? { fieldMessage: '', codeAttempt: 0 };
+        this.emit({ phoneSetup: { ...setup, codeAttempt: setup.codeAttempt + 1, fieldMessage: this.common.smsInvalid } });
+        return;
+      }
+      if (!response.ok) { this.emit({ message: this.text.changeError }); return; }
+      await this.refresh();
+      this.emit({ phoneSetup: undefined, message: this.text.phoneSaved });
+      return;
+    }
     const request = pending.kind === 'remove' ? ['/auth/security/passkeys/' + encodeURIComponent(pending.id), 'DELETE'] as const
       : pending.kind === 'twoStepStart' ? ['/auth/security/two-step', 'POST', {}] as const
       : pending.kind === 'twoStepOff' ? ['/auth/security/two-step', 'DELETE'] as const
       : pending.kind === 'recovery' ? ['/auth/security/two-step/recovery-codes', 'POST', {}] as const
       : pending.kind === 'password' ? ['/auth/security/password', 'PUT', { password: pending.password }] as const
+      : pending.kind === 'phoneSend' ? ['/auth/security/phone', 'POST', { phone: pending.phone }] as const
+      : pending.kind === 'phoneRemove' ? ['/auth/security/phone', 'DELETE'] as const
       : ['/auth/security/password', 'DELETE'] as const;
     const response = await this.send(request[0], request[1], request[2]);
     if (response === 'handled') return;
@@ -130,7 +160,15 @@ class SecurityController {
       this.emit({ passwordMessage: response.status === 422 ? this.text.passwordBreached : this.text.passwordLength });
       return;
     }
-    if (!response.ok && !(response.status === 404 && (pending.kind === 'remove' || pending.kind === 'passwordRemove'))) { this.emit({ message: this.text.changeError }); return; }
+    if (pending.kind === 'phoneSend' && response.status === 400) {
+      this.emit({ phoneMessage: this.common.phoneInvalid });
+      return;
+    }
+    if (!response.ok && !(response.status === 404 && (pending.kind === 'remove' || pending.kind === 'passwordRemove' || pending.kind === 'phoneRemove'))) { this.emit({ message: this.text.changeError }); return; }
+    if (pending.kind === 'phoneSend') {
+      this.emit({ phoneSetup: { fieldMessage: '', codeAttempt: 0 }, message: this.text.phoneCodeLead });
+      return;
+    }
     const data = await response.json().catch(() => ({})) as { secret?: unknown; uri?: unknown; recoveryCodes?: unknown };
     if (pending.kind === 'twoStepStart') {
       if (typeof data.secret !== 'string' || typeof data.uri !== 'string') { this.emit({ message: this.text.changeError }); return; }
@@ -139,8 +177,27 @@ class SecurityController {
     }
     await this.refresh();
     if (pending.kind === 'recovery' && Array.isArray(data.recoveryCodes)) { this.emit({ recoveryCodes: data.recoveryCodes as string[], message: this.text.recoveryNew }); return; }
-    const done: Partial<Record<Pending['kind'], string>> = { remove: this.text.passkeyRemoved, twoStepOff: this.text.twoStepOffDone, password: this.text.passwordSaved, passwordRemove: this.text.passwordRemoved };
+    const done: Partial<Record<Pending['kind'], string>> = { remove: this.text.passkeyRemoved, twoStepOff: this.text.twoStepOffDone, password: this.text.passwordSaved, passwordRemove: this.text.passwordRemoved, phoneRemove: this.text.phoneRemoved };
     this.emit({ message: done[pending.kind] ?? '' });
+  }
+
+  /** Confirms the 6-digit SMS enrollment code to save the phone number. */
+  async confirmPhone(code: string): Promise<'invalid' | 'done' | 'none'> {
+    const setup = this.state.phoneSetup;
+    if (this.state.busy || !setup) return 'none';
+    const normalized = normalizeCode(code), codeAttempt = setup.codeAttempt + 1;
+    if (!normalized) { this.emit({ phoneSetup: { ...setup, codeAttempt, fieldMessage: this.common.smsFormat } }); return 'invalid'; }
+    this.emit({ busy: true, message: '' });
+    try {
+      const response = await this.send('/auth/security/phone/confirm', 'POST', { code: normalized });
+      if (response === 'handled') return 'none';
+      if (response.status === 403) { this.ask({ kind: 'phoneConfirm', code: normalized }); return 'none'; }
+      if (response.status === 400) { this.emit({ phoneSetup: { ...setup, codeAttempt, fieldMessage: this.common.smsInvalid } }); return 'invalid'; }
+      if (!response.ok) { this.emit({ message: this.text.changeError }); return 'none'; }
+      await this.refresh();
+      this.emit({ phoneSetup: undefined, message: this.text.phoneSaved });
+      return 'done';
+    } finally { this.emit({ busy: false }); }
   }
 
   /** The first code from the app turns two-step verification on; the recovery codes then show once. */

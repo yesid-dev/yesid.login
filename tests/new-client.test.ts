@@ -17,7 +17,7 @@ for (const role of ['owner', 'it']) test(`onboarding SQL provisions confirmed ${
 test('missing person fails explicitly; existing person needs no internal ID', async () => {
   const db = await database();
   expect(() => db.exec(newClientSql(args))).toThrow('NOT NULL');
-  db.query('INSERT INTO user VALUES (?,?,?,0,NULL,0,0)').run('existing','Name',"o'brien@example.test");
+  db.query('INSERT INTO user (id,name,email,emailVerified,image,createdAt,updatedAt) VALUES (?,?,?,0,NULL,0,0)').run('existing','Name',"o'brien@example.test");
   db.exec(newClientSql(args));
   expect(db.query('SELECT user_id FROM membership').get()).toEqual({user_id:'existing'});
   db.close();

@@ -81,6 +81,9 @@ _Avoid_: backup code
 **Password**:
 An optional sign-in method a person may add on Account. Never offered at first sign-in, and never needed.
 
+**SMS code**:
+An optional 6-digit sign-in code sent by text message to a `+1` North American number a person adds on Account. Off until the Operator turns it on, and never needed.
+
 ## Content
 
 **Content file**:

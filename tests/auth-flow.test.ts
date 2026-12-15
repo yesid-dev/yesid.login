@@ -278,7 +278,7 @@ test('expired invitations receive no email; renewal consumes the site hourly bud
 
 test('Owner notice is French and reaches the Owner, and its failure cannot undo sign-in', async () => {
   const { confirmInvitations } = await import('../src/invitations.ts');
-  db.exec("INSERT INTO user VALUES ('owner-user','Owner','owner@example.test',1,NULL,0,0); INSERT INTO membership(site_slug,user_id,role) VALUES ('a','owner-user','owner')");
+  db.exec("INSERT INTO user (id,name,email,emailVerified,image,createdAt,updatedAt) VALUES ('owner-user','Owner','owner@example.test',1,NULL,0,0); INSERT INTO membership(site_slug,user_id,role) VALUES ('a','owner-user','owner')");
   await manage('POST','/people/members',{email:'notice@example.test'});
   await requestCode('notice@example.test'); expect((await signIn('notice@example.test',code)).status).toBe(200);
   const {id}=db.query("SELECT id FROM user WHERE email='notice@example.test'").get() as {id:string};
@@ -391,7 +391,7 @@ test('Owner notice refusal alerts without exposing the invitation',async()=>{
  await manage('POST','/people/members',{email:'owner-alert@example.test'});
  await requestCode('owner-alert@example.test'); await signIn('owner-alert@example.test',code);
  const user=db.query("SELECT id FROM user WHERE email='owner-alert@example.test'").get() as {id:string};
- db.exec("INSERT INTO user VALUES ('notice-owner','Owner','owner@example.test',1,NULL,0,0); INSERT INTO membership(site_slug,user_id,role) VALUES ('a','notice-owner','owner')");
+ db.exec("INSERT INTO user (id,name,email,emailVerified,image,createdAt,updatedAt) VALUES ('notice-owner','Owner','owner@example.test',1,NULL,0,0); INSERT INTO membership(site_slug,user_id,role) VALUES ('a','notice-owner','owner')");
  const sent:Record<string,unknown>[]=[];
  globalThis.fetch=(async(_url:unknown,init?:RequestInit)=>{const body=JSON.parse(String(init?.body));sent.push(body);return new Response('',{status:body.to==='admin@example.test'?200:503});}) as typeof fetch;
  await confirmInvitations({...env,ALERT_EMAIL:'admin@example.test'},user.id);

@@ -41,7 +41,7 @@ const lastCode = () => mail.at(-1)?.body.match(/\b\d{6}\b/)?.[0] ?? '';
 beforeEach(() => {
   sql = []; mail = []; resendStatus = 200;
   ({ db, d1 } = createTestDb({ onPrepare: text => sql.push(text) }));
-  db.exec(`INSERT INTO user VALUES ('member','M','member@example.test',1,NULL,0,0),('removed','R','removed@example.test',1,NULL,0,0);
+  db.exec(`INSERT INTO user (id,name,email,emailVerified,image,createdAt,updatedAt) VALUES ('member','M','member@example.test',1,NULL,0,0),('removed','R','removed@example.test',1,NULL,0,0);
     INSERT INTO site (slug,owner,repo,branch,label,installation_id) VALUES ('a','owner','a','main','Site A','fake-a');
     INSERT INTO membership (site_slug,user_id,role) VALUES ('a','member','owner')`);
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {

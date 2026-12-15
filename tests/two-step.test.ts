@@ -65,7 +65,7 @@ async function enable(token: string) {
 beforeEach(() => {
   mail = []; breached = new Set();
   ({ db, d1 } = createTestDb());
-  db.exec(`INSERT INTO user VALUES ('member','M','member@example.test',1,NULL,0,0);
+  db.exec(`INSERT INTO user (id,name,email,emailVerified,image,createdAt,updatedAt) VALUES ('member','M','member@example.test',1,NULL,0,0);
     INSERT INTO site (slug,owner,repo,branch,label,installation_id) VALUES ('a','owner','a','main','Site A','fake-a');
     INSERT INTO membership (site_slug,user_id,role) VALUES ('a','member','owner')`);
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
@@ -193,7 +193,7 @@ test('a password is optional, screened, confirmed, and signs in with the same re
   expect(ok.status).toBe(200);
   expect(ok.headers.get('set-auth-token')).toBeTruthy();
   expect(ok.headers.get('Location')).toBeNull();
-  db.exec(`INSERT INTO user VALUES ('codeonly','C','codeonly@example.test',1,NULL,0,0); INSERT INTO membership (site_slug,user_id,role) VALUES ('a','codeonly','it')`);
+  db.exec(`INSERT INTO user (id,name,email,emailVerified,image,createdAt,updatedAt) VALUES ('codeonly','C','codeonly@example.test',1,NULL,0,0); INSERT INTO membership (site_slug,user_id,role) VALUES ('a','codeonly','it')`);
   const refusals = new Set([
     await reply(await signIn('member@example.test', 'wrong passphrase here')),
     await reply(await signIn('absent@example.test', 'a sound long passphrase')),
@@ -250,7 +250,7 @@ test('a burst of simultaneous guesses gets no more than five tries before the lo
 test('with two-step on, invitations are confirmed and Owners told only after the second step', async () => {
   const { secret } = await enable(await signedIn());
   db.exec(`INSERT INTO site (slug,owner,repo,branch,label,installation_id) VALUES ('b','owner','b','main','Site B','fake-b');
-    INSERT INTO user VALUES ('owner-b','O','owner-b@example.test',1,NULL,0,0);
+    INSERT INTO user (id,name,email,emailVerified,image,createdAt,updatedAt) VALUES ('owner-b','O','owner-b@example.test',1,NULL,0,0);
     INSERT INTO membership (site_slug,user_id,role) VALUES ('b','owner-b','owner');
     INSERT INTO membership (site_slug,user_id,role,invited_at) VALUES ('b','member','employee',datetime('now'))`);
   const confirmed = () => db.query("SELECT confirmed_at IS NOT NULL AS confirmed FROM membership WHERE site_slug = 'b' AND user_id = 'member'").get();
@@ -272,7 +272,7 @@ test('of two simultaneous confirmations only one stores recovery codes, and a re
   expect(results.filter(Boolean)).toHaveLength(1);
   expect(db.query('SELECT count(*) AS n FROM recovery_code').get()).toEqual({ n: 10 });
 
-  db.exec("INSERT INTO user VALUES ('fresh','F','fresh@example.test',1,NULL,0,0)");
+  db.exec("INSERT INTO user (id,name,email,emailVerified,image,createdAt,updatedAt) VALUES ('fresh','F','fresh@example.test',1,NULL,0,0)");
   const old = (await startTwoStep(d1, key, 'fresh', 'fresh@example.test'))!;
   const oldCode = await totpAt(old.secret, currentStep());
   const restarted = (await startTwoStep(d1, key, 'fresh', 'fresh@example.test'))!;

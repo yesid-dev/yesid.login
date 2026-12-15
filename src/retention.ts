@@ -19,6 +19,8 @@ export function retentionStatements(db: D1Database, now: string) {
     db.prepare('DELETE FROM verification WHERE julianday(expiresAt) <= julianday(?)').bind(now),
     db.prepare("DELETE FROM email_change_budget WHERE started_at < unixepoch(?, '-1 day')").bind(now),
     db.prepare("DELETE FROM code_budget WHERE started_at < unixepoch(?, '-1 day')").bind(now),
+    db.prepare('DELETE FROM sms_code WHERE expires_at <= unixepoch(?)').bind(now),
+    db.prepare("DELETE FROM sms_budget WHERE started_at < unixepoch(?, '-1 day')").bind(now),
     ipStatement(db, now),
     // A retired site's row goes once no log refers to it; deleting it records the slug as retired for good.
     db.prepare(`DELETE FROM site WHERE retired_at IS NOT NULL
