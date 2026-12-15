@@ -3,7 +3,7 @@ import { copy } from '../login/copy.ts';
 import { createController } from '../login/controller.ts';
 import type { FetchLike, Store } from '../login/step.ts';
 import { createBrowserTurnstile, type TurnstilePort, type TurnstileTokenOutcome, type TurnstileWidgetApi } from '../login/turnstile.ts';
-import { TURNSTILE_ACTIONS, TURNSTILE_HEADER, type TurnstileAction } from '../src/turnstile.ts';
+import { TURNSTILE_ACTIONS, TURNSTILE_HEADER, type TurnstileAction } from '../src/auth/internal/turnstile.ts';
 
 const TEST_SITE_KEY = '1x00000000000000000000BB';
 const TEST_TOKEN = 'XXXX.DUMMY.TOKEN.XXXX';
