@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { afterSignIn, createConsentController, resourceSlug, type ConsentState } from '../login/oauth/consent-controller.ts';
-import { createConnectionsController, type ConnectionsState } from '../login/oauth/connections-controller.ts';
+import { createConnectionsController, siteMcpUrl, type ConnectionsState } from '../login/oauth/connections-controller.ts';
 import { connectionsCopy } from '../login/oauth/copy.ts';
 import type { FetchLike, Store } from '../login/step.ts';
 
@@ -23,6 +23,22 @@ const shown = { client: { name: 'Test App', host: 'app.example.test' }, site: { 
 test('the resource names the Site, and only this origin\'s /<slug>/mcp counts', () => {
   expect(resourceSlug(`${ORIGIN}/example/mcp`, ORIGIN)).toBe('example');
   for (const value of [null, 'https://evil.example.test/example/mcp', `${ORIGIN}/oauth/mcp`, `${ORIGIN}/example/mcp?x=1`, `${ORIGIN}/example/other`]) expect(resourceSlug(value, ORIGIN)).toBeUndefined();
+});
+
+test('siteMcpUrl builds the exact Site MCP resource URL and rejects invalid slugs or origins', () => {
+  const built = siteMcpUrl(ORIGIN, 'example');
+  expect(built).toBe(`${ORIGIN}/example/mcp`);
+  expect(resourceSlug(built ?? null, ORIGIN)).toBe('example');
+  expect(siteMcpUrl('http://127.0.0.1:8799/account?site=example', 'cafe.arona')).toBe('http://127.0.0.1:8799/cafe.arona/mcp');
+  for (const slug of ['', 'oauth', 'admin', 'login', 'Bad_Slug', '../other']) expect(siteMcpUrl(ORIGIN, slug)).toBeUndefined();
+  for (const origin of ['', 'not-a-url', 'javascript:alert(1)', 'ftp://login.test']) expect(siteMcpUrl(origin, 'example')).toBeUndefined();
+  for (const locale of ['fr', 'en', 'es'] as const) {
+    const copy = connectionsCopy[locale];
+    for (const key of ['endpointLabel', 'endpointHint', 'copyEndpoint', 'copiedEndpoint', 'copyFailed', 'helpPrompt', 'helpLink'] as const) {
+      expect(copy[key].length).toBeGreaterThan(0);
+      expect(copy[key]).not.toContain('\u2014');
+    }
+  }
 });
 
 test('without a session it goes through sign-in once, and sign-in comes back to the same request', async () => {
