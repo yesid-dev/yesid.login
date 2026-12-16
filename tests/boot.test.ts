@@ -2,23 +2,84 @@ import { test, expect } from 'bun:test';
 import { runInNewContext } from 'node:vm';
 
 const source = await Bun.file('public/editor/boot.js').text();
-async function boot(options: { token?: string; member?: boolean; expired?: boolean; role?: string; language?: string; label?: string; hash?: string; holdFrame?: boolean } = { token: 'fake' }) {
+type MockNode = {
+  tagName: string;
+  id?: string;
+  className?: string;
+  href?: string;
+  title?: string;
+  hidden?: boolean;
+  type?: string;
+  target?: string;
+  textContent?: string;
+  attributes: Record<string, string>;
+  children: MockNode[];
+  listeners: Record<string, ((event?: any) => void)[]>;
+  onclick?: () => void;
+  onload?: () => void;
+  focused?: boolean;
+  append(...elements: MockNode[]): void;
+  setAttribute(name: string, value: string): void;
+  addEventListener(name: string, callback: (event?: any) => void): void;
+  contains(target: unknown): boolean;
+  focus(): void;
+};
+function createNode(tagName: string): MockNode {
+  const node: MockNode = {
+    tagName,
+    attributes: {},
+    children: [],
+    listeners: {},
+    append(...elements: MockNode[]) { this.children.push(...elements); },
+    setAttribute(name: string, value: string) { this.attributes[name] = value; },
+    addEventListener(name: string, callback: (event?: any) => void) { (this.listeners[name] ??= []).push(callback); },
+    contains(target: unknown): boolean { return target === this || this.children.some(child => child.contains(target)); },
+    focus() { this.focused = true; }
+  };
+  return node;
+}
+function findAll(nodes: MockNode[], predicate: (node: MockNode) => boolean): MockNode[] {
+  const found: MockNode[] = [];
+  for (const node of nodes) {
+    if (predicate(node)) found.push(node);
+    found.push(...findAll(node.children, predicate));
+  }
+  return found;
+}
+function textOf(node: MockNode): string {
+  return (node.textContent ?? '') + node.children.map(textOf).join('');
+}
+async function boot(options: { token?: string; member?: boolean; expired?: boolean; role?: string; language?: string; label?: string; hash?: string; holdFrame?: boolean; theme?: 'dark' | 'light' } = { token: 'fake' }) {
   let stored: string | null = options.token ? JSON.stringify({ backendName: 'github', token: options.token }) : null;
-  const navigations: string[] = [], scripts: unknown[] = [], calls: { path: string; init?: RequestInit }[] = [];
-  const panels: any[] = [];
+  const navigations: string[] = [], scripts: MockNode[] = [], calls: { path: string; init?: RequestInit }[] = [];
+  const panels: MockNode[] = [];
   let frame = () => {};
   let timer: () => Promise<void> = async () => {};
   const listeners: Record<string, ((event?: any) => void)[]> = {};
-  const entries = new Map<string,string>();
+  const docListeners: Record<string, ((event?: any) => void)[]> = {};
+  const entries = new Map<string, string>();
   if (stored) entries.set('login.session.a', stored);
-  entries.set('login.session.b', JSON.stringify({token:'other'}));
-  entries.set('sveltia-cms.user', JSON.stringify({token:'legacy'}));
+  entries.set('login.session.b', JSON.stringify({ token: 'other' }));
+  entries.set('sveltia-cms.user', JSON.stringify({ token: 'legacy' }));
+  if (options.theme) entries.set('theme', options.theme);
+  const icons = [{ href: '/login/favicon-dark.svg' }, { href: '/login/favicon-dark.svg' }];
+  const surface = { content: '#141414' };
+  const description = { content: 'Modifiez votre site. Edit your site. Edita tu sitio.' };
   const sandbox = {
     requestAnimationFrame: (callback: () => void) => { frame = callback; if (!options.holdFrame) callback(); },
     JSON, URL, Request, Response, Headers, Date, encodeURIComponent,
     location: { pathname: '/a/', hash: options.hash ?? '', href: 'https://login.test/a/', origin: 'https://login.test', replace: (path: string) => navigations.push(path) },
-    localStorage: { getItem: (key: string) => key === 'login.language' ? options.language : entries.get(key) ?? null, setItem: (key:string,value:string) => { entries.set(key,value); }, removeItem: (key:string) => { entries.delete(key); } },
-    document: { title: 'Éditeur du site', documentElement: { lang: 'fr' }, getElementById: () => null, body: { textContent: '', append: (element: any) => { if (element.id !== 'editor-start') scripts.push(element); else panels.push(element); } }, createElement: (tagName: string) => ({ tagName, children: [] as any[], listeners: {} as Record<string, ((event?: any) => void)[]>, append(...elements: any[]) { this.children.push(...elements); }, setAttribute() {}, addEventListener(name: string, callback: (event?: any) => void) { (this.listeners[name] ??= []).push(callback); } }) },
+    localStorage: { getItem: (key: string) => key === 'login.language' ? options.language : entries.get(key) ?? null, setItem: (key: string, value: string) => { entries.set(key, value); }, removeItem: (key: string) => { entries.delete(key); } },
+    document: {
+      title: 'Éditeur du site | yesid.dev',
+      documentElement: { lang: 'fr', dataset: { theme: options.theme ?? 'dark' } as Record<string, string> },
+      getElementById: () => null,
+      querySelector: (selector: string) => selector === 'link[rel="icon"]' ? icons[0] : selector === 'meta[name="theme-color"]' ? surface : selector === 'meta[name="description"]' ? description : null,
+      querySelectorAll: (selector: string) => selector === 'link[rel="icon"]' ? icons : [],
+      addEventListener: (name: string, callback: (event?: any) => void) => { (docListeners[name] ??= []).push(callback); },
+      body: { textContent: '', append: (element: MockNode) => { if (element.id !== 'editor-start') scripts.push(element); else panels.push(element); } },
+      createElement: createNode
+    },
     setInterval: (callback: () => Promise<void>) => { timer = callback; },
     window: { addEventListener: (name: string, callback: (event?: any) => void) => { (listeners[name] ??= []).push(callback); }, fetch: async (path: string, init?: RequestInit) => {
       calls.push({ path, init });
@@ -30,20 +91,31 @@ async function boot(options: { token?: string; member?: boolean; expired?: boole
   };
   runInNewContext(source, sandbox);
   await new Promise(resolve => setTimeout(resolve, 0));
-  return { panels, frame: () => frame(), entries, sandbox, navigations, scripts, calls, fire: (name: string, event?: any) => listeners[name]?.forEach(callback => callback(event)), remove: () => { entries.delete('login.session.a'); }, timer: () => timer() };
+  const finishLoad = () => { scripts.find(node => node.tagName === 'script')?.onload?.(); };
+  return {
+    icons, surface, description, panels, frame: () => frame(), entries, sandbox, navigations, scripts, calls, finishLoad,
+    find: (predicate: (node: MockNode) => boolean) => findAll(scripts, predicate),
+    fire: (name: string, event?: any) => listeners[name]?.forEach(callback => callback(event)),
+    fireDoc: (name: string, event?: any) => docListeners[name]?.forEach(callback => callback(event)),
+    remove: () => { entries.delete('login.session.a'); },
+    timer: () => timer()
+  };
 }
 test('boot only loads Sveltia after session and membership checks', async () => {
   const state = await boot();
   expect(state.calls.map(call => call.path)).toEqual(['/auth/api/get-session', '/auth/sites']);
-  expect(state.scripts).toHaveLength(3); expect(state.navigations).toEqual([]);
+  expect(state.scripts.map(node => node.tagName)).toEqual(['div', 'script']);
+  expect(state.navigations).toEqual([]);
 });
-test('People leaves the screen while an entry is open, because it would cover the form', async () => {
+test('dock stays hidden until Sveltia loads and leaves the screen while an entry is open', async () => {
   const state = await boot({ token: 'fake', role: 'owner', hash: '#/collections/pages/entries/area' });
-  const link = state.scripts.find((item: any) => item.href === '/a/people?lang=fr') as { hidden: boolean };
-  expect(link.hidden).toBe(true);
+  const dock = state.find(item => item.className === 'login-dock')[0]!;
+  expect(dock.hidden).toBe(true);
+  state.finishLoad();
+  expect(dock.hidden).toBe(true);
   for (const [hash, hidden] of [['#/collections/pages', false], ['#/collections/posts/new', true], ['#/collections/pages/entries/home', true], ['#/assets', false], ['', false], ['#/collections/entries', false]] as const) {
     state.sandbox.location.hash = hash; state.fire('hashchange');
-    expect(link.hidden).toBe(hidden);
+    expect(dock.hidden).toBe(hidden);
   }
 });
 test('missing or expired session returns to the current site sign-in', async () => {
@@ -78,7 +150,7 @@ test('relay 401 clears storage and retains site in the sign-in URL', async () =>
   expect(state.navigations).toEqual(['/?site=a']);
 });
 
-test('People and Switch links default invalid language to French and share one hashchange toggle', async () => {
+test('People and Switch links default invalid language to French and share the dock', async () => {
   for (const role of ['owner', 'it', 'employee']) for (const [language, expectedLang, peopleLabel, switchLabel] of [
     ['fr', 'fr', 'Personnes', 'Changer de site'],
     ['en', 'en', 'People', 'Switch sites'],
@@ -86,12 +158,12 @@ test('People and Switch links default invalid language to French and share one h
     ['bad', 'fr', 'Personnes', 'Changer de site']
   ]) {
     const state = await boot({ token: 'fake', role, language });
-    const links = state.scripts.filter((item: any) => item.href === `/a/people?lang=${expectedLang}`) as { textContent: string; title: string }[];
+    const links = state.find(item => item.href === `/a/people?lang=${expectedLang}`);
     expect(links).toHaveLength(role === 'employee' ? 0 : 1);
-    if (links.length) { expect(links[0].textContent).toBe(peopleLabel); expect(links[0].title).toBe(peopleLabel); }
-    const switchLink = state.scripts.find((item: any) => item.className === 'login-switch') as { href: string; textContent: string };
+    if (links.length) { expect(textOf(links[0])).toBe(peopleLabel); expect(links[0].title).toBe(peopleLabel); }
+    const switchLink = state.find(item => item.className === 'login-switch')[0]!;
     expect(switchLink.href).toBe(`/?site=a&switch=1&lang=${expectedLang}`);
-    expect(switchLink.textContent).toBe(switchLabel);
+    expect(textOf(switchLink)).toBe(switchLabel);
   }
 });
 
@@ -113,64 +185,117 @@ test('Sveltia storage wrapper is scoped and foreign storage events cannot replac
   const state = await boot();
   expect(state.entries.has('sveltia-cms.user')).toBe(false);
   expect(JSON.parse(state.sandbox.localStorage.getItem('sveltia-cms.user')!).token).toBe('fake');
-  state.sandbox.localStorage.setItem('sveltia-cms.user', JSON.stringify({token:'refreshed'}));
+  state.sandbox.localStorage.setItem('sveltia-cms.user', JSON.stringify({ token: 'refreshed' }));
   expect(JSON.parse(state.entries.get('login.session.a')!).token).toBe('refreshed');
   expect(JSON.parse(state.entries.get('login.session.b')!).token).toBe('other');
   const adopted: unknown[] = [];
   state.sandbox.window.addEventListener('storage', (event: any) => adopted.push(event));
-  state.fire('storage', {key:'login.session.b',newValue:'other'});
-  state.fire('storage', {key:'sveltia-cms.user',newValue:'legacy'});
+  state.fire('storage', { key: 'login.session.b', newValue: 'other' });
+  state.fire('storage', { key: 'sveltia-cms.user', newValue: 'legacy' });
   expect(adopted).toEqual([]);
-  state.fire('storage', {key:'login.session.a',newValue:'same'});
-  expect(adopted).toEqual([{key:'sveltia-cms.user',newValue:'same'}]);
+  state.fire('storage', { key: 'login.session.a', newValue: 'same' });
+  expect(adopted).toEqual([{ key: 'sveltia-cms.user', newValue: 'same' }]);
 });
 
 // LOG-16 / Account access: every signed-in role gets its own site context.
 test('My account is localized for every role and hides over existing and new entries', async () => {
-  for (const role of ['owner', 'it', 'employee']) for (const [language, label] of [['fr','Mon compte'],['en','My account'],['es','Mi cuenta']]) {
+  for (const role of ['owner', 'it', 'employee']) for (const [language, label] of [['fr', 'Mon compte'], ['en', 'My account'], ['es', 'Mi cuenta']]) {
     const state = await boot({ token: 'fake', role, language });
-    const link = state.scripts.find((item: any) => item.href === `/account?site=a&lang=${language}`) as { textContent: string; hidden: boolean } | undefined;
+    state.finishLoad();
+    const dock = state.find(item => item.className === 'login-dock')[0]!;
+    const link = state.find(item => item.href === `/account?site=a&lang=${language}`)[0];
     expect(link).toBeDefined();
-    expect(link!.textContent).toBe(label);
-    for (const [hash, hidden] of [['#/collections/pages/entries/home',true],['#/collections/pages/new',true],['#/collections/pages',false],['#/assets',false]]) {
-      state.sandbox.location.hash = hash as string; state.fire('hashchange');
-      expect(link!.hidden).toBe(hidden as boolean);
+    expect(textOf(link!)).toBe(label);
+    for (const [hash, hidden] of [['#/collections/pages/entries/home', true], ['#/collections/pages/new', true], ['#/collections/pages', false], ['#/assets', false]] as const) {
+      state.sandbox.location.hash = hash; state.fire('hashchange');
+      expect(dock.hidden).toBe(hidden);
     }
   }
 });
 
-
 test('H-3 background tab has a heading before its first animation frame; only status waits', async () => {
   const state = await boot({ token: 'fake', holdFrame: true });
-  const title = state.panels[0].children.find((element: any) => element.tagName === 'h1');
-  const status = state.panels[0].children.find((element: any) => element.className === 'editor-status');
+  const title = state.panels[0].children.find(element => element.tagName === 'h1')!;
+  const status = state.panels[0].children.find(element => element.className === 'editor-status')!;
   expect(title.textContent).toBe('Ouverture de votre éditeur…');
   expect(status.textContent ?? '').toBe('');
   state.frame(); expect(status.textContent).toBe(title.textContent);
 });
 
-test('document title adopts the site label once validated, localized per language', async () => {
-  for (const [language, expected] of [
-    ['fr', 'FG Massages | Éditeur'],
-    ['en', 'FG Massages | Editor'],
-    ['es', 'FG Massages | Editor']
+test('document title and description adopt the site label once validated, localized per language', async () => {
+  for (const [language, expectedTitle, expectedDescription] of [
+    ['fr', 'FG Massages | Éditeur | yesid.dev', 'Modifiez le contenu de FG Massages sur login.yesid.dev.'],
+    ['en', 'FG Massages | Editor | yesid.dev', 'Edit FG Massages content on login.yesid.dev.'],
+    ['es', 'FG Massages | Editor | yesid.dev', 'Edita el contenido de FG Massages en login.yesid.dev.']
   ]) {
     const state = await boot({ token: 'fake', role: 'owner', language, label: 'FG Massages' });
-    expect(state.sandbox.document.title).toBe(expected);
+    expect(state.sandbox.document.title).toBe(expectedTitle);
+    expect(state.description.content).toBe(expectedDescription);
   }
 });
 
 test('editor utility links stop mousedown bubbling so Sveltia keeps navigation in the same tab', async () => {
   const state = await boot({ token: 'fake', role: 'owner', language: 'en' });
-  const links = state.scripts.filter((item: any) => ['login-people', 'login-switch', 'login-account'].includes(item.className)) as {
-    className: string; target?: string; listeners: Record<string, ((event: { stopPropagation: () => void }) => void)[]>;
-  }[];
-  expect(links.map(link => link.className)).toEqual(['login-people', 'login-switch', 'login-account']);
+  const links = state.find(item => ['login-people', 'login-switch', 'login-account'].includes(item.className ?? ''));
+  expect(links.map(link => link.className)).toEqual(['login-account', 'login-switch', 'login-people']);
   for (const link of links) {
     expect(link.target).toBeUndefined();
     expect(link.listeners.mousedown).toHaveLength(1);
     let stopped = false;
     link.listeners.mousedown[0]({ stopPropagation: () => { stopped = true; } });
     expect(stopped).toBe(true);
+  }
+});
+
+test('theme button toggles light and dark, persists both theme stores, and mobile FAB expands and collapses cleanly', async () => {
+  for (const [language, toLight, toDark, openLabel, closeLabel] of [
+    ['fr', 'Thème clair', 'Thème sombre', 'Menu du compte', 'Fermer le menu'],
+    ['en', 'Light theme', 'Dark theme', 'Account menu', 'Close menu'],
+    ['es', 'Tema claro', 'Tema oscuro', 'Menú de cuenta', 'Cerrar el menú']
+  ] as const) {
+    const state = await boot({ token: 'fake', role: 'owner', language, theme: 'dark' });
+    const dock = state.find(item => item.className === 'login-dock')[0]!;
+    const button = state.find(item => item.className === 'login-theme')[0]!;
+    const toggle = state.find(item => item.className === 'login-fab-toggle')[0]!;
+    expect(dock.hidden).toBe(true);
+    expect(dock.attributes['data-open']).toBe('false');
+    expect(toggle.attributes['aria-expanded']).toBe('false');
+    expect(toggle.attributes['aria-label']).toBe(openLabel);
+    expect(textOf(button)).toBe(toLight);
+    expect(button.attributes['data-next-theme']).toBe('light');
+    expect(JSON.parse(state.entries.get('sveltia-cms.prefs')!).theme).toBe('dark');
+
+    state.finishLoad();
+    expect(dock.hidden).toBe(false);
+
+    toggle.onclick!();
+    expect(dock.attributes['data-open']).toBe('true');
+    expect(toggle.attributes['aria-expanded']).toBe('true');
+    expect(toggle.attributes['aria-label']).toBe(closeLabel);
+
+    button.onclick!();
+    expect(state.sandbox.document.documentElement.dataset.theme).toBe('light');
+    expect(state.sandbox.document.documentElement.dataset.autoTheming).toBe('false');
+    expect(state.entries.get('theme')).toBe('light');
+    expect(JSON.parse(state.entries.get('sveltia-cms.prefs')!).theme).toBe('light');
+    expect(state.icons.every(icon => icon.href === '/login/favicon-light.svg')).toBe(true);
+    expect(state.surface.content).toBe('#F3F6FB');
+    expect(textOf(button)).toBe(toDark);
+    expect(button.attributes['data-next-theme']).toBe('dark');
+
+    state.fireDoc('keydown', { key: 'Escape' });
+    expect(dock.attributes['data-open']).toBe('false');
+    expect(toggle.focused).toBe(true);
+
+    toggle.onclick!();
+    expect(dock.attributes['data-open']).toBe('true');
+    state.fireDoc('click', { target: createNode('div') });
+    expect(dock.attributes['data-open']).toBe('false');
+
+    toggle.onclick!();
+    state.sandbox.location.hash = '#/collections/pages/entries/home';
+    state.fire('hashchange');
+    expect(dock.hidden).toBe(true);
+    expect(dock.attributes['data-open']).toBe('false');
   }
 });
