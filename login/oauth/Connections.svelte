@@ -1,16 +1,18 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { Badge } from '@yesid/ui/badge';
+  import { CopyButton } from '@yesid/ui/brand';
   import { Button } from '@yesid/ui/button';
   import { Card } from '@yesid/ui/card';
   import { Skeleton } from '@yesid/ui/skeleton';
   import type { Locale } from '../copy.ts';
   import { browserStorage } from '../step.ts';
   import { connectionsCopy } from './copy.ts';
-  import { createConnectionsController, type ConnectionRow, type ConnectionsState } from './connections-controller.ts';
+  import { createConnectionsController, siteMcpUrl, type ConnectionRow, type ConnectionsState } from './connections-controller.ts';
 
   let { slug, locale, ready = true, unavailable = false, wide = false }: { slug: string; locale: Locale; ready?: boolean; unavailable?: boolean; wide?: boolean } = $props();
   const text = $derived(connectionsCopy[locale]);
+  const endpoint = $derived(typeof window !== 'undefined' ? siteMcpUrl(window.location.origin, slug) : undefined);
   // The page reads its Site and language once; a change reloads it.
   const controller = createConnectionsController({
     ...untrack(() => ({ slug, locale })), fetch: (...args) => window.fetch(...args), localStorage: browserStorage('localStorage')
@@ -32,28 +34,56 @@
       {:else if !unavailable}
         <Skeleton class="skeleton-action" />
       {/if}
-    {:else if view.rows.length}
-      <ul class="passkey-list connections">
-        {#each view.rows as row (row.id)}
-          <li>
-            <div class="passkey-meta">
-              <strong>{row.clientName}</strong>
-              <span>{row.clientHost}</span>
-              <span><Badge variant="outline" size="sm">{row.scopes.includes('content:write') ? text.write : text.read}</Badge></span>
-              <span>{text.connectedOn.replace('{date}', dates.format(new Date(row.createdAt * 1000)))} · {used(row)}</span>
-            </div>
-            <Button variant="ghost" class="quiet-action connection-action" disabled={!!view.busy} aria-label={text.disconnectLabel.replace('{name}', row.clientName)} onclick={() => void controller.disconnect(row)}>{text.disconnect}</Button>
-          </li>
-        {/each}
-      </ul>
     {:else}
-      <p class="settings-note">{text.none}</p>
+      {#if endpoint}
+        <div class="mcp-endpoint">
+          <p class="mcp-endpoint-label" id="mcp-endpoint-label">{text.endpointLabel}</p>
+          <p class="mcp-endpoint-hint">{text.endpointHint}</p>
+          <div class="mcp-endpoint-row">
+            <code class="mcp-endpoint-url" aria-labelledby="mcp-endpoint-label">{endpoint}</code>
+            <CopyButton text={endpoint} label={text.copyEndpoint} copiedLabel={text.copiedEndpoint} failedLabel={text.copyFailed} class="mcp-endpoint-copy" />
+          </div>
+        </div>
+      {/if}
+      {#if view.rows.length}
+        <ul class="passkey-list connections">
+          {#each view.rows as row (row.id)}
+            <li>
+              <div class="passkey-meta">
+                <strong>{row.clientName}</strong>
+                <span>{row.clientHost}</span>
+                <span><Badge variant="outline" size="sm">{row.scopes.includes('content:write') ? text.write : text.read}</Badge></span>
+                <span>{text.connectedOn.replace('{date}', dates.format(new Date(row.createdAt * 1000)))} · {used(row)}</span>
+              </div>
+              <Button variant="ghost" class="quiet-action connection-action" disabled={!!view.busy} aria-label={text.disconnectLabel.replace('{name}', row.clientName)} onclick={() => void controller.disconnect(row)}>{text.disconnect}</Button>
+            </li>
+          {/each}
+        </ul>
+      {:else}
+        <p class="settings-note">{text.none}</p>
+      {/if}
     {/if}
     <p role="status" class="connections-message">{view.message}</p>
   </section>
 </Card>
 
 <style>
+  .mcp-endpoint {
+    display: grid; gap: 0.5rem; padding: 0.875rem 1rem;
+    border: 1px solid var(--border); border-radius: var(--radius-md);
+    min-width: 0;
+  }
+  .mcp-endpoint-label { margin: 0; font-size: var(--text-small); font-weight: 600; color: var(--foreground); }
+  .mcp-endpoint-hint { margin: 0; font-size: var(--text-small); color: var(--muted-foreground); }
+  .mcp-endpoint-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; min-width: 0; }
+  .mcp-endpoint-url {
+    flex: 1 1 16rem; min-width: 0; padding: 0.5rem 0.75rem;
+    border: 1px solid var(--border); border-radius: var(--radius-sm);
+    background: var(--muted); color: var(--foreground);
+    font-family: var(--font-mono); font-size: var(--text-small); line-height: 1.4;
+    overflow-wrap: anywhere; user-select: all;
+  }
+  .mcp-endpoint :global(.mcp-endpoint-copy) { flex-shrink: 0; }
   .connections :global(.connection-action) { flex-shrink: 0; }
   .connections-message:empty { display: none; }
   .connections-message:not(:empty) {

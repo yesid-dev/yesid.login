@@ -49,6 +49,8 @@ export const consentCopy = {
 export const connectionsCopy = {
   fr: {
     heading: 'Applications d’IA connectées', lead: 'Chacune agit en votre nom sur ce site seulement. La déconnecter met fin à son accès aussitôt, et cet accès dure au plus 180 jours.',
+    endpointLabel: 'Adresse du serveur MCP', endpointHint: 'Dans les paramètres de votre application d’IA, ajoutez un connecteur personnalisé, collez cette adresse, puis connectez-vous pour autoriser l’accès.',
+    copyEndpoint: 'Copier l’adresse', copiedEndpoint: 'Adresse copiée', copyFailed: 'Impossible de copier. Sélectionnez l’adresse ci-dessus.',
     none: 'Aucune application d’IA n’est connectée à ce site.',
     read: 'Lecture', write: 'Lecture et modification',
     connectedOn: 'Connectée le {date}', lastUsed: 'utilisée le {date}', neverUsed: 'jamais utilisée',
@@ -57,6 +59,8 @@ export const connectionsCopy = {
   },
   en: {
     heading: 'Connected AI apps', lead: 'Each one acts for you on this site only. Disconnecting one ends its access at once, and access lasts 180 days at most.',
+    endpointLabel: 'MCP server address', endpointHint: 'In your AI app’s Settings, add a custom connector, paste this address, then sign in to allow access.',
+    copyEndpoint: 'Copy address', copiedEndpoint: 'Address copied', copyFailed: 'Could not copy. Select the address above.',
     none: 'No AI app is connected to this site.',
     read: 'Read', write: 'Read and change',
     connectedOn: 'Connected on {date}', lastUsed: 'last used on {date}', neverUsed: 'never used',
@@ -65,6 +69,8 @@ export const connectionsCopy = {
   },
   es: {
     heading: 'Aplicaciones de IA conectadas', lead: 'Cada una actúa en tu nombre solo en este sitio. Desconectarla termina su acceso al instante, y ese acceso dura como máximo 180 días.',
+    endpointLabel: 'Dirección del servidor MCP', endpointHint: 'En la configuración de tu aplicación de IA, agrega un conector personalizado, pega esta dirección e inicia sesión para permitir el acceso.',
+    copyEndpoint: 'Copiar la dirección', copiedEndpoint: 'Dirección copiada', copyFailed: 'No se pudo copiar. Selecciona la dirección de arriba.',
     none: 'Ninguna aplicación de IA está conectada a este sitio.',
     read: 'Lectura', write: 'Lectura y cambios',
     connectedOn: 'Conectada el {date}', lastUsed: 'usada el {date}', neverUsed: 'nunca usada',

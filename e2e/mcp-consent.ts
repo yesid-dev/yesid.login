@@ -29,7 +29,8 @@ INSERT INTO membership(site_slug,user_id,role) VALUES ('example','mcp-owner','ow
     const query = new URLSearchParams({ response_type: 'code', client_id: registered.client_id, redirect_uri: REDIRECT, code_challenge: challenge, code_challenge_method: 'S256', scope: 'content:read content:write', state: 'e2e', resource });
     const page = await context.newPage();
     page.on('console', message => { if (message.type() === 'error' && /Content Security Policy/i.test(message.text())) problems.push(message.text()); });
-    page.on('pageerror', error => problems.push(error.message));
+    // The design system's view transitions report this harmlessly when a page navigates during one.
+    page.on('pageerror', error => { if (error.message !== 'Transition was skipped') problems.push(error.message); });
     await page.route('https://app.example.test/**', route => route.fulfill({ status: 200, contentType: 'text/plain', body: 'connected' }));
 
     await page.goto(`${origin}/oauth/authorize?${query}&lang=en`);
@@ -66,15 +67,21 @@ INSERT INTO membership(site_slug,user_id,role) VALUES ('example','mcp-owner','ow
     check('MCP: the token lists the write tool on its Site', listed.result.tools.some(tool => tool.name === 'update_content'));
 
     const connections = connectionsCopy.en;
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(`${origin}/account?site=example&lang=en`);
     await page.getByRole('heading', { name: connections.heading, exact: true }).waitFor();
     await page.getByText('E2E App', { exact: true }).waitFor();
     await page.locator('#connections-heading').scrollIntoViewIfNeeded();
+    const endpoint = page.locator('.mcp-endpoint-url');
+    check('MCP: Account shows the Site MCP address', await endpoint.isVisible() && (await endpoint.innerText()).trim() === resource);
+    await page.getByRole('button', { name: connections.copyEndpoint, exact: true }).click();
+    await page.getByRole('button', { name: connections.copiedEndpoint, exact: true }).waitFor();
+    check('MCP: Copy button copies the Site MCP address', await page.evaluate(() => navigator.clipboard.readText()) === resource);
     await page.screenshot({ path: resolve(shots, 'mcp-connections-1280.png') });
     await page.getByRole('button', { name: connections.disconnectLabel.replace('{name}', 'E2E App'), exact: true }).click();
     await page.getByText(connections.disconnected.replace('{name}', 'E2E App'), { exact: true }).waitFor();
-    check('MCP: disconnecting on Account ends the token at once', (await listTools()).status === 401 && await page.getByText(connections.none, { exact: true }).isVisible());
+    check('MCP: disconnecting on Account ends the token at once and keeps the MCP address visible', (await listTools()).status === 401 && await page.getByText(connections.none, { exact: true }).isVisible() && await endpoint.isVisible());
     check('MCP: no script errors or security policy violations on consent and Account', problems.length === 0, problems.slice(0, 2).join(' | '));
   } finally {
     await context.close();

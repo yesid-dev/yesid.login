@@ -1,3 +1,4 @@
+import { validSlug } from '../../src/shared.ts';
 import type { FetchLike, Store } from '../step.ts';
 import { connectionsCopy } from './copy.ts';
 import type { Locale } from '../copy.ts';
@@ -5,6 +6,16 @@ import type { Locale } from '../copy.ts';
 export interface ConnectionRow { id: string; clientName: string; clientHost: string; scopes: string[]; createdAt: number; lastUsedAt: number | null }
 export interface ConnectionsState { loaded: boolean; failed: boolean; busy?: string; rows: ConnectionRow[]; message: string }
 export interface ConnectionsPorts { slug: string; locale: Locale; fetch: FetchLike; localStorage: Store }
+
+/** The Site's Remote MCP endpoint URL on this origin, matching RFC 8707 `resource` (`<origin>/<slug>/mcp`). */
+export function siteMcpUrl(origin: string, slug: string): string | undefined {
+  if (!validSlug(slug)) return undefined;
+  try {
+    const url = new URL(origin);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return undefined;
+    return `${url.origin}/${slug}/mcp`;
+  } catch { return undefined; }
+}
 
 export const createConnectionsController = (ports: ConnectionsPorts, update: (state: ConnectionsState) => void) => new ConnectionsController(ports, update);
 
