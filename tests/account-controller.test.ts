@@ -48,6 +48,15 @@ test('A-1 restores in parallel, enables form, and redirects on invalid slug, mis
   expect(retryable.state).toMatchObject({ restored: false, restoreFailed: true, message: accountCopy.en.loadFailed });
 });
 
+test('canManagePeople reflects owner and it roles only, and fails soft when omitted', async () => {
+  for (const [role, expected] of [['owner', true], ['it', true], ['employee', false], [undefined, false]] as const) {
+    const site = role ? { slug: 'example', label: 'Example', role } : { slug: 'example', label: 'Example' };
+    const f = fixture({ fetch: restoredFetch({ sites: [site] }).fetch });
+    await f.controller.restore();
+    expect(f.state.canManagePeople).toBe(expected);
+  }
+});
+
 for (const locale of ['en', 'fr', 'es'] as const) {
   test(`A-2..A-5 full email change, paste rules, and failures in ${locale}`, async () => {
     let status = 200, lost = false, waitHeader = false; const otps: string[] = [];

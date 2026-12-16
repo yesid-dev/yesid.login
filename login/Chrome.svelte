@@ -6,7 +6,7 @@
   import { legalLabels } from './legal/render.ts';
   import { copy, locales, type Locale } from './copy.ts';
   import { localeHref, savePreferences } from './preferences.ts';
-  let { locale, center = false, children }: { locale: Locale; center?: boolean; children: Snippet } = $props();
+  let { locale, center = false, tool = false, children }: { locale: Locale; center?: boolean; tool?: boolean; children: Snippet } = $props();
   const text = $derived(copy[locale]);
   const legal = $derived(legalLabels[locale]);
   const home = $derived('/?lang=' + locale);
@@ -38,7 +38,7 @@
       <ProductBrand product="Login" href={home} houseHref="https://yesid.dev" houseExternal houseLabel={text.brand} class="navbar-brand" />
     {/snippet}
   </SiteHeader>
-  <div class="shell" class:shell-center={center}>{@render children()}</div>
+  <div class="shell" class:shell-center={center} class:shell-tool={tool}>{@render children()}</div>
   {#if location.pathname === '/'}<div class="construction-ground" data-register="expressive" aria-hidden="true"><ConstructionProps layout="spread" floodlight /></div>{/if}
   <SiteFooter edge="hazard" tagline={text.footerTagline} {groups}>
     {#snippet brand()}

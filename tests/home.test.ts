@@ -132,14 +132,29 @@ test('a single site is bound before its token is saved or editor opens', async (
 });
 
 test('switching signs out only the selected site and asks for a fresh code', async () => {
-  const f=fixture('?site=a&switch=1',[Response.json([{slug:'a',label:'A'}]),Response.json({success:true})]);
+  const f=fixture('?site=a&switch=1',[Response.json([{slug:'a',label:'A',role:'owner'}]),Response.json({success:true})]);
   f.storage.set('login.session.a','{"token":"a"}'); f.storage.set('login.session.b','{"token":"b"}');
   await f.controller.restore(); expect(f.navigations).toEqual([]);
+  expect(f.state.resumed).toBe(true); expect(f.state.sites[0].role).toBe('owner');
   await f.controller.switchSite();
-  expect(f.state.step).toBe('ask'); expect(f.state.message).toBeUndefined();
+  expect(f.state.step).toBe('ask'); expect(f.state.resumed).toBe(false); expect(f.state.message).toBeUndefined();
   expect(f.storage.has('login.session.a')).toBe(false); expect(f.storage.has('login.session.b')).toBe(true);
   expect(f.calls.at(-1)?.url).toBe('/auth/api/sign-out');
   expect(f.navigations).toEqual(['/']);
+});
+
+test('retrySites retains resumed switch state while fresh choose starts unresumed', async () => {
+  const resumed = fixture('?site=a&switch=1', [new Response(null, { status: 503 }), Response.json([{ slug: 'a', label: 'A', role: 'it' }])]);
+  resumed.storage.set('login.session.a', '{"token":"a"}');
+  await resumed.controller.restore();
+  expect(resumed.state.step).toBe('sitesFailure'); expect(resumed.state.resumed).toBe(true);
+  await resumed.controller.retrySites();
+  expect(resumed.state.step).toBe('sites'); expect(resumed.state.switching).toBe(true); expect(resumed.state.resumed).toBe(true);
+  expect(resumed.state.sites[0].role).toBe('it');
+
+  const fresh = fixture('?site=a&switch=1', [Response.json([{ slug: 'a', label: 'A', role: 'owner' }])]);
+  await fresh.controller.choose('fresh-token');
+  expect(fresh.state.step).toBe('sites'); expect(fresh.state.switching).toBe(true); expect(fresh.state.resumed).toBe(false);
 });
 
 test('S-4, S-5 format refusal sends nothing; accepted separators preserve zeros', async () => {

@@ -18,7 +18,7 @@ async function boot(options: { token?: string; member?: boolean; expired?: boole
     JSON, URL, Request, Response, Headers, Date, encodeURIComponent,
     location: { pathname: '/a/', hash: options.hash ?? '', href: 'https://login.test/a/', origin: 'https://login.test', replace: (path: string) => navigations.push(path) },
     localStorage: { getItem: (key: string) => key === 'login.language' ? options.language : entries.get(key) ?? null, setItem: (key:string,value:string) => { entries.set(key,value); }, removeItem: (key:string) => { entries.delete(key); } },
-    document: { title: 'Éditeur du site', documentElement: { lang: 'fr' }, getElementById: () => null, body: { textContent: '', append: (element: any) => { if (element.id !== 'editor-start') scripts.push(element); else panels.push(element); } }, createElement: (tagName: string) => ({ tagName, children: [] as any[], append(...elements: any[]) { this.children.push(...elements); }, setAttribute() {} }) },
+    document: { title: 'Éditeur du site', documentElement: { lang: 'fr' }, getElementById: () => null, body: { textContent: '', append: (element: any) => { if (element.id !== 'editor-start') scripts.push(element); else panels.push(element); } }, createElement: (tagName: string) => ({ tagName, children: [] as any[], listeners: {} as Record<string, ((event?: any) => void)[]>, append(...elements: any[]) { this.children.push(...elements); }, setAttribute() {}, addEventListener(name: string, callback: (event?: any) => void) { (this.listeners[name] ??= []).push(callback); } }) },
     setInterval: (callback: () => Promise<void>) => { timer = callback; },
     window: { addEventListener: (name: string, callback: (event?: any) => void) => { (listeners[name] ??= []).push(callback); }, fetch: async (path: string, init?: RequestInit) => {
       calls.push({ path, init });
@@ -39,7 +39,7 @@ test('boot only loads Sveltia after session and membership checks', async () => 
 });
 test('People leaves the screen while an entry is open, because it would cover the form', async () => {
   const state = await boot({ token: 'fake', role: 'owner', hash: '#/collections/pages/entries/area' });
-  const link = state.scripts.find((item: any) => item.href === '/a/people') as { hidden: boolean };
+  const link = state.scripts.find((item: any) => item.href === '/a/people?lang=fr') as { hidden: boolean };
   expect(link.hidden).toBe(true);
   for (const [hash, hidden] of [['#/collections/pages', false], ['#/collections/posts/new', true], ['#/collections/pages/entries/home', true], ['#/assets', false], ['', false], ['#/collections/entries', false]] as const) {
     state.sandbox.location.hash = hash; state.fire('hashchange');
@@ -79,17 +79,18 @@ test('relay 401 clears storage and retains site in the sign-in URL', async () =>
 });
 
 test('People and Switch links default invalid language to French and share one hashchange toggle', async () => {
-  for (const role of ['owner', 'it', 'employee']) for (const [language, peopleLabel, switchLabel] of [
-    ['fr', 'Personnes', 'Changer de site'],
-    ['en', 'People', 'Switch sites'],
-    ['es', 'Personas', 'Cambiar de sitio'],
-    ['bad', 'Personnes', 'Changer de site']
+  for (const role of ['owner', 'it', 'employee']) for (const [language, expectedLang, peopleLabel, switchLabel] of [
+    ['fr', 'fr', 'Personnes', 'Changer de site'],
+    ['en', 'en', 'People', 'Switch sites'],
+    ['es', 'es', 'Personas', 'Cambiar de sitio'],
+    ['bad', 'fr', 'Personnes', 'Changer de site']
   ]) {
     const state = await boot({ token: 'fake', role, language });
-    const links = state.scripts.filter((item: any) => item.href === '/a/people') as { textContent: string; title: string }[];
+    const links = state.scripts.filter((item: any) => item.href === `/a/people?lang=${expectedLang}`) as { textContent: string; title: string }[];
     expect(links).toHaveLength(role === 'employee' ? 0 : 1);
     if (links.length) { expect(links[0].textContent).toBe(peopleLabel); expect(links[0].title).toBe(peopleLabel); }
-    const switchLink = state.scripts.find((item: any) => item.className === 'login-switch') as { textContent: string };
+    const switchLink = state.scripts.find((item: any) => item.className === 'login-switch') as { href: string; textContent: string };
+    expect(switchLink.href).toBe(`/?site=a&switch=1&lang=${expectedLang}`);
     expect(switchLink.textContent).toBe(switchLabel);
   }
 });
@@ -156,5 +157,20 @@ test('document title adopts the site label once validated, localized per languag
   ]) {
     const state = await boot({ token: 'fake', role: 'owner', language, label: 'FG Massages' });
     expect(state.sandbox.document.title).toBe(expected);
+  }
+});
+
+test('editor utility links stop mousedown bubbling so Sveltia keeps navigation in the same tab', async () => {
+  const state = await boot({ token: 'fake', role: 'owner', language: 'en' });
+  const links = state.scripts.filter((item: any) => ['login-people', 'login-switch', 'login-account'].includes(item.className)) as {
+    className: string; target?: string; listeners: Record<string, ((event: { stopPropagation: () => void }) => void)[]>;
+  }[];
+  expect(links.map(link => link.className)).toEqual(['login-people', 'login-switch', 'login-account']);
+  for (const link of links) {
+    expect(link.target).toBeUndefined();
+    expect(link.listeners.mousedown).toHaveLength(1);
+    let stopped = false;
+    link.listeners.mousedown[0]({ stopPropagation: () => { stopped = true; } });
+    expect(stopped).toBe(true);
   }
 });

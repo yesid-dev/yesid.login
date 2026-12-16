@@ -76,6 +76,8 @@
     link.className = className;
     link.textContent = label;
     if (withTitle) link.title = label; // Preserves the name when the phone layout shows only the icon.
+    // Sveltia's body mousedown handler forces target="_blank" on links outside its editor pathname; keep Login <-> CMS in the same tab.
+    link.addEventListener('mousedown', event => { event.stopPropagation(); });
     editorLinks.push(link);
     document.body.append(link);
   }
@@ -101,9 +103,9 @@
         showState();
       }
       if (site.role === 'owner' || site.role === 'it') {
-        addEditorLink('/' + slug + '/people', 'login-people', words.people, true);
+        addEditorLink('/' + encodeURIComponent(slug) + '/people?lang=' + lang, 'login-people', words.people, true);
       }
-      addEditorLink('/?site=' + encodeURIComponent(slug) + '&switch=1', 'login-switch', words.switchSite);
+      addEditorLink('/?site=' + encodeURIComponent(slug) + '&switch=1&lang=' + lang, 'login-switch', words.switchSite);
       addEditorLink('/account?site=' + encodeURIComponent(slug) + '&lang=' + lang, 'login-account', words.account);
       // Over an open entry floating links would cover the form, so one listener toggles them all.
       window.addEventListener('hashchange', syncEditorLinks);

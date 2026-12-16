@@ -101,21 +101,24 @@ async function task({ page, origin, shots, lang, theme, width, name, check }: Fi
 
 async function people({ page, origin, shots, lang, theme, width, name, check }: Fixture) {
   await page.evaluate(() => localStorage.setItem('login.session.example', JSON.stringify({ token: 'local-layout-fixture' })));
-  await page.route('**/auth/sites', route => route.fulfill({ json: [{ slug: 'example', label: 'Example' }] }));
+  await page.route('**/auth/sites', route => route.fulfill({ json: [{ slug: 'example', label: 'Example', role: 'owner' }] }));
   await page.route('**/example/people/members', route => route.fulfill({ json: members }));
   await page.goto(`${origin}/example/people?lang=${lang}`); await page.locator('#email:enabled').waitFor();
   const rows = page.getByRole('main').getByRole('listitem');
   check(`layouts 25 native rows ${name}`, await rows.count() === 25);
-  check(`layouts one member list surface ${name}`, await rows.first().evaluate(el => !!el.closest('[data-slot="card"]') && !el.querySelector('[data-slot="card"]')));
-  check(`layouts list before add in DOM ${name}`, await rows.first().evaluate(el => !!(el.compareDocumentPosition(document.querySelector('#email')!) & Node.DOCUMENT_POSITION_FOLLOWING)));
-  if (width < 1024) check(`layouts list before add visually ${name}`, await rows.first().evaluate(el => el.getBoundingClientRect().top < document.querySelector('#email')!.getBoundingClientRect().top));
+  check(`layouts member cards ${name}`, await rows.first().evaluate(el => !!el.querySelector('[data-slot="card"]')));
+  check(`layouts controls rail before list in DOM ${name}`, await rows.first().evaluate(el => !!(document.querySelector('#email')!.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)));
+  if (width >= 1024) {
+    check(`layouts people controls rail on the left ${name}`, await rows.first().evaluate(el => document.querySelector('.people-add')!.getBoundingClientRect().right <= el.getBoundingClientRect().left + 1));
+    check(`layouts people cards two columns on desktop ${name}`, await rows.evaluateAll(items => Math.abs(items[0].getBoundingClientRect().top - items[1].getBoundingClientRect().top) < 2 && items[1].getBoundingClientRect().left > items[0].getBoundingClientRect().right));
+  } else {
+    check(`layouts people controls above list on compact ${name}`, await rows.first().evaluate(el => document.querySelector('#email')!.getBoundingClientRect().top < el.getBoundingClientRect().top));
+  }
   await rows.first().getByRole('button').last().focus();
   for (let i = 1; i < 25; i++) {
     await page.keyboard.press('Tab');
     check(`layouts native row focus order ${name}/${i}`, await rows.nth(i).getByRole('button').last().evaluate(el => el === document.activeElement));
   }
-  await page.keyboard.press('Tab');
-  check(`layouts add follows rows in focus order ${name}`, await page.locator('#email').evaluate(el => el === document.activeElement));
   const remove = rows.last().getByRole('button').last(); await remove.click();
   const question = rows.last().getByRole('group');
   check(`layouts inline question focus ${name}`, await question.evaluate(el => el === document.activeElement));
@@ -131,7 +134,13 @@ async function reading({ page, origin, shots, lang, theme, width, name, check }:
   await page.route('**/auth/security', route => route.fulfill({ json: { email: 'person@example.test', confirmedFor: 0, passkeys: [] } }));
   await page.route('**/auth/connections', route => route.fulfill({ json: [] }));
   await page.goto(`${origin}/account?site=example&lang=${lang}`); await page.locator('#email:enabled').waitFor();
-  check(`layouts account bounded ${name}`, await page.locator('main').evaluate(el => el.getBoundingClientRect().width <= 448.5));
+  if (width >= 1024) {
+    check(`layouts account rail on left and two-column cards ${name}`, await page.evaluate(() => {
+      const rail = document.querySelector('[data-slot="detail-shell-left"]')?.getBoundingClientRect();
+      const cards = [...document.querySelectorAll('.settings > [data-slot="card"]')].map(el => el.getBoundingClientRect());
+      return !!rail && cards.length >= 2 && rail.right <= cards[0].left + 1 && Math.abs(cards[0].top - cards[1].top) < 2 && cards[1].left > cards[0].right;
+    }));
+  }
   await fits(page, name + ' account', check);
   if (lang === 'en' && width === 390) await page.screenshot({ path: resolve(shots, `L-M4-${theme}.png`), fullPage: true });
   await page.goto(`${origin}/legal/privacy?lang=${lang}#contact`); await page.locator('[data-slot="reading-frame"]').waitFor();

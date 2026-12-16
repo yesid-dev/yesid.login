@@ -9,7 +9,7 @@
   import { connectionsCopy } from './copy.ts';
   import { createConnectionsController, type ConnectionRow, type ConnectionsState } from './connections-controller.ts';
 
-  let { slug, locale, ready = true, unavailable = false }: { slug: string; locale: Locale; ready?: boolean; unavailable?: boolean } = $props();
+  let { slug, locale, ready = true, unavailable = false, wide = false }: { slug: string; locale: Locale; ready?: boolean; unavailable?: boolean; wide?: boolean } = $props();
   const text = $derived(connectionsCopy[locale]);
   // The page reads its Site and language once; a change reloads it.
   const controller = createConnectionsController({
@@ -22,7 +22,7 @@
   let started = false;
   $effect(() => { if (ready && !started) { started = true; void controller.load(); } });
 </script>
-<Card edge="neutral" textSize="inherit" class="settings-card">
+<Card edge="neutral" textSize="inherit" class={wide ? 'settings-card settings-card--wide' : 'settings-card'}>
   <section class="settings-body" aria-labelledby="connections-heading">
     <h2 id="connections-heading">{text.heading}</h2>
     <p class="lead">{text.lead}</p>

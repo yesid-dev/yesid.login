@@ -5,7 +5,7 @@ import { clearAccount, normalizeCode, readAccount, saveAccount, scheduleExpiry, 
 
 export type AccountStepName = 'ask' | 'current' | 'enter' | 'done';
 export interface AccountState {
-  step: AccountStepName; email: string; currentEmail: string; busy: boolean; restored: boolean; restoreFailed: boolean;
+  step: AccountStepName; email: string; currentEmail: string; busy: boolean; restored: boolean; restoreFailed: boolean; canManagePeople: boolean;
   message: string; fieldMessage: string; codeAttempt: number; storageWarning: boolean; expired: boolean; resending: boolean; lostChange: boolean;
 }
 export interface AccountPorts {
@@ -17,7 +17,7 @@ export const createAccountController = (ports: AccountPorts, update: (state: Acc
 
 class AccountController {
   state: AccountState = {
-    step: 'ask', email: '', currentEmail: '', busy: true, restored: false, restoreFailed: false,
+    step: 'ask', email: '', currentEmail: '', busy: true, restored: false, restoreFailed: false, canManagePeople: false,
     message: '', fieldMessage: '', codeAttempt: 0, storageWarning: false, expired: false, resending: false, lostChange: false
   };
   private token = ''; private userId = ''; private expiresAt = 0; private stopExpiry = () => {};
@@ -77,7 +77,9 @@ class AccountController {
       if (!this.checkRestore(accessRes) || !this.checkRestore(sitesRes)) return;
       const list = await sitesRes.json();
       if (!Array.isArray(list)) throw Error();
-      if (!list.some((site: { slug?: unknown }) => site?.slug === this.ports.slug)) { this.signIn(); return; }
+      const site = list.find((item: { slug?: unknown; role?: unknown }) => item?.slug === this.ports.slug) as { slug?: unknown; role?: unknown } | undefined;
+      if (!site) { this.signIn(); return; }
+      const canManagePeople = site.role === 'owner' || site.role === 'it';
       const record = readAccount(this.ports.sessionStorage, this.ports.slug, this.userId, this.now());
       let email = this.state.email, step: AccountStepName = 'ask', message = '';
       if (record) {
@@ -86,7 +88,7 @@ class AccountController {
         if (record.stage !== 'address' && step === 'ask') message = this.common.expired;
         if (step !== 'ask') this.armExpiry(record.expiresAt);
       }
-      this.emit({ currentEmail: data.user.email, email, step, message, restored: true });
+      this.emit({ currentEmail: data.user.email, email, step, message, canManagePeople, restored: true });
     } catch { this.emit({ restoreFailed: true, message: this.text.loadFailed }); }
     finally { this.emit({ busy: false }); }
   }

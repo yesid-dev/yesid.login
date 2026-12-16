@@ -11,7 +11,7 @@
   import { browserStorage } from './step.ts';
   import { createSecurityController, type PasskeyRow, type SecurityState } from './security-controller.ts';
 
-  let { slug, locale, ready, unavailable = false }: { slug: string; locale: Locale; ready: boolean; unavailable?: boolean } = $props();
+  let { slug, locale, ready, unavailable = false, onPhoneVisible }: { slug: string; locale: Locale; ready: boolean; unavailable?: boolean; onPhoneVisible?: (visible: boolean) => void } = $props();
   const common = $derived(copy[locale]), text = $derived(accountCopy[locale]);
   // The page reads its Site and language once; a change reloads it.
   const controller = createSecurityController({
@@ -49,6 +49,9 @@
   // Notices appear in the card the person is working in; a whole-page load failure stays below the cards.
   let acting = $state<Section | undefined>();
   const messageIn = $derived(confirmIn ?? acting);
+
+  const phoneVisible = $derived(Boolean(view.sms || view.phone || (smsShell && !view.loaded)));
+  $effect(() => { onPhoneVisible?.(phoneVisible); });
 
   // Account restores the session first (A-1); the sections wait for it with their place already held.
   let started = false;
@@ -166,7 +169,7 @@
   </section>
 </Card>
 
-<Card edge="neutral" textSize="inherit" class="settings-card">
+<Card edge="neutral" textSize="inherit" class={view.setup || view.recoveryCodes ? 'settings-card settings-card--wide' : 'settings-card'}>
   <section class="settings-body" aria-labelledby="two-step-heading">
     <h2 id="two-step-heading">{text.twoStep}</h2>
     <p class="lead">{text.twoStepLead}</p>
@@ -251,7 +254,7 @@
   </section>
 </Card>
 
-{#if view.sms || view.phone || (smsShell && !view.loaded)}
+{#if phoneVisible}
   <Card edge="neutral" textSize="inherit" class="settings-card">
     <section class="settings-body" aria-labelledby="phone-heading">
       <h2 id="phone-heading">{text.phoneHeading}</h2>
@@ -302,5 +305,5 @@
     </section>
   </Card>
 {/if}
-<p role="status" class="security-message">{messageIn ? '' : view.message}</p>
-{#if view.failed && !view.loaded}<div class="card-actions"><Button size="cta" onclick={() => void controller.load()} disabled={view.busy}>{text.retry}</Button></div>{/if}
+<p role="status" class="security-message security-global">{messageIn ? '' : view.message}</p>
+{#if view.failed && !view.loaded}<div class="card-actions security-global"><Button size="cta" onclick={() => void controller.load()} disabled={view.busy}>{text.retry}</Button></div>{/if}
