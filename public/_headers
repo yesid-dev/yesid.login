@@ -6,3 +6,7 @@
 /login/*
   Content-Security-Policy: default-src 'none'; font-src 'self'; style-src 'self'; base-uri 'none'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
+
+/login/sms-opt-in-en.png
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'

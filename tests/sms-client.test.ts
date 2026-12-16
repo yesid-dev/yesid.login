@@ -149,9 +149,13 @@ test('Account Phone section gates on sms flag, requires Confirmation, enrolls, c
   expect(flow.state()).toMatchObject({ phone: null, message: accountCopy.en.phoneRemoved });
 });
 
-test('FR, EN and ES SMS copy stays in step with no em dashes', () => {
+test('FR, EN and ES SMS copy stays in step with opt-in disclosures and no em dashes', () => {
   for (const locale of ['fr', 'en', 'es'] as const) {
     expect(JSON.stringify(copy[locale])).not.toContain('\u2014');
     expect(JSON.stringify(accountCopy[locale])).not.toContain('\u2014');
+    expect(accountCopy[locale].phoneConsent).toContain('yesid.dev (login.yesid.dev)');
+    expect(accountCopy[locale].phoneDisclosure).toContain('STOP');
+    expect(accountCopy[locale].phoneDisclosure).toContain('ARRET');
+    expect(accountCopy[locale].phoneDisclosure).toContain('HELP');
   }
 });

@@ -216,11 +216,11 @@ test('per-IP send budget answers 429 after 5 sends an hour', async () => {
   expect(smsSent).toHaveLength(0);
 });
 
-test('Telnyx payload matches v2 messages API with localized text and WebOTP line, and stores no raw phone in code or budget tables', async () => {
-  for (const [lang, expected] of [
-    ['fr', 'login.yesid.dev : votre code est '],
-    ['en', 'login.yesid.dev: your code is '],
-    ['es', 'login.yesid.dev: tu código es ']
+test('Telnyx payload matches v2 messages API with localized text, opt-out and WebOTP line, and stores no raw phone in code or budget tables', async () => {
+  for (const [lang, expected, optOut] of [
+    ['fr', 'yesid.dev (login.yesid.dev) : code de connexion ', 'ARRET ou STOP'],
+    ['en', 'yesid.dev (login.yesid.dev): your sign-in code is ', 'Reply STOP to opt out'],
+    ['es', 'yesid.dev (login.yesid.dev): tu código de acceso es ', 'STOP o PARAR']
   ] as const) {
     await call('/auth/sms/send', { json: { phone: MEMBER_PHONE }, headers: { 'X-Login-Language': lang }, ip: `198.51.100.${lang.charCodeAt(0)}` });
     const msg = smsSent.at(-1)!;
@@ -229,8 +229,15 @@ test('Telnyx payload matches v2 messages API with localized text and WebOTP line
     expect(msg.from).toBe(TELNYX_FROM);
     expect(msg.to).toBe(MEMBER_PHONE);
     expect(msg.text).toContain(expected);
+    expect(msg.text).toContain(optOut);
     expect(msg.text).toMatch(/5 minut/);
     expect(msg.text).toMatch(/\n@login\.test #\d{6}$/);
+    if (lang !== 'es') {
+      // EN and FR templates stay within one 160-char GSM-7 segment even with the production hostname.
+      const prodText = msg.text.replace('@login.test', '@login.yesid.dev');
+      expect(prodText.length).toBeLessThanOrEqual(160);
+      expect(prodText).not.toMatch(/[^\x0A\x20-\x7EéèàçÉ]/);
+    }
   }
   // Neither sms_code nor sms_budget holds raw phone numbers or IPs.
   const codeRows = JSON.stringify(db.query('SELECT * FROM sms_code').all());
@@ -238,6 +245,38 @@ test('Telnyx payload matches v2 messages API with localized text and WebOTP line
   expect(codeRows).not.toContain('5145550123');
   expect(budgetRows).not.toContain('5145550123');
   expect(budgetRows).not.toContain('198.51.100');
+});
+
+test('TFV readiness: wrangler.toml pre-wires production TELNYX_FROM while keeping SMS fail-closed off, and /login/sms-opt-in-en.png is publicly reachable', async () => {
+  const { smsEnabled } = await import('../src/auth/index.ts');
+  const toml = await Bun.file('wrangler.toml').text();
+  expect(toml).not.toMatch(/^\s*(?:SMS_SIGN_IN|TELNYX_API_KEY)\s*=/m);
+  const [prodSection = '', stagingSection = ''] = toml.split(/^\[env\.staging\]\s*$/m);
+  expect(prodSection).toMatch(/^\s*TELNYX_FROM\s*=\s*"\+18886430321"\s*$/m);
+  expect(stagingSection).not.toMatch(/^\s*TELNYX_FROM\s*=/m);
+  expect(smsEnabled({ SMS_SIGN_IN: undefined, TELNYX_API_KEY: undefined, TELNYX_FROM: '+18886430321' })).toBe(false);
+  expect(smsEnabled({ SMS_SIGN_IN: undefined, TELNYX_API_KEY: undefined, TELNYX_FROM: undefined })).toBe(false);
+
+  const pngBytes = new Uint8Array(await Bun.file('public/login/sms-opt-in-en.png').arrayBuffer());
+  expect([...pngBytes.slice(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+
+  const response = await handler(
+    new Request('https://login.yesid.dev/login/sms-opt-in-en.png'),
+    makeEnv({
+      SMS_SIGN_IN: undefined,
+      TELNYX_API_KEY: undefined,
+      TELNYX_FROM: '+18886430321',
+      ASSETS: { fetch: (req: Request) => new Response(Bun.file('public' + new URL(req.url).pathname), { headers: { 'Content-Type': 'image/png' } }) } as unknown as Fetcher
+    }),
+    ctx
+  );
+  expect(response.status).toBe(200);
+  expect(response.headers.get('Content-Type')).toBe('image/png');
+  expect(response.headers.get('X-Robots-Tag')).toBeNull();
+
+  const headers = await Bun.file('public/_headers').text();
+  expect(headers).toContain('/login/sms-opt-in-en.png');
+  expect(headers).toContain("img-src 'self'");
 });
 
 test('SMS sign-in enforces 3 wrong tries, expiry, replacement, single use, replay, per-phone check cap and bearer-only tokens', async () => {

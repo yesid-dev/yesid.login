@@ -53,5 +53,24 @@ test('LOG-8: legal text is delivered in HTML without JavaScript', () => {
   const html = publicHtml('privacy');
   expect(html).toContain('data-testid="legal-body"');
   expect(html).toContain('href="mailto:contact@yesid.dev"');
-  expect(html).toContain('datetime="2026-12-15"');
+  expect(html).toContain('datetime="2026-12-16"');
+});
+
+test('TFV: privacy policy and terms name Telnyx, SMS disclosures, opt-out keywords and no em dashes in FR, EN and ES', () => {
+  for (const locale of ['fr', 'en', 'es'] as const) {
+    for (const kind of ['privacy', 'terms'] as const) {
+      const html = publicHtml(kind, locale);
+      expect(html).not.toContain('\u2014');
+      expect(html).toContain('Telnyx');
+      expect(html).toContain('login.yesid.dev');
+      expect(html).toContain('yesid.dev');
+      expect(html).toContain('STOP');
+      expect(html).toContain('ARRET');
+      expect(html).toContain('PARAR');
+      expect(html).toContain('HELP');
+      expect(html).toContain('id="sms-sign-in-codes"');
+    }
+    const privacyHtml = publicHtml('privacy', locale);
+    expect(privacyHtml).toMatch(/marketing/i);
+  }
 });
