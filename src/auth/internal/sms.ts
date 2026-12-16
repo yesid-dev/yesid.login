@@ -44,13 +44,13 @@ function randomCode(): string {
   return String(value % 1_000_000).padStart(6, '0');
 }
 
-/** Short localized SMS code text ending with the origin-bound WebOTP line. */
+/** Short localized SMS code text naming yesid.dev/login.yesid.dev with opt-out and WebOTP line. */
 function smsMessage(code: string, language: EmailLanguage, host: string): string {
   if (!/^\d{6}$/.test(code)) throw new Error('An SMS code must be six digits');
   const line = {
-    fr: `login.yesid.dev : votre code est ${code}. Il expire dans 5 minutes.`,
-    en: `login.yesid.dev: your code is ${code}. It expires in 5 minutes.`,
-    es: `login.yesid.dev: tu código es ${code}. Vence en 5 minutos.`
+    fr: `yesid.dev (login.yesid.dev) : code de connexion ${code} (valide 5 minutes). Répondez ARRET ou STOP pour vous désinscrire.`,
+    en: `yesid.dev (login.yesid.dev): your sign-in code is ${code}. Expires in 5 minutes. Reply STOP to opt out.`,
+    es: `yesid.dev (login.yesid.dev): tu código de acceso es ${code}. Vence en 5 minutos. Responde STOP o PARAR.`
   }[emailLanguage(language)];
   return `${line}\n\n@${host} #${code}`;
 }

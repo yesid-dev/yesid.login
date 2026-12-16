@@ -7,12 +7,13 @@
   import { Skeleton } from '@yesid/ui/skeleton';
   import { CopyButton } from '@yesid/ui/brand';
   import { copy, accountCopy, type Locale } from './copy.ts';
+  import { legalLabels } from './legal/render.ts';
   import { browserWebAuthn, passkeysAvailable } from './passkey.ts';
   import { browserStorage } from './step.ts';
   import { createSecurityController, type PasskeyRow, type SecurityState } from './security-controller.ts';
 
   let { slug, locale, ready, unavailable = false, onPhoneVisible }: { slug: string; locale: Locale; ready: boolean; unavailable?: boolean; onPhoneVisible?: (visible: boolean) => void } = $props();
-  const common = $derived(copy[locale]), text = $derived(accountCopy[locale]);
+  const common = $derived(copy[locale]), text = $derived(accountCopy[locale]), legal = $derived(legalLabels[locale]);
   // The page reads its Site and language once; a change reloads it.
   const controller = createSecurityController({
     ...untrack(() => ({ slug, locale })), theme: () => document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
@@ -23,9 +24,9 @@
   // The server shell says whether SMS is on, so the Phone card can hold its place while the methods load.
   const smsShell = typeof document !== 'undefined' && document.documentElement.dataset.sms === 'on';
   let view = $state<SecurityState>(controller.state), code = $state(''), setupCode = $state(''), newPassword = $state(''), editingPassword = $state(false);
-  let newPhone = $state(''), phoneCode = $state(''), editingPhone = $state(false);
+  let newPhone = $state(''), phoneCode = $state(''), editingPhone = $state(false), phoneConsent = $state(false), phoneConsentError = $state('');
   let codeInput = $state<HTMLInputElement | null>(null), sendButton = $state<HTMLButtonElement | null>(null), setupInput = $state<HTMLInputElement | null>(null), passwordInput = $state<HTMLInputElement | null>(null);
-  let phoneInput = $state<HTMLInputElement | null>(null), phoneCodeInput = $state<HTMLInputElement | null>(null);
+  let phoneInput = $state<HTMLInputElement | null>(null), phoneCodeInput = $state<HTMLInputElement | null>(null), phoneConsentInput = $state<HTMLInputElement | null>(null);
   const dates = $derived(new Intl.DateTimeFormat(locale === 'en' ? 'en-CA' : locale === 'es' ? 'es-CO' : 'fr-CA', { dateStyle: 'medium' }));
   const label = (row: PasskeyRow) => row.name || text.passkeyDefault;
   const added = (row: PasskeyRow) => {
@@ -73,7 +74,7 @@
     else if (result === 'confirmed') {
       code = ''; await tick();
       if (kind === 'password') await passwordDone();
-      if (view.setup) setupInput?.focus(); else if (view.phoneSetup) { editingPhone = false; phoneCode = ''; phoneCodeInput?.focus(); }
+      if (view.setup) setupInput?.focus(); else if (view.phoneSetup) { editingPhone = false; phoneCode = ''; phoneConsent = false; phoneConsentError = ''; phoneCodeInput?.focus(); }
     }
   }
   /** A saved password closes its form; a refusal keeps it open with the field focused. */
@@ -94,10 +95,17 @@
   }
   function closePassword() { editingPassword = false; newPassword = ''; controller.cancel(); }
   async function editPassword() { acting = 'password'; editingPassword = true; newPassword = ''; await tick(); passwordInput?.focus(); }
-  async function editPhone() { acting = 'phone'; editingPhone = true; newPhone = ''; phoneCode = ''; await tick(); phoneInput?.focus(); }
+  async function editPhone() { acting = 'phone'; editingPhone = true; newPhone = ''; phoneCode = ''; phoneConsent = false; phoneConsentError = ''; await tick(); phoneInput?.focus(); }
   async function requestPhoneCode() {
+    if (!phoneConsent) {
+      phoneConsentError = text.phoneConsentRequired;
+      await tick();
+      phoneConsentInput?.focus();
+      return;
+    }
+    phoneConsentError = '';
     await ask('phone', () => controller.sendPhoneCode(newPhone));
-    if (view.phoneSetup) { editingPhone = false; phoneCode = ''; await tick(); phoneCodeInput?.focus(); }
+    if (view.phoneSetup) { editingPhone = false; phoneCode = ''; phoneConsent = false; await tick(); phoneCodeInput?.focus(); }
     else if (view.phoneMessage) { await tick(); phoneInput?.focus(); }
   }
   async function finishPhone() {
@@ -288,9 +296,24 @@
             <p id="new-phone-hint" class="field-hint">{common.phoneHint}</p>
             {#if view.phoneMessage}<p id="new-phone-error" class="field-error" role="alert">{view.phoneMessage}</p>{/if}
           </div>
+          <div class="consent-group">
+            <label class="consent-check" for="phone-consent">
+              <input id="phone-consent" name="phone-consent" type="checkbox" aria-required="true" disabled={view.busy || !!view.confirm}
+                aria-describedby={phoneConsentError ? 'phone-disclosure phone-consent-error' : 'phone-disclosure'}
+                aria-invalid={phoneConsentError ? 'true' : undefined}
+                bind:checked={phoneConsent} bind:this={phoneConsentInput}
+                onchange={() => { if (phoneConsent) phoneConsentError = ''; }} />
+              <span>{text.phoneConsent}</span>
+            </label>
+            <p id="phone-disclosure" class="field-hint sms-disclosure">
+              {text.phoneDisclosure}
+              <span class="sms-legal-links"><a href={'/legal/privacy?lang=' + locale}>{legal.privacy}</a> · <a href={'/legal/terms?lang=' + locale}>{legal.terms}</a></span>
+            </p>
+            {#if phoneConsentError}<p id="phone-consent-error" class="field-error" role="alert">{phoneConsentError}</p>{/if}
+          </div>
           <div class="card-actions">
             <Button type="submit" size="cta" disabled={view.busy || !!view.confirm}>{text.phoneSendCode}</Button>
-            <Button type="button" variant="ghost" class="quiet-action" wrap disabled={view.busy || !!view.confirm} onclick={() => { editingPhone = false; newPhone = ''; controller.cancel(); }}>{text.confirmCancel}</Button>
+            <Button type="button" variant="ghost" class="quiet-action" wrap disabled={view.busy || !!view.confirm} onclick={() => { editingPhone = false; newPhone = ''; phoneConsent = false; phoneConsentError = ''; controller.cancel(); }}>{text.confirmCancel}</Button>
           </div>
         </form>
       {:else}

@@ -159,6 +159,14 @@ Turnstile is on only when both `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` a
 3. Repeat on production with the "yesid.login - Production" widget's secret: `bunx wrangler secret put TURNSTILE_SECRET_KEY`.
 4. To turn it off again, delete that secret with `bunx wrangler secret delete TURNSTILE_SECRET_KEY` (add `--env staging` for staging).
 
+### Turn SMS sign-in on
+
+Optional `+1` SMS sign-in stays fail-closed off in production and staging until Telnyx Toll-Free Verification (TFV) approves the dedicated `yesid.login` toll-free number (`SMS_SIGN_IN`, `TELNYX_FROM`, and `TELNYX_API_KEY` are intentionally absent from `wrangler.toml`). The English opt-in proof screenshot for TFV is hosted at `/login/sms-opt-in-en.png` alongside the server-rendered legal pages at `/legal/privacy?lang=en` and `/legal/terms?lang=en`. Once Telnyx approves the number (enable on staging first):
+
+1. On the Telnyx Messaging Profile (`yesid.login - Production`), configure Advanced Opt-Out (`autoresp_configs`) so `ARRET` and `PARAR` opt out alongside `STOP` and `HELP` replies with `contact@yesid.dev` (Telnyx's toll-free network default handles `STOP` alone), and verify those replies on the approved number before enabling SMS for Clients.
+2. Store the Telnyx settings as Worker secrets (so `wrangler.toml` stays fail-closed off and the number stays out of the public repository): `bunx wrangler secret put TELNYX_API_KEY --env staging`, `bunx wrangler secret put TELNYX_FROM --env staging` (the approved E.164 `+1...` number), and `bunx wrangler secret put SMS_SIGN_IN --env staging` (value `on`; optionally `SMS_DAILY_CAP`, default `50`). Repeat without `--env staging` for production. (If you instead place `SMS_SIGN_IN` or `TELNYX_FROM` in `wrangler.toml` `[vars]`, update the fail-closed guard in `tests/sms.test.ts`.)
+3. Verify a real enrollment, sign-in, and `STOP`/`ARRET`/`PARAR`/`HELP` replies on staging before enabling production. To turn it off again, delete the flag secret with `bunx wrangler secret delete SMS_SIGN_IN` (add `--env staging` for staging).
+
 ### Deploy now
 
 By Yesito's 2026-11-10 owner rule, the Operator may ship a chosen commit after a build only, skipping tests, `check`, E2E, and staging. `bun run release:now` (`release:now:staging`) injects the scoped token via 1Password; `deploy:now` (`deploy:now:staging`) expects caller credentials. `deploy:now` passes `--env=""` so it always targets production regardless of `CLOUDFLARE_ENV`.
