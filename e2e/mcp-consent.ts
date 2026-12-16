@@ -43,6 +43,7 @@ INSERT INTO membership(site_slug,user_id,role) VALUES ('example','mcp-owner','ow
     await page.locator('form button[type="submit"]').click();
     const text = consentCopy.en;
     await page.getByRole('heading', { name: text.title, exact: true }).waitFor();
+    await page.getByRole('button', { name: text.allow, exact: true }).waitFor();
     check('MCP: sign-in returns to the same consent request', page.url().startsWith(origin + '/oauth/authorize?') && new URL(page.url()).searchParams.get('resource') === resource);
     check('MCP: consent names the app, its host and the Site', await page.getByText(text.lead.replace('{app}', 'E2E App').replace('{site}', 'Example'), { exact: true }).isVisible()
       && await page.getByText(text.host.replace('{host}', 'app.example.test'), { exact: true }).isVisible());
@@ -74,7 +75,8 @@ INSERT INTO membership(site_slug,user_id,role) VALUES ('example','mcp-owner','ow
     await page.getByText('E2E App', { exact: true }).waitFor();
     await page.locator('#connections-heading').scrollIntoViewIfNeeded();
     const endpoint = page.locator('.mcp-endpoint-url');
-    check('MCP: Account shows the Site MCP address', await endpoint.isVisible() && (await endpoint.innerText()).trim() === resource);
+    const helpLink = page.getByRole('link', { name: connections.helpLink, exact: true });
+    check('MCP: Account shows the Site MCP address and discreet contact link', await endpoint.isVisible() && (await endpoint.innerText()).trim() === resource && await helpLink.isVisible() && await helpLink.getAttribute('href') === 'https://yesid.dev/contact');
     await page.getByRole('button', { name: connections.copyEndpoint, exact: true }).click();
     await page.getByRole('button', { name: connections.copiedEndpoint, exact: true }).waitFor();
     check('MCP: Copy button copies the Site MCP address', await page.evaluate(() => navigator.clipboard.readText()) === resource);

@@ -34,7 +34,7 @@ test('siteMcpUrl builds the exact Site MCP resource URL and rejects invalid slug
   for (const origin of ['', 'not-a-url', 'javascript:alert(1)', 'ftp://login.test']) expect(siteMcpUrl(origin, 'example')).toBeUndefined();
   for (const locale of ['fr', 'en', 'es'] as const) {
     const copy = connectionsCopy[locale];
-    for (const key of ['endpointLabel', 'endpointHint', 'copyEndpoint', 'copiedEndpoint', 'copyFailed'] as const) {
+    for (const key of ['endpointLabel', 'endpointHint', 'copyEndpoint', 'copiedEndpoint', 'copyFailed', 'helpPrompt', 'helpLink'] as const) {
       expect(copy[key].length).toBeGreaterThan(0);
       expect(copy[key]).not.toContain('\u2014');
     }

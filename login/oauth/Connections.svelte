@@ -43,6 +43,10 @@
             <code class="mcp-endpoint-url" aria-labelledby="mcp-endpoint-label">{endpoint}</code>
             <CopyButton text={endpoint} label={text.copyEndpoint} copiedLabel={text.copiedEndpoint} failedLabel={text.copyFailed} class="mcp-endpoint-copy" />
           </div>
+          <p class="mcp-endpoint-help">
+            {text.helpPrompt}
+            <a href="https://yesid.dev/contact" target="_blank" rel="noopener noreferrer">{text.helpLink}</a>
+          </p>
         </div>
       {/if}
       {#if view.rows.length}
@@ -74,7 +78,8 @@
     min-width: 0;
   }
   .mcp-endpoint-label { margin: 0; font-size: var(--text-small); font-weight: 600; color: var(--foreground); }
-  .mcp-endpoint-hint { margin: 0; font-size: var(--text-small); color: var(--muted-foreground); }
+  .mcp-endpoint-hint, .mcp-endpoint-help { margin: 0; font-size: var(--text-small); color: var(--muted-foreground); }
+  .mcp-endpoint-help { padding-block-start: 0.125rem; }
   .mcp-endpoint-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; min-width: 0; }
   .mcp-endpoint-url {
     flex: 1 1 16rem; min-width: 0; padding: 0.5rem 0.75rem;
