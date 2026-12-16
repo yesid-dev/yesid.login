@@ -27,13 +27,21 @@ INSERT INTO membership(site_slug,user_id,role) VALUES ('example','account-${role
         await page.locator('#editor-start').waitFor({ state: 'detached' });
         check(`${role}/${lang}: Account link carries site and language`, await link.getAttribute('href') === `/account?site=example&lang=${lang}`);
         await accountLinkLayout(page, label!, `${role}-${lang}`, shots, check);
-        // Sveltia opens links outside its editor path in a new tab on mousedown.
-        const [account] = await Promise.all([page.waitForEvent('popup'), link.click()]);
+        // Clicking My account from the CMS stays in the same tab, and returning to the editor stays in the same tab too.
+        let openedPopup = false;
+        const onPopup = () => { openedPopup = true; };
+        page.on('popup', onPopup);
         try {
-          await account.locator('#email').waitFor();
-          await account.locator('form button[type="submit"]:enabled').waitFor();
-          check(`${role}/${lang}: editor opens Account (A-1)`, account.url() === `${origin}/account?site=example&lang=${lang}` && await account.locator('html').getAttribute('lang') === lang);
-        } finally { await account.close(); }
+          await link.click();
+          await page.waitForURL(`${origin}/account?site=example&lang=${lang}`);
+          await page.locator('#email').waitFor();
+          await page.locator('form button[type="submit"]:enabled').waitFor();
+          check(`${role}/${lang}: editor opens Account in the same tab (A-1)`, !openedPopup && page.url() === `${origin}/account?site=example&lang=${lang}` && await page.locator('html').getAttribute('lang') === lang);
+          const backLabel = lang === 'fr' ? 'Retour à l’éditeur' : lang === 'es' ? 'Volver al editor' : 'Back to the editor';
+          await page.getByRole('link', { name: backLabel, exact: true }).click();
+          await page.waitForURL(`${origin}/example/**`);
+          check(`${role}/${lang}: Account returns to editor in the same tab`, !openedPopup && new URL(page.url()).pathname === '/example/');
+        } finally { page.off('popup', onPopup); }
       }
     } finally {
       await context.close();

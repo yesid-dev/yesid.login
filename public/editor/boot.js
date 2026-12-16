@@ -76,6 +76,8 @@
     link.className = className;
     link.textContent = label;
     if (withTitle) link.title = label; // Preserves the name when the phone layout shows only the icon.
+    // Sveltia's body mousedown handler forces target="_blank" on links outside its editor pathname; keep Login <-> CMS in the same tab.
+    link.addEventListener('mousedown', event => { event.stopPropagation(); });
     editorLinks.push(link);
     document.body.append(link);
   }

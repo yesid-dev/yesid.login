@@ -18,7 +18,7 @@ async function boot(options: { token?: string; member?: boolean; expired?: boole
     JSON, URL, Request, Response, Headers, Date, encodeURIComponent,
     location: { pathname: '/a/', hash: options.hash ?? '', href: 'https://login.test/a/', origin: 'https://login.test', replace: (path: string) => navigations.push(path) },
     localStorage: { getItem: (key: string) => key === 'login.language' ? options.language : entries.get(key) ?? null, setItem: (key:string,value:string) => { entries.set(key,value); }, removeItem: (key:string) => { entries.delete(key); } },
-    document: { title: 'Éditeur du site', documentElement: { lang: 'fr' }, getElementById: () => null, body: { textContent: '', append: (element: any) => { if (element.id !== 'editor-start') scripts.push(element); else panels.push(element); } }, createElement: (tagName: string) => ({ tagName, children: [] as any[], append(...elements: any[]) { this.children.push(...elements); }, setAttribute() {} }) },
+    document: { title: 'Éditeur du site', documentElement: { lang: 'fr' }, getElementById: () => null, body: { textContent: '', append: (element: any) => { if (element.id !== 'editor-start') scripts.push(element); else panels.push(element); } }, createElement: (tagName: string) => ({ tagName, children: [] as any[], listeners: {} as Record<string, ((event?: any) => void)[]>, append(...elements: any[]) { this.children.push(...elements); }, setAttribute() {}, addEventListener(name: string, callback: (event?: any) => void) { (this.listeners[name] ??= []).push(callback); } }) },
     setInterval: (callback: () => Promise<void>) => { timer = callback; },
     window: { addEventListener: (name: string, callback: (event?: any) => void) => { (listeners[name] ??= []).push(callback); }, fetch: async (path: string, init?: RequestInit) => {
       calls.push({ path, init });
@@ -156,5 +156,20 @@ test('document title adopts the site label once validated, localized per languag
   ]) {
     const state = await boot({ token: 'fake', role: 'owner', language, label: 'FG Massages' });
     expect(state.sandbox.document.title).toBe(expected);
+  }
+});
+
+test('editor utility links stop mousedown bubbling so Sveltia keeps navigation in the same tab', async () => {
+  const state = await boot({ token: 'fake', role: 'owner', language: 'en' });
+  const links = state.scripts.filter((item: any) => ['login-people', 'login-switch', 'login-account'].includes(item.className)) as {
+    className: string; target?: string; listeners: Record<string, ((event: { stopPropagation: () => void }) => void)[]>;
+  }[];
+  expect(links.map(link => link.className)).toEqual(['login-people', 'login-switch', 'login-account']);
+  for (const link of links) {
+    expect(link.target).toBeUndefined();
+    expect(link.listeners.mousedown).toHaveLength(1);
+    let stopped = false;
+    link.listeners.mousedown[0]({ stopPropagation: () => { stopped = true; } });
+    expect(stopped).toBe(true);
   }
 });
