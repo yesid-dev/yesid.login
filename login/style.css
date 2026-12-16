@@ -34,7 +34,7 @@ main { width: min(100%, 28rem); margin: auto; padding-block: 1rem 2.5rem; }
 .navbar-brand { font-size: 1.125rem; min-inline-size: 0; }
 
 /* Type and rhythm shared by every task page. */
-h1 { font-size: var(--text-title); line-height: 1.15; font-weight: 700; margin-block: 0 0.5rem; text-wrap: balance; }
+h1 { font-size: var(--text-title); line-height: 1.15; font-weight: 700; margin-block: 0 0.5rem; }
 .task-step { color: var(--muted-foreground); font-size: var(--text-small); margin-block: 0 0.25rem; }
 .lead { color: var(--muted-foreground); margin-block: 0 1.25rem; overflow-wrap: anywhere; text-wrap: pretty; }
 label { font-size: var(--text-small); font-weight: 600; }
