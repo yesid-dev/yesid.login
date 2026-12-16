@@ -1,108 +1,276 @@
 /*
- * A light yesid.dev touch on Sveltia's interface: colour, font and corners. Its layout stays as is.
- * These variables are not a documented Sveltia contract, so check this page whenever the pinned version
- * changes. The repeated :root outranks Sveltia's own per-theme rules, which load after this file.
+ * A yesid.design surface layer for Sveltia CMS using only Sveltia UI custom properties and our
+ * own dock shell, so future Sveltia upgrades stay painless. Check this file whenever the pinned
+ * Sveltia version changes. Repeated :root selectors outrank Sveltia's per-theme rules, which
+ * load after this stylesheet.
  */
 @import url('/login/fonts.css');
 
 :root:root {
   --sui-base-hue: 32;
-  --sui-font-family-default: 'Inter Variable', Inter, system-ui, sans-serif;
+  --sui-font-family-default: 'Inter Variable', Inter, system-ui, -apple-system, sans-serif;
   --sui-font-family-monospace: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, monospace;
+  --sui-heading-font-family: var(--sui-font-family-default);
+  --sui-heading-font-weight: 700;
+  --sui-control-small-border-radius: 6px;
+  --sui-control-medium-border-radius: 8px;
+  --sui-control-large-border-radius: 8px;
+  --sui-button-small-border-radius: 6px;
   --sui-button-medium-border-radius: 8px;
   --sui-button-large-border-radius: 8px;
+  --sui-dialog-content-border-radius: 12px;
+  --sui-menu-border-radius: 10px;
+  --sui-tab-border-radius: 8px;
+  --sui-modal-border-width: 1px;
+  --sui-focus-ring-width: 2px;
+  --sui-focus-ring-offset: 2px;
 }
 
 /* The tokens' light-mode primary. Sveltia keeps white text on buttons, and this keeps it readable. */
 :root:root:root:root[data-theme='light'],
 :root:root:root:root[data-theme='dark'] {
   --sui-primary-accent-color: #985000;
+  --sui-primary-accent-color-light: #b35f00;
+  --sui-primary-accent-color-dark: #7d4000;
+  --sui-primary-accent-color-translucent: rgb(224 120 0 / 55%);
+  --sui-primary-accent-color-translucent-light: rgb(224 120 0 / 28%);
+  --sui-error-color-hue: 3;
+  --sui-warning-color-hue: 40;
+  --sui-info-color-hue: 204;
+  --sui-success-color-hue: 136;
 }
 
+/* Light surfaces aligned with yesid.design blueprint paper (#F3F6FB / #F9FAFD / #E4E9F3) and ink (#131923). */
 :root:root:root:root[data-theme='light'] {
   --sui-primary-accent-color-text: #985000;
+  --sui-focus-ring-color: #985000;
+  --sui-background-color-1-hsl: 225 50% 98.4%;
+  --sui-background-color-2-hsl: 218 50% 97%;
+  --sui-background-color-3-hsl: 220 38% 92.4%;
+  --sui-background-color-4-hsl: 218 30% 89.4%;
+  --sui-background-color-5-hsl: 218 24% 83%;
+  --sui-border-color-1-hsl: 218 18% 60%;
+  --sui-border-color-2-hsl: 218 20% 76%;
+  --sui-border-color-3-hsl: 215 21% 81%;
+  --sui-foreground-color-1-hsl: 218 30% 10.6%;
+  --sui-textbox-background-color: #ffffff;
+  --sui-dialog-content-border-color: #b5becd;
+}
+:root:root:root:root[data-theme='light']:not([data-contrast='more']) {
+  --sui-foreground-color-2-hsl: 220 20% 24%;
+  --sui-foreground-color-3-hsl: 222 16% 39%;
+  --sui-foreground-color-4-hsl: 220 14% 46%;
 }
 
-/* The tokens' dark-mode primary, for orange text and outlines on dark surfaces. */
+/* Dark surfaces aligned with yesid.design charcoal (#141414 / #1A1A1A / #1E1E1E / #2A2A2A) and off-white ink (#F5F5F0). */
 :root:root:root:root[data-theme='dark'] {
   --sui-primary-accent-color-text: #e07800;
+  --sui-focus-ring-color: #e07800;
+  --sui-background-color-1-hsl: 0 0% 8%;
+  --sui-background-color-2-hsl: 0 0% 10.2%;
+  --sui-background-color-3-hsl: 0 0% 11.8%;
+  --sui-background-color-4-hsl: 0 0% 16.5%;
+  --sui-background-color-5-hsl: 0 0% 22.7%;
+  --sui-border-color-1-hsl: 0 0% 29%;
+  --sui-border-color-2-hsl: 0 0% 22.7%;
+  --sui-border-color-3-hsl: 0 0% 18.4%;
+  --sui-foreground-color-1-hsl: 60 20% 95%;
+  --sui-textbox-background-color: #141414;
+  --sui-dialog-content-border-color: #3a3a3a;
+}
+:root:root:root:root[data-theme='dark']:not([data-contrast='more']) {
+  --sui-foreground-color-2-hsl: 60 8% 82%;
+  --sui-foreground-color-3-hsl: 0 0% 60%;
+  --sui-foreground-color-4-hsl: 0 0% 54%;
 }
 
-/* Calm, neutral utility links docked unobtrusively at the bottom-left of Sveltia's rail. */
-body > a.login-people,
-body > a.login-switch,
-body > a.login-account {
-  position: fixed; left: 12px; z-index: 10000;
+/* Shared yesid.design text selection, subtle top rule, and thin orange scrollbars. */
+::selection {
+  background: #ffb627;
+  color: #000000;
+}
+body:not(:has(#editor-start))::before {
+  content: '';
+  position: fixed;
+  inset: 0 0 auto;
+  height: 2px;
+  z-index: 10001;
+  pointer-events: none;
+  background: var(--sui-primary-accent-color-text, #e07800);
+}
+:root, * {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--sui-primary-accent-color-text, #e07800) 70%, transparent) transparent;
+}
+@media (forced-colors: active) {
+  :root, * { scrollbar-color: auto; }
+}
+
+/* Calm, neutral utility controls docked unobtrusively at the bottom-left of Sveltia's rail. */
+body > .login-dock {
+  position: fixed; left: 12px; bottom: 12px; z-index: 10000;
+  width: 214px;
+  display: flex; flex-direction: column;
+}
+body > .login-dock[hidden] { display: none; }
+
+.login-dock-items {
+  display: flex; flex-direction: column; gap: 6px;
+}
+
+.login-dock-items > a,
+.login-dock-items > button {
   box-sizing: border-box;
+  margin: 0;
   display: inline-flex; align-items: center; gap: 8px;
-  width: 214px; min-height: 44px; padding: 0 12px; border-radius: 8px;
-  background: var(--sui-primary-background-color, #ffffff);
-  color: var(--sui-primary-foreground-color, #1f1f23);
-  border: 1px solid var(--sui-control-border-color, #d4d4d8);
+  width: 100%; min-height: 44px; padding: 0 12px; border-radius: 8px;
+  background: var(--sui-primary-background-color, var(--card, #ffffff));
+  color: var(--sui-primary-foreground-color, var(--foreground, #1f1f23));
+  border: 1px solid var(--sui-control-border-color, var(--border, #d4d4d8));
   text-decoration: none !important;
+  text-align: left;
   white-space: nowrap;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
   font: 500 13px/1 var(--sui-font-family-default);
   transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
 }
-body > a.login-people:hover,
-body > a.login-switch:hover,
-body > a.login-account:hover {
+.login-dock-items > a:hover,
+.login-dock-items > button:hover {
   border-color: var(--sui-primary-accent-color-text, #985000);
   color: var(--sui-primary-accent-color-text, #985000);
   text-decoration: none !important;
 }
-body > a.login-people[hidden],
-body > a.login-switch[hidden],
-body > a.login-account[hidden] { display: none; }
-body > a.login-people:focus-visible,
-body > a.login-switch:focus-visible,
-body > a.login-account:focus-visible {
+.login-dock-items > a:focus-visible,
+.login-dock-items > button:focus-visible,
+.login-fab-toggle:focus-visible {
   outline: 3px solid var(--sui-primary-accent-color-text, #e07800); outline-offset: 2px;
 }
 
-body > a.login-people::before,
-body > a.login-switch::before,
-body > a.login-account::before {
+.login-dock-icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 18px; height: 18px; flex: 0 0 18px;
+}
+.login-dock-icon::before {
   content: ''; width: 18px; height: 18px; flex: 0 0 18px;
   background: currentColor; opacity: 0.78;
   -webkit-mask: var(--dock-icon) center / contain no-repeat;
   mask: var(--dock-icon) center / contain no-repeat;
 }
-body > a.login-people::before {
+.login-people .login-dock-icon::before {
   --dock-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5s-3 1.34-3 3 1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5C15 14.17 10.33 13 8 13zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z'/%3E%3C/svg%3E");
 }
-body > a.login-switch::before {
+.login-switch .login-dock-icon::before {
   --dock-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6.99 11L3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z'/%3E%3C/svg%3E");
 }
-body > a.login-account::before {
+.login-account .login-dock-icon::before {
   --dock-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z'/%3E%3C/svg%3E");
 }
+.login-theme[data-next-theme='light'] .login-dock-icon::before {
+  --dock-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6.76 4.84l-1.8-1.79-1.41 1.41 1.79 1.79 1.42-1.41zM4 10.5H1v2h3v-2zm9-9.95h-2V3.5h2V.55zm7.45 3.91l-1.41-1.41-1.79 1.79 1.41 1.41 1.79-1.79zm-3.21 13.7l1.79 1.8 1.41-1.41-1.8-1.79-1.4 1.4zM20 10.5v2h3v-2h-3zm-8-5c-3.31 0-6 2.69-6 6s2.69 6 6 6 6-2.69 6-6-2.69-6-6-6zm-1 16.95h2V19.5h-2v2.95zm-7.45-3.91l1.41 1.41 1.79-1.8-1.41-1.41-1.79 1.8z'/%3E%3C/svg%3E");
+}
+.login-theme[data-next-theme='dark'] .login-dock-icon::before {
+  --dock-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 3a9 9 0 109 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 01-4.4 2.26 5.403 5.403 0 01-3.14-9.8c-.44-.06-.9-.1-1.36-.1z'/%3E%3C/svg%3E");
+}
 
-body > a.login-people { bottom: 12px; }
-body > a.login-switch { bottom: 62px; }
-body > a.login-account { bottom: 112px; }
+.login-fab-toggle { display: none; }
 
 @media (max-width: 959px) {
-  /* Compact single-row bar above Sveltia's bottom navigation, keeping every link >= 44px and non-overlapping. */
-  body > a.login-people,
-  body > a.login-switch,
-  body > a.login-account {
+  /* Single speed-dial FAB above Sveltia's bottom navigation; tapping expands one aligned column of labeled FABs. */
+  body > .login-dock {
+    left: auto; right: 12px;
     bottom: calc(68px + env(safe-area-inset-bottom));
     width: auto;
-    box-shadow: 0 2px 8px rgb(0 0 0 / 12%);
+    align-items: flex-end;
+    gap: 12px;
   }
-  body > a.login-people {
-    left: 12px;
-    width: 44px; height: 44px; padding: 0; border-radius: 50%;
-    justify-content: center; gap: 0; font-size: 0;
+  body > .login-dock[data-open='false'] .login-dock-items {
+    display: none;
   }
-  body > a.login-people::before { width: 20px; height: 20px; flex-basis: 20px; }
-  body > a.login-account {
-    left: 64px;
-    padding: 0 12px;
+  body > .login-dock[data-open='true'] .login-dock-items {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 10px;
   }
-  body > a.login-switch {
-    left: auto; right: 12px;
-    padding: 0 12px;
+  .login-dock-items > a,
+  .login-dock-items > button {
+    width: auto;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    flex-direction: row-reverse;
+    gap: 10px;
+  }
+  .login-dock-items > a:hover,
+  .login-dock-items > button:hover {
+    background: transparent;
+  }
+  .login-dock-icon {
+    box-sizing: border-box;
+    width: 44px; height: 44px; flex: 0 0 44px;
+    margin-inline-end: 2px;
+    border-radius: 50%;
+    background: var(--sui-primary-background-color, var(--card, #ffffff));
+    border: 1px solid var(--sui-control-border-color, var(--border, #d4d4d8));
+    box-shadow: 0 2px 10px rgb(0 0 0 / 20%);
+    transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+  }
+  .login-dock-icon::before {
+    width: 20px; height: 20px; flex-basis: 20px;
+    opacity: 0.9;
+  }
+  .login-dock-label {
+    display: inline-flex; align-items: center;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: var(--sui-primary-background-color, var(--card, #ffffff));
+    border: 1px solid var(--sui-control-border-color, var(--border, #d4d4d8));
+    box-shadow: 0 2px 10px rgb(0 0 0 / 16%);
+    font-size: 13px; font-weight: 500; line-height: 1.2;
+    transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+  }
+  .login-dock-items > a:hover .login-dock-icon,
+  .login-dock-items > button:hover .login-dock-icon,
+  .login-dock-items > a:hover .login-dock-label,
+  .login-dock-items > button:hover .login-dock-label {
+    border-color: var(--sui-primary-accent-color-text, #985000);
+  }
+  .login-dock-items > a:focus-visible,
+  .login-dock-items > button:focus-visible {
+    border-radius: 10px;
+  }
+  .login-fab-toggle {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 48px; height: 48px;
+    border-radius: 50%;
+    border: 1px solid var(--sui-primary-accent-color-dark, #7d4000);
+    background: var(--sui-primary-accent-color, #985000);
+    color: #ffffff;
+    box-shadow: 0 4px 14px rgb(0 0 0 / 28%);
+    cursor: pointer;
+    -webkit-appearance: none;
+    appearance: none;
+    transition: background-color 140ms ease, border-color 140ms ease;
+  }
+  .login-fab-toggle:hover {
+    background: var(--sui-primary-accent-color-light, #b35f00);
+  }
+  .login-fab-toggle::before {
+    content: ''; width: 22px; height: 22px;
+    background: currentColor;
+    -webkit-mask: var(--fab-icon) center / contain no-repeat;
+    mask: var(--fab-icon) center / contain no-repeat;
+  }
+  body > .login-dock[data-open='false'] .login-fab-toggle::before {
+    --fab-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 8h4V4H4v4zm6 12h4v-4h-4v4zm-6 0h4v-4H4v4zm0-6h4v-4H4v4zm6 0h4v-4h-4v4zm6-10v4h4V4h-4zm-6 4h4V4h-4v4zm6 6h4v-4h-4v4zm0 6h4v-4h-4v4z'/%3E%3C/svg%3E");
+  }
+  body > .login-dock[data-open='true'] .login-fab-toggle::before {
+    --fab-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z'/%3E%3C/svg%3E");
   }
 }

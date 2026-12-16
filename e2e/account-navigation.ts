@@ -116,25 +116,74 @@ INSERT INTO membership(site_slug,user_id,role) VALUES ('example','account-${role
 }
 
 async function accountLinkLayout(page: Page, label: string, prefix: string, shots: string, check: Check) {
-  for (const width of [390, 1280]) {
-    await page.setViewportSize({ width, height: 844 });
-    const link = page.getByRole('link', { name: label, exact: true });
-    const clear = await link.evaluate(account => {
-      const a = account.getBoundingClientRect();
-      return { box: a.toJSON(), clear: a.width >= 44 && a.height >= 44 && a.left >= 0 && a.right <= innerWidth && a.top >= 0 && a.bottom <= innerHeight &&
-        [...document.querySelectorAll('a.login-people, a.login-switch')].every(other => {
-          const b = other.getBoundingClientRect();
-          return a.bottom <= b.top || a.top >= b.bottom || a.right <= b.left || a.left >= b.right;
-        }) };
+  const dock = page.locator('.login-dock');
+  const toggle = page.locator('button.login-fab-toggle');
+  const link = page.getByRole('link', { name: label, exact: true });
+  const theme = page.locator('button.login-theme');
+
+  // Phone: one bottommost FAB expands an aligned column of circular FABs with labels beside them.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await toggle.waitFor({ state: 'visible' });
+  check(`${prefix}/390: dock starts collapsed to one FAB`, !await link.isVisible() && await toggle.isVisible());
+  await toggle.click();
+  await link.waitFor({ state: 'visible' });
+  const mobileClear = await dock.evaluate(el => {
+    const triggerBox = el.querySelector('button.login-fab-toggle')!.getBoundingClientRect();
+    const triggerCenter = triggerBox.left + triggerBox.width / 2;
+    const rows = [...el.querySelectorAll('.login-dock-items > *')].map(item => {
+      const r = item.getBoundingClientRect();
+      const icon = item.querySelector('.login-dock-icon')!.getBoundingClientRect();
+      const text = item.querySelector('.login-dock-label')!.getBoundingClientRect();
+      return { r, icon, text };
     });
-    check(`${prefix}/${width}: Account is visible, tappable and clear of other links`, clear.clear, JSON.stringify(clear));
-    await page.screenshot({ path: resolve(shots, `account-link-${prefix}-${width}.png`) });
-    for (const hash of ['#/collections/pages/entries/area', '#/collections/pages/new', '#/collections/pages/entries/area/']) {
-      await page.evaluate(value => { location.hash = value; }, hash);
-      await link.waitFor({ state: 'hidden' });
-      check(`${prefix}/${width}: Account stays off ${hash}`, !await link.isVisible());
-    }
-    await page.evaluate(() => { location.hash = '#/collections/pages'; });
-    await link.waitFor();
+    const inView = (r: DOMRect) => r.width >= 44 && r.height >= 44 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight;
+    const stacked = rows.every((row, i) =>
+      inView(row.r) &&
+      row.icon.width === 44 && row.icon.height === 44 &&
+      row.text.width > 20 && row.text.right < row.icon.left &&
+      Math.abs((row.icon.left + row.icon.width / 2) - triggerCenter) <= 1 &&
+      (i === rows.length - 1 ? row.r.bottom < triggerBox.top : row.r.bottom < rows[i + 1].r.top)
+    );
+    return { inViewTrigger: inView(triggerBox), count: rows.length, stacked };
+  });
+  check(`${prefix}/390: speed-dial FABs stack cleanly in one column with labels beside`, mobileClear.inViewTrigger && mobileClear.count >= 3 && mobileClear.stacked, JSON.stringify(mobileClear));
+  await page.screenshot({ path: resolve(shots, `account-link-${prefix}-390.png`) });
+  for (const hash of ['#/collections/pages/entries/area', '#/collections/pages/new', '#/collections/pages/entries/area/']) {
+    await page.evaluate(value => { location.hash = value; }, hash);
+    await dock.waitFor({ state: 'hidden' });
+    check(`${prefix}/390: speed-dial hides and collapses on ${hash}`, !await toggle.isVisible() && await dock.getAttribute('data-open') === 'false');
   }
+  await page.evaluate(() => { location.hash = '#/collections/pages'; });
+  await toggle.waitFor({ state: 'visible' });
+
+  // Desktop: left-rail dock shows all controls directly, with the mobile trigger hidden.
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await link.waitFor({ state: 'visible' });
+  await theme.waitFor({ state: 'visible' });
+  const desktopClear = await dock.evaluate(el => {
+    const items = [...el.querySelectorAll('.login-dock-items > *')].map(node => node.getBoundingClientRect());
+    const triggerHidden = getComputedStyle(el.querySelector('button.login-fab-toggle')!).display === 'none';
+    const inView = (r: DOMRect) => r.width >= 44 && r.height >= 44 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight;
+    const disjoint = items.every((r, i) => inView(r) && (i === 0 || items[i - 1].bottom < r.top));
+    return { triggerHidden, count: items.length, disjoint };
+  });
+  check(`${prefix}/1280: desktop rail controls are visible, tappable and non-overlapping`, desktopClear.triggerHidden && desktopClear.count >= 3 && desktopClear.disjoint, JSON.stringify(desktopClear));
+  await page.screenshot({ path: resolve(shots, `account-link-${prefix}-1280.png`) });
+  const before = await page.locator('html').getAttribute('data-theme');
+  await theme.click();
+  const after = await page.locator('html').getAttribute('data-theme');
+  const persisted = await page.evaluate(() => ({
+    theme: localStorage.getItem('theme'),
+    prefs: JSON.parse(localStorage.getItem('sveltia-cms.prefs') || '{}').theme
+  }));
+  check(`${prefix}: Theme button switches theme and syncs both stores`, before !== after && persisted.theme === after && persisted.prefs === after, JSON.stringify({ before, after, persisted }));
+  await theme.click();
+  for (const hash of ['#/collections/pages/entries/area', '#/collections/pages/new', '#/collections/pages/entries/area/']) {
+    await page.evaluate(value => { location.hash = value; }, hash);
+    await link.waitFor({ state: 'hidden' });
+    check(`${prefix}/1280: Account and Theme stay off ${hash}`, !await link.isVisible() && !await theme.isVisible());
+  }
+  await page.evaluate(() => { location.hash = '#/collections/pages'; });
+  await link.waitFor({ state: 'visible' });
+  await theme.waitFor({ state: 'visible' });
 }

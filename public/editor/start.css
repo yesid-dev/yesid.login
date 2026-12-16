@@ -1,10 +1,84 @@
 @import '/login/tokens.css';
-body:has(#editor-start) { margin: 0; background: var(--background); color: var(--foreground); font-family: 'Inter Variable', sans-serif; }
-#editor-start { box-sizing: border-box; width: min(100% - 2 * var(--space-page-x, 1rem), 40rem); margin: 12svh auto; padding: 2rem; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--card); overflow-wrap: anywhere; }
-#editor-start h1 { font-size: var(--text-heading); line-height: 1.3; margin-top: 0; }
+body:has(#editor-start) {
+  margin: 0;
+  min-height: 100svh;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  padding: var(--space-page-x, 1rem);
+  background-color: var(--background);
+  background-image:
+    linear-gradient(90deg, var(--grid-block-marker) 0px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line-major) 0px, transparent 1px),
+    linear-gradient(180deg, var(--grid-line-major) 0px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line-minor) 0px, transparent 1px),
+    linear-gradient(180deg, var(--grid-line-minor) 0px, transparent 1px);
+  background-size: 400px 400px, 80px 80px, 80px 80px, 16px 16px, 16px 16px;
+  color: var(--foreground);
+  font-family: var(--font-body);
+}
+#editor-start {
+  box-sizing: border-box;
+  width: min(100%, 28rem);
+  padding: 1.5rem;
+  border: 1px solid var(--border);
+  border-top: 2px solid var(--primary);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  box-shadow: var(--shadow-card);
+  overflow-wrap: anywhere;
+}
+@media (min-width: 640px) {
+  #editor-start { padding: 2rem; }
+}
+#editor-start .editor-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+  letter-spacing: var(--tracking-eyebrow);
+  color: var(--muted-foreground);
+}
+#editor-start .editor-brand::before {
+  content: '';
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  background: var(--primary);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='none' stroke='%23000' stroke-width='2.5'/%3E%3Ccircle cx='16' cy='16' r='10' fill='%23000'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='none' stroke='%23000' stroke-width='2.5'/%3E%3Ccircle cx='16' cy='16' r='10' fill='%23000'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+#editor-start h1 {
+  font-family: var(--font-heading);
+  font-size: var(--text-heading);
+  font-weight: 700;
+  line-height: 1.3;
+  margin: 0;
+}
 #editor-start a { color: var(--accent-text); }
-#editor-start button { font: inherit; padding: 0.75rem 1rem; background: var(--primary); color: var(--primary-foreground); border: 0; border-radius: var(--radius-md); cursor: pointer; }
-#editor-start footer { display: flex; gap: 1rem; margin-top: 2rem; }
+#editor-start button {
+  font: inherit;
+  font-weight: 600;
+  margin-top: 1.25rem;
+  margin-inline-end: 0.75rem;
+  padding: 0.625rem 1.125rem;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border: 0;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+#editor-start button:hover { background: var(--primary-hover); }
+#editor-start footer {
+  display: flex;
+  gap: 1rem;
+  margin-top: 1.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border-subtle);
+  font-size: var(--text-small);
+}
 #editor-start a, #editor-start button { min-height: 44px; display: inline-flex; align-items: center; }
 #editor-start :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 

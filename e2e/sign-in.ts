@@ -171,18 +171,40 @@ async function signsInWithARealCode(page: Page) {
   await page.locator('a.login-people').waitFor({ timeout: 15000 });
   check('an Owner sees the People button', true);
   await page.setViewportSize({ width: 390, height: 844 });
-  // The phone layout can land a moment after the resize, so measure until it does, and report what was seen if it never does.
-  const measureFab = () => page.locator('a.login-people').evaluate(link => {
-    const box = link.getBoundingClientRect(), icon = getComputedStyle(link, '::before'), style = getComputedStyle(link);
-    return { width: box.width, height: box.height, radius: style.borderRadius, text: style.fontSize, icon: icon.width, name: (link as HTMLAnchorElement).title };
+  // On a phone the dock collapses to one bottommost FAB that expands the labeled FAB column on click.
+  const toggle = page.locator('button.login-fab-toggle');
+  await toggle.waitFor({ timeout: 5000 });
+  const closedTrigger = await toggle.evaluate(button => {
+    const box = button.getBoundingClientRect(), style = getComputedStyle(button);
+    const items = document.querySelector('.login-dock-items')!;
+    return { width: box.width, height: box.height, radius: style.borderRadius, itemsDisplay: getComputedStyle(items).display };
   });
-  const isFab = (fab: Awaited<ReturnType<typeof measureFab>>) => fab.width === 44 && fab.height === 44 && fab.radius === '50%' && fab.text === '0px' && fab.icon === '20px' && fab.name === 'Personnes';
-  let fab = await measureFab();
-  for (const settle = Date.now() + 5000; !isFab(fab) && Date.now() < settle; fab = await measureFab()) await page.waitForTimeout(100);
-  check('on a phone the People button is a named circle with an icon', isFab(fab), JSON.stringify(fab));
+  check('on a phone the dock starts collapsed to one circular FAB', closedTrigger.width === 48 && closedTrigger.height === 48 && closedTrigger.radius === '50%' && closedTrigger.itemsDisplay === 'none', JSON.stringify(closedTrigger));
+  await toggle.click();
+  await page.locator('a.login-people').waitFor({ state: 'visible', timeout: 5000 });
+  const expanded = await page.locator('.login-dock').evaluate(dock => {
+    const triggerBox = dock.querySelector('button.login-fab-toggle')!.getBoundingClientRect();
+    const people = dock.querySelector('a.login-people')!;
+    const iconEl = people.querySelector('.login-dock-icon')!;
+    const labelEl = people.querySelector('.login-dock-label')!;
+    const iconBox = iconEl.getBoundingClientRect(), labelBox = labelEl.getBoundingClientRect();
+    const iconRadius = getComputedStyle(iconEl).borderRadius;
+    const triggerCenterX = triggerBox.left + triggerBox.width / 2;
+    const iconCenterX = iconBox.left + iconBox.width / 2;
+    return {
+      iconWidth: iconBox.width, iconHeight: iconBox.height, iconRadius,
+      labelText: labelEl.textContent, labelLeftOfIcon: labelBox.right < iconBox.left,
+      sameColumn: Math.abs(triggerCenterX - iconCenterX) <= 1,
+      aboveTrigger: iconBox.bottom < triggerBox.top
+    };
+  });
+  check('tapping the bottommost FAB expands People as a circular FAB in the same column with its label beside it',
+    expanded.iconWidth === 44 && expanded.iconHeight === 44 && expanded.iconRadius === '50%'
+      && expanded.labelText === 'Personnes' && expanded.labelLeftOfIcon && expanded.sameColumn && expanded.aboveTrigger,
+    JSON.stringify(expanded));
   await page.screenshot({ path: resolve(SHOTS, 'people-fab.png') });
-  const shown = (hash: string) => page.evaluate(async value => { location.hash = value; await new Promise(done => setTimeout(done, 50)); return getComputedStyle(document.querySelector('a.login-people')!).display !== 'none'; }, hash);
-  check('the People button stays off an open entry', !await shown('#/collections/pages/entries/area') && await shown('#/collections/pages'));
+  const shown = (hash: string) => page.evaluate(async value => { location.hash = value; await new Promise(done => setTimeout(done, 50)); return getComputedStyle(document.querySelector('.login-dock')!).display !== 'none'; }, hash);
+  check('the dock stays off an open entry', !await shown('#/collections/pages/entries/area') && await shown('#/collections/pages'));
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`${ORIGIN}/example/people`);
   await page.getByText(OWNER).first().waitFor({ timeout: 15000 });

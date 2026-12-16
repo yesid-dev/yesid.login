@@ -90,7 +90,7 @@ export const EDITOR_HEADERS = { ...PAGE_HEADERS, 'Cache-Control': HTML_CACHE, 'C
 
 export const editorHtml = (slug: string) => `<!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex"><title>Éditeur du site</title>
+<meta name="robots" content="noindex"><title>Éditeur du site | yesid.dev</title>
 ${HEAD_BRAND}<script src="/login/boot.js"></script><link rel="stylesheet" href="/editor/start.css"><link rel="stylesheet" href="/login/fonts.css">
 <link rel="stylesheet" href="/editor/theme.css">
 <link rel="cms-config-url" href="/${slug}/config.yml" type="application/yaml"></head>
