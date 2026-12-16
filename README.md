@@ -91,7 +91,7 @@ bunx wrangler dev --local --persist-to .wrangler/s13-local --env-file .dev.vars.
 
 `scripts/seed-local.ts` writes fake local data and an exclusive-create gitignored `.dev.vars.s13` with an invalid App key so local fixtures never send email or call GitHub. `.wrangler/s13-fixture/browser.json` holds the fake signed session entry for `login.session.example` on localhost. Generated Sveltia and font files are ignored and copied from exact installed packages.
 
-Runtime bindings: `ASSETS`, `DB`. Variables: `GITHUB_APP_ID`, `EMAIL_FROM`, `ALERT_EMAIL` (optional for SMS: `SMS_SIGN_IN`, `TELNYX_FROM`, `SMS_DAILY_CAP`, default `50`; omitted from `wrangler.toml` so SMS stays off until turned on; `TURNSTILE_SITE_KEY`, the public key of each environment's Turnstile widget, is in `wrangler.toml` and does nothing without its secret). Secrets (supplied by the Operator): `BETTER_AUTH_SECRET`, `GITHUB_APP_PRIVATE_KEY`, `RESEND_API_KEY` (optional for SMS: `TELNYX_API_KEY`; optional for Turnstile: `TURNSTILE_SECRET_KEY`). Site owner, repository, branch, and installation ID live in D1.
+Runtime bindings: `ASSETS`, `DB`. Variables: `GITHUB_APP_ID`, `EMAIL_FROM`, `ALERT_EMAIL` (optional for SMS: `TELNYX_FROM` is pre-wired in production `wrangler.toml`; `SMS_SIGN_IN` and optional `SMS_DAILY_CAP`, default `50`, stay omitted so SMS stays fail-closed off until turned on; `TURNSTILE_SITE_KEY`, the public key of each environment's Turnstile widget, is in `wrangler.toml` and does nothing without its secret). Secrets (supplied by the Operator): `BETTER_AUTH_SECRET`, `GITHUB_APP_PRIVATE_KEY`, `RESEND_API_KEY` (optional for SMS: `TELNYX_API_KEY`; optional for Turnstile: `TURNSTILE_SECRET_KEY`). Site owner, repository, branch, and installation ID live in D1.
 
 ```powershell
 bun run check
@@ -161,11 +161,31 @@ Turnstile is on only when both `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` a
 
 ### Turn SMS sign-in on
 
-Optional `+1` SMS sign-in stays fail-closed off in production and staging until Telnyx Toll-Free Verification (TFV) approves the dedicated `yesid.login` toll-free number (`SMS_SIGN_IN`, `TELNYX_FROM`, and `TELNYX_API_KEY` are intentionally absent from `wrangler.toml`). The English opt-in proof screenshot for TFV is hosted at `/login/sms-opt-in-en.png` alongside the server-rendered legal pages at `/legal/privacy?lang=en` and `/legal/terms?lang=en`. Once Telnyx approves the number (enable on staging first):
+Optional `+1` SMS sign-in stays fail-closed off in production and staging until Telnyx Toll-Free Verification (TFV) approves the dedicated `yesid.login` toll-free number (`SMS_SIGN_IN` and `TELNYX_API_KEY` stay unset in `wrangler.toml`).
 
-1. On the Telnyx Messaging Profile (`yesid.login - Production`), configure Advanced Opt-Out (`autoresp_configs`) so `ARRET` and `PARAR` opt out alongside `STOP` and `HELP` replies with `contact@yesid.dev` (Telnyx's toll-free network default handles `STOP` alone), and verify those replies on the approved number before enabling SMS for Clients.
-2. Store the Telnyx settings as Worker secrets (so `wrangler.toml` stays fail-closed off and the number stays out of the public repository): `bunx wrangler secret put TELNYX_API_KEY --env staging`, `bunx wrangler secret put TELNYX_FROM --env staging` (the approved E.164 `+1...` number), and `bunx wrangler secret put SMS_SIGN_IN --env staging` (value `on`; optionally `SMS_DAILY_CAP`, default `50`). Repeat without `--env staging` for production. (If you instead place `SMS_SIGN_IN` or `TELNYX_FROM` in `wrangler.toml` `[vars]`, update the fail-closed guard in `tests/sms.test.ts`.)
-3. Verify a real enrollment, sign-in, and `STOP`/`ARRET`/`PARAR`/`HELP` replies on staging before enabling production. To turn it off again, delete the flag secret with `bunx wrangler secret delete SMS_SIGN_IN` (add `--env staging` for staging).
+- **Dedicated number (`TELNYX_FROM`, pre-wired in production `[vars]` of `wrangler.toml`):** `+18886430321`
+- **Telnyx Messaging Profile:** `yesid.login - Production` (`4001a27f-fcf8-4661-a070-57d7b1394424`, API v2, CA + US `+1` only, no webhook; custom `ARRET`/`ALTO`/`PARAR`/`BAJA`, `UNSTOP`, and `AIDE`/`AYUDA` auto-replies configured for `yesid.dev:` / `contact@yesid.dev`)
+- **Pure `2FA` TFV ID:** `414f39f9-11e7-5a3c-92e5-657ce0cca191` (submitted with `/login/sms-opt-in-en.png`, `/legal/privacy?lang=en`, and `/legal/terms?lang=en`)
+- **1Password secret ref (`yesid-dev` vault, item `API - Telnyx - yesid.login`):** `op://yesid-dev/API - Telnyx - yesid.login/telnyx_api_key`
+
+Once TFV `414f39f9-11e7-5a3c-92e5-657ce0cca191` is approved (enable on staging first; `[env.staging.vars]` does not inherit production `[vars]`, so staging also needs `TELNYX_FROM`):
+
+1. Enable on staging and verify a real enrollment, sign-in, and `STOP`/`ARRET`/`PARAR`/`HELP` replies:
+
+```powershell
+op read --no-newline "op://yesid-dev/API - Telnyx - yesid.login/telnyx_api_key" | op run --env-file=deploy.env -- bunx wrangler secret put TELNYX_API_KEY --env staging
+"+18886430321" | op run --env-file=deploy.env -- bunx wrangler secret put TELNYX_FROM --env staging
+"on" | op run --env-file=deploy.env -- bunx wrangler secret put SMS_SIGN_IN --env staging
+```
+
+2. Flip production on (`TELNYX_FROM = "+18886430321"` is already in `wrangler.toml` `[vars]`; optionally set `SMS_DAILY_CAP`, default `50`):
+
+```powershell
+op read --no-newline "op://yesid-dev/API - Telnyx - yesid.login/telnyx_api_key" | op run --env-file=deploy.env -- bunx wrangler secret put TELNYX_API_KEY
+"on" | op run --env-file=deploy.env -- bunx wrangler secret put SMS_SIGN_IN
+```
+
+3. To turn SMS sign-in off again, delete the flag secret: `op run --env-file=deploy.env -- bunx wrangler secret delete SMS_SIGN_IN` (add `--env staging` for staging). If you instead put `SMS_SIGN_IN = "on"` in `wrangler.toml` `[vars]`, update the fail-closed guard in `tests/sms.test.ts`.
 
 ### Deploy now
 

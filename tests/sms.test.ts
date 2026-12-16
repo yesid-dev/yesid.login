@@ -247,9 +247,15 @@ test('Telnyx payload matches v2 messages API with localized text, opt-out and We
   expect(budgetRows).not.toContain('198.51.100');
 });
 
-test('TFV readiness: wrangler.toml keeps SMS_SIGN_IN off and /login/sms-opt-in-en.png is publicly reachable', async () => {
+test('TFV readiness: wrangler.toml pre-wires production TELNYX_FROM while keeping SMS fail-closed off, and /login/sms-opt-in-en.png is publicly reachable', async () => {
+  const { smsEnabled } = await import('../src/auth/index.ts');
   const toml = await Bun.file('wrangler.toml').text();
-  expect(toml).not.toMatch(/^\s*(?:SMS_SIGN_IN|TELNYX_FROM|TELNYX_API_KEY)\s*=/m);
+  expect(toml).not.toMatch(/^\s*(?:SMS_SIGN_IN|TELNYX_API_KEY)\s*=/m);
+  const [prodSection = '', stagingSection = ''] = toml.split(/^\[env\.staging\]\s*$/m);
+  expect(prodSection).toMatch(/^\s*TELNYX_FROM\s*=\s*"\+18886430321"\s*$/m);
+  expect(stagingSection).not.toMatch(/^\s*TELNYX_FROM\s*=/m);
+  expect(smsEnabled({ SMS_SIGN_IN: undefined, TELNYX_API_KEY: undefined, TELNYX_FROM: '+18886430321' })).toBe(false);
+  expect(smsEnabled({ SMS_SIGN_IN: undefined, TELNYX_API_KEY: undefined, TELNYX_FROM: undefined })).toBe(false);
 
   const pngBytes = new Uint8Array(await Bun.file('public/login/sms-opt-in-en.png').arrayBuffer());
   expect([...pngBytes.slice(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
@@ -259,7 +265,7 @@ test('TFV readiness: wrangler.toml keeps SMS_SIGN_IN off and /login/sms-opt-in-e
     makeEnv({
       SMS_SIGN_IN: undefined,
       TELNYX_API_KEY: undefined,
-      TELNYX_FROM: undefined,
+      TELNYX_FROM: '+18886430321',
       ASSETS: { fetch: (req: Request) => new Response(Bun.file('public' + new URL(req.url).pathname), { headers: { 'Content-Type': 'image/png' } }) } as unknown as Fetcher
     }),
     ctx
