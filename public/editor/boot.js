@@ -103,9 +103,9 @@
         showState();
       }
       if (site.role === 'owner' || site.role === 'it') {
-        addEditorLink('/' + slug + '/people', 'login-people', words.people, true);
+        addEditorLink('/' + encodeURIComponent(slug) + '/people?lang=' + lang, 'login-people', words.people, true);
       }
-      addEditorLink('/?site=' + encodeURIComponent(slug) + '&switch=1', 'login-switch', words.switchSite);
+      addEditorLink('/?site=' + encodeURIComponent(slug) + '&switch=1&lang=' + lang, 'login-switch', words.switchSite);
       addEditorLink('/account?site=' + encodeURIComponent(slug) + '&lang=' + lang, 'login-account', words.account);
       // Over an open entry floating links would cover the form, so one listener toggles them all.
       window.addEventListener('hashchange', syncEditorLinks);

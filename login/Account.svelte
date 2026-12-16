@@ -5,7 +5,7 @@
   import { Card } from '@yesid/ui/card';
   import { Input } from '@yesid/ui/input';
   import Chrome from './Chrome.svelte';
-  import { copy, accountCopy } from './copy.ts';
+  import { copy, accountCopy, peopleCopy } from './copy.ts';
   import { initialLocale } from './preferences.ts';
   import { browserStorage } from './step.ts';
   import { validTarget } from './controller.ts';
@@ -15,7 +15,7 @@
   import { connectionsCopy } from './oauth/copy.ts';
 
   const slug = new URLSearchParams(location.search).get('site') || '', locale = initialLocale();
-  const common = copy[locale], text = accountCopy[locale], connectionsText = connectionsCopy[locale];
+  const common = copy[locale], text = accountCopy[locale], peopleText = peopleCopy[locale], connectionsText = connectionsCopy[locale];
   const controller = createAccountController({
     slug, locale, theme: () => document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
     fetch: (...args) => window.fetch(...args), localStorage: browserStorage('localStorage'), sessionStorage: browserStorage('sessionStorage'),
@@ -54,7 +54,10 @@
   <div class="tool-rail">
     {#if hasSite}
       <Card edge="neutral" textSize="inherit" class="rail-card rail-actions">
-        <Button href={'/' + slug + '/'} variant="outline" size="cta" wrap class="rail-action">{text.back}</Button>
+        <Button href={'/' + encodeURIComponent(slug) + '/'} variant="outline" size="cta" wrap class="rail-action">{text.back}</Button>
+        {#if view.canManagePeople}
+          <Button href={'/' + encodeURIComponent(slug) + '/people?lang=' + locale} variant="outline" size="cta" wrap class="rail-action">{peopleText.title}</Button>
+        {/if}
         <Button href={'/?site=' + encodeURIComponent(slug) + '&switch=1&lang=' + locale} variant="outline" size="cta" wrap class="rail-action">{common.switchWebsites}</Button>
       </Card>
     {/if}

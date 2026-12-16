@@ -6,7 +6,7 @@
   import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@yesid/ui/collapsible';
   import { ChevronToggle } from '@yesid/ui/brand';
   import Chrome from './Chrome.svelte';
-  import { copy, throttleMessage } from './copy.ts';
+  import { copy, peopleCopy, throttleMessage } from './copy.ts';
   import { createController, popupHandover, siteKey, validTarget, type State } from './controller.ts';
   import { initialLocale } from './preferences.ts';
   import { browserStorage } from './step.ts';
@@ -16,7 +16,7 @@
   import { arrive } from './motion.ts';
   import { afterSignIn } from './oauth/consent-controller.ts';
 
-  const locale = initialLocale(), text = copy[locale];
+  const locale = initialLocale(), text = copy[locale], peopleText = peopleCopy[locale];
   const popup = location.pathname === '/auth/popup';
   const localStore = browserStorage('localStorage');
   const turnstileKey = typeof document !== 'undefined' ? (document.documentElement.dataset.turnstile?.trim() || '') : '';
@@ -65,6 +65,8 @@
   const fieldMessage = $derived(view.expired ? text.expired : view.message === 'format' || view.message === 'invalid' || view.message === 'secondInvalid' || view.message === 'smsFormat' || view.message === 'smsInvalid' || view.message === 'phoneInvalid' ? text[view.message] : '');
   const statusMessage = $derived(view.message === 'rate' ? throttleMessage(locale, view.retryMinutes) : view.message && !['neutral', 'smsNeutral', 'format', 'smsFormat', 'invalid', 'smsInvalid', 'phoneInvalid', 'secondInvalid', 'empty', 'connected', 'reopen', 'openingEditor', 'handoverFailed'].includes(view.message) ? text[view.message] : '');
   const announcement = $derived([view.step === 'sites' && (view.message === 'switchNotice' || view.message === 'editorStorage') ? '' : statusMessage, view.storageWarning ? text.noRestore : ''].filter(Boolean).join(' '));
+  const currentSite = $derived(view.switching ? view.sites.find(site => site.slug === controller.requested) : undefined);
+  const canManageCurrent = $derived(currentSite?.role === 'owner' || currentSite?.role === 'it');
 
   async function back() { if (view.busy) return; code = ''; controller.back(); await tick(); (askMode === 'sms' ? phoneInput : emailInput)?.focus(); }
   /** Saved passkeys join the email field's suggestions once the person is in it, never on page load. */
@@ -205,7 +207,7 @@
             {#if view.openError === site.slug}<p class="site-error" role="status">{view.message === 'editorStorage' ? text.editorStorage : text.openFailure}</p>{/if}
           </div>
         {/each}
-      </div>{#if view.switching}<p class="switch-notice" role="status">{text.switchNotice}</p><Button wrap size="cta" disabled={view.busy} onclick={() => controller.switchSite()}>{text.switchSite}</Button>{/if}</Card>
+      </div>{#if view.switching}<p class="switch-notice" role="status">{text.switchNotice}</p><Button wrap size="cta" disabled={view.busy} onclick={() => controller.switchSite()}>{text.switchSite}</Button>{#if view.resumed && currentSite}<nav class="switch-links" aria-label={currentSite.label}><Button wrap size="cta-sm" variant="outline" disabled={view.busy} href={'/account?site=' + encodeURIComponent(currentSite.slug) + '&lang=' + locale}>{peopleText.account}</Button>{#if canManageCurrent}<Button wrap size="cta-sm" variant="outline" disabled={view.busy} href={'/' + encodeURIComponent(currentSite.slug) + '/people?lang=' + locale}>{peopleText.title}</Button>{/if}</nav>{/if}{/if}</Card>
     {/if}
     </div>{/key}
     <p id="sign-in-message" class="message" role="status" tabindex="-1" bind:this={messageElement}>{announcement}</p>

@@ -9,13 +9,13 @@ export const USER_KEY = 'sveltia-cms.user';
 export const siteKey = (slug: string) => 'login.session.' + slug;
 export const validTarget = validSlug;
 
-type Site = { slug: string; label: string };
+type Site = { slug: string; label: string; role?: string };
 export type Handover = { retry: () => void; dispose: () => void };
 export type State = {
   step: 'ask' | 'enter' | 'second' | 'sites' | 'loadingSites' | 'sitesFailure' | 'opening';
   channel: 'email' | 'sms';
   busy: boolean; email: string; phone: string; expired: boolean; expiresAt: number; storageWarning: boolean; codeAttempt: number;
-  empty?: boolean; switching?: boolean; opening?: string; openError?: string;
+  empty?: boolean; switching?: boolean; resumed?: boolean; opening?: string; openError?: string;
   operation?: 'send' | 'verify' | 'passkey' | 'password' | 'second'; retryMinutes?: number; sentAt?: number; message?: Message; sites: Site[];
 };
 export interface Ports {
@@ -87,7 +87,7 @@ class LoginController {
   private sessionEnded() {
     try { this.ports.storage.removeItem(siteKey(this.requested)); } catch { /* Server session has ended. */ }
     this.token = ''; this.dispose();
-    this.emit({ step: 'ask', channel: 'email', sites: [], switching: false, message: 'sessionEnded', opening: undefined, openError: undefined });
+    this.emit({ step: 'ask', channel: 'email', sites: [], switching: false, resumed: false, message: 'sessionEnded', opening: undefined, openError: undefined });
   }
 
   back() {
@@ -96,7 +96,7 @@ class LoginController {
     if (this.state.step === 'second') this.token = '';
     this.clearPending(); this.emit({ step: 'ask', expired: false, expiresAt: 0, message: undefined });
   }
-  retrySites() { return this.attempt(() => this.choose(this.token), 'sitesError'); }
+  retrySites() { return this.attempt(() => this.choose(this.token, this.state.resumed), 'sitesError'); }
   retryHandover() { this.handoff?.retry(); }
   dispose() { this.stopExpiry(); this.stopExpiry = () => {}; this.handoff?.dispose(); this.handoff = undefined; }
 
@@ -108,7 +108,7 @@ class LoginController {
       if (!response.ok) throw Error('checkError');
       try { if (validTarget(this.requested)) this.ports.storage.removeItem(siteKey(this.requested)); } catch { /* Server sign-out succeeded. */ }
       this.token = ''; this.requested = ''; this.clearPending(); this.dispose();
-      this.emit({ step: 'ask', sites: [], switching: false, message: undefined });
+      this.emit({ step: 'ask', sites: [], switching: false, resumed: false, message: undefined });
       const query = new URLSearchParams(this.ports.search); query.delete('site'); query.delete('switch');
       this.ports.navigate('/' + (query.size ? '?' + query.toString() : ''));
     }, 'checkError');
@@ -136,9 +136,9 @@ class LoginController {
     return { ok: true, token: result.token };
   }
 
-  async choose(value: string) {
+  async choose(value: string, resumed = false) {
     this.token = value; this.clearPending();
-    this.emit({ step: 'loadingSites', sites: [], message: undefined, switching: false, empty: false, openError: undefined, storageWarning: false });
+    this.emit({ step: 'loadingSites', sites: [], message: undefined, switching: false, resumed, empty: false, openError: undefined, storageWarning: false });
     let sites: Site[];
     try {
       const response = await this.ports.fetch('/auth/sites', { headers: { Authorization: 'Bearer ' + value } });
@@ -173,7 +173,7 @@ class LoginController {
       if (!validTarget(this.requested)) return;
       let stored;
       try { stored = JSON.parse(this.ports.storage.getItem(siteKey(this.requested)) || 'null'); } catch { return; }
-      if (typeof stored?.token === 'string' && stored.token) await this.choose(stored.token);
+      if (typeof stored?.token === 'string' && stored.token) await this.choose(stored.token, true);
     }, 'checkError');
   }
 

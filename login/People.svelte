@@ -6,7 +6,6 @@
   import { Card } from '@yesid/ui/card';
   import { Button } from '@yesid/ui/button';
   import { Input } from '@yesid/ui/input';
-  import { Skeleton } from '@yesid/ui/skeleton';
   import Chrome from './Chrome.svelte';
   import { copy, peopleCopy } from './copy.ts';
   import { initialLocale } from './preferences.ts';
@@ -74,9 +73,9 @@
               {/if}
             </Card>
             <Card edge="neutral" textSize="inherit" class="rail-card rail-actions">
-              <Button href={'/' + slug + '/'} variant="outline" size="cta" wrap class="rail-action">{text.back}</Button>
-              <Button href={"/account?site=" + slug + "&lang=" + locale} variant="outline" size="cta" wrap class="rail-action">{text.account}</Button>
-              <Button href={"/?site=" + slug + "&switch=1&lang=" + locale} variant="outline" size="cta" wrap class="rail-action">{common.switchWebsites}</Button>
+              <Button href={'/' + encodeURIComponent(slug) + '/'} variant="outline" size="cta" wrap class="rail-action">{text.back}</Button>
+              <Button href={'/account?site=' + encodeURIComponent(slug) + '&lang=' + locale} variant="outline" size="cta" wrap class="rail-action">{text.account}</Button>
+              <Button href={'/?site=' + encodeURIComponent(slug) + '&switch=1&lang=' + locale} variant="outline" size="cta" wrap class="rail-action">{common.switchWebsites}</Button>
             </Card>
           </div>
         {/snippet}
@@ -87,7 +86,7 @@
             <DashboardGrid minTile="22rem" gutter={false} class="people-grid">
               {#each [0, 1] as row (row)}
                 <Card edge="neutral" textSize="inherit" class="person-card">
-                  <Skeleton class="skeleton-person" />
+                  <div class="skeleton-person bg-skeleton" aria-hidden="true"></div>
                 </Card>
               {/each}
             </DashboardGrid>
@@ -133,7 +132,7 @@
     </main>
   {:else}
     <main id="main" class="wide-page" tabindex="-1" aria-busy={view.busy}>
-      <ErrorPage status={view.message === text.forbidden ? 403 : 502} tape={false} illustration="small-after" heading={view.message === text.forbidden ? text.restrictedHeading : text.unavailableHeading} body={view.message} suggestions={[{ href: "/" + slug + "/", label: text.back }, { href: "/account?site=" + slug + "&lang=" + locale, label: text.account }]} />
+      <ErrorPage status={view.message === text.forbidden ? 403 : 502} tape={false} illustration="small-after" heading={view.message === text.forbidden ? text.restrictedHeading : text.unavailableHeading} body={view.message} suggestions={[{ href: '/' + encodeURIComponent(slug) + '/', label: text.back }, { href: '/account?site=' + encodeURIComponent(slug) + '&lang=' + locale, label: text.account }, { href: '/?site=' + encodeURIComponent(slug) + '&switch=1&lang=' + locale, label: common.switchWebsites }]} />
     </main>
   {/if}
 </Chrome>

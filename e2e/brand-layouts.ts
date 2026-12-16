@@ -101,7 +101,7 @@ async function task({ page, origin, shots, lang, theme, width, name, check }: Fi
 
 async function people({ page, origin, shots, lang, theme, width, name, check }: Fixture) {
   await page.evaluate(() => localStorage.setItem('login.session.example', JSON.stringify({ token: 'local-layout-fixture' })));
-  await page.route('**/auth/sites', route => route.fulfill({ json: [{ slug: 'example', label: 'Example' }] }));
+  await page.route('**/auth/sites', route => route.fulfill({ json: [{ slug: 'example', label: 'Example', role: 'owner' }] }));
   await page.route('**/example/people/members', route => route.fulfill({ json: members }));
   await page.goto(`${origin}/example/people?lang=${lang}`); await page.locator('#email:enabled').waitFor();
   const rows = page.getByRole('main').getByRole('listitem');
