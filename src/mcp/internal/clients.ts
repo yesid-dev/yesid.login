@@ -23,7 +23,32 @@ export interface OAuthClient { clientId: string; kind: 'dcr' | 'cimd'; clientNam
 interface ClientRow { client_id: string; kind: 'dcr' | 'cimd'; client_name: string; redirect_uris: string; updated_at: number }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
-const subsetOf = (value: unknown, allowed: string[]) => value === undefined || (Array.isArray(value) && value.every(item => typeof item === 'string' && allowed.includes(item)));
+const isStringArray = (value: unknown): value is string[] => Array.isArray(value) && value.every(item => typeof item === 'string');
+
+/**
+ * Dynamic registration requests a single auth method (`none`). A shared CIMD document (such as ChatGPT's) may list a
+ * preferred method like `private_key_jwt` while also advertising `none` in `token_endpoint_auth_methods_supported`.
+ */
+function supportsPublicClient(doc: Record<string, unknown>, isCimd: boolean): boolean {
+  if (doc.token_endpoint_auth_method === undefined || doc.token_endpoint_auth_method === 'none') return true;
+  return isCimd && isStringArray(doc.token_endpoint_auth_methods_supported) && doc.token_endpoint_auth_methods_supported.includes('none');
+}
+
+/**
+ * Dynamic registration may ask only for grants this server issues. A shared CIMD document describes capabilities across
+ * many servers, so extra grants (such as `jwt-bearer`) are ignored as long as `authorization_code` is supported.
+ */
+function supportsGrantTypes(value: unknown, isCimd: boolean): boolean {
+  if (value === undefined) return true;
+  if (!isStringArray(value)) return false;
+  return isCimd ? value.includes('authorization_code') : value.every(item => GRANT_TYPES.includes(item));
+}
+
+function supportsResponseTypes(value: unknown, isCimd: boolean): boolean {
+  if (value === undefined) return true;
+  if (!isStringArray(value)) return false;
+  return isCimd ? value.includes('code') : value.every(item => RESPONSE_TYPES.includes(item));
+}
 
 function toClient(row: ClientRow): OAuthClient {
   let uris: unknown;
@@ -46,15 +71,16 @@ function redirectAllowed(uri: unknown, origin: string, documentHost?: string): b
 
 /** The metadata both registration paths read (RFC 7591 section 2). `client_uri` is never shown, so it is not kept. */
 function checkMetadata(doc: Record<string, unknown>, origin: string, documentHost?: string): { ok: true; name: string; redirectUris: string[] } | { ok: false; error: string; field: string } {
+  const isCimd = documentHost !== undefined;
   const name = typeof doc.client_name === 'string' ? doc.client_name.trim() : '';
   if (!name || name.length > MAX_NAME || CONTROL.test(name)) return { ok: false, error: 'invalid_client_metadata', field: 'client_name' };
   const uris = doc.redirect_uris;
   if (!Array.isArray(uris) || !uris.length || uris.length > MAX_REDIRECT_URIS || !uris.every(uri => redirectAllowed(uri, origin, documentHost))) {
     return { ok: false, error: 'invalid_redirect_uri', field: 'redirect_uris' };
   }
-  if (doc.token_endpoint_auth_method !== undefined && doc.token_endpoint_auth_method !== 'none') return { ok: false, error: 'invalid_client_metadata', field: 'token_endpoint_auth_method' };
-  if (!subsetOf(doc.grant_types, GRANT_TYPES)) return { ok: false, error: 'invalid_client_metadata', field: 'grant_types' };
-  if (!subsetOf(doc.response_types, RESPONSE_TYPES)) return { ok: false, error: 'invalid_client_metadata', field: 'response_types' };
+  if (!supportsPublicClient(doc, isCimd)) return { ok: false, error: 'invalid_client_metadata', field: 'token_endpoint_auth_method' };
+  if (!supportsGrantTypes(doc.grant_types, isCimd)) return { ok: false, error: 'invalid_client_metadata', field: 'grant_types' };
+  if (!supportsResponseTypes(doc.response_types, isCimd)) return { ok: false, error: 'invalid_client_metadata', field: 'response_types' };
   if (doc.client_uri !== undefined && doc.client_uri !== null) {
     let fine = false;
     try { const url = new URL(String(doc.client_uri)); fine = url.protocol === 'https:' && !url.username && !url.password && isPublicDnsName(url.hostname); } catch { /* refused below */ }
