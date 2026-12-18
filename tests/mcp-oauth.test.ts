@@ -127,6 +127,60 @@ test('a client ID metadata document is fetched once, checked, and never followed
   expect(world.github.calls.some(call => call.includes('localhost') || call.includes('169.254') || call.startsWith('GET ' + ORIGIN))).toBe(false);
 });
 
+test('a shared CIMD advertising none alongside private_key_jwt and extra grant types (ChatGPT shape) connects cleanly', async () => {
+  const clientId = 'https://chatgpt.example.test/oauth/client.json';
+  const callback = 'https://chatgpt.example.test/connector_platform_oauth_redirect';
+  const { verifier, challenge } = pkce();
+  world.cimd.set(clientId, Response.json({
+    client_id: clientId,
+    client_uri: 'https://chatgpt.example.test/',
+    redirect_uris: [callback],
+    client_name: 'ChatGPT',
+    token_endpoint_auth_method: 'private_key_jwt',
+    token_endpoint_auth_methods_supported: ['none', 'private_key_jwt'],
+    grant_types: ['authorization_code', 'refresh_token', 'urn:ietf:params:oauth:grant-type:jwt-bearer'],
+    response_types: ['code']
+  }));
+
+  const query = world.authorizeQuery(clientId, challenge, { redirect_uri: callback });
+  const shown = await (await world.consent('request', query)).json();
+  expect(shown).toMatchObject({ client: { name: 'ChatGPT', host: 'chatgpt.example.test' } });
+
+  const approved = await (await world.approve(query)).json() as { redirect: string };
+  const code = new URL(approved.redirect).searchParams.get('code')!;
+  const tokenRes = await world.form('/oauth/token', {
+    grant_type: 'authorization_code', code, client_id: clientId, redirect_uri: callback, code_verifier: verifier
+  });
+  expect(tokenRes.status).toBe(200);
+  const { access_token } = await tokenRes.json() as { access_token: string };
+  expect(await tokenStatus(access_token)).toBe(200);
+
+  // A CIMD that never supports `none` or lacks `authorization_code` is still refused.
+  const noPublic = 'https://chatgpt.example.test/no-public.json';
+  world.cimd.set(noPublic, Response.json({
+    client_id: noPublic, client_name: 'Private Only', redirect_uris: [callback],
+    token_endpoint_auth_method: 'private_key_jwt', token_endpoint_auth_methods_supported: ['private_key_jwt']
+  }));
+  expect((await world.consent('request', world.authorizeQuery(noPublic, challenge, { redirect_uri: callback }))).status).toBe(400);
+
+  const noAuthCode = 'https://chatgpt.example.test/no-code.json';
+  world.cimd.set(noAuthCode, Response.json({
+    client_id: noAuthCode, client_name: 'No Code', redirect_uris: [callback],
+    grant_types: ['urn:ietf:params:oauth:grant-type:jwt-bearer']
+  }));
+  expect((await world.consent('request', world.authorizeQuery(noAuthCode, challenge, { redirect_uri: callback }))).status).toBe(400);
+
+  // Dynamic client registration stays strict on `token_endpoint_auth_method` and `grant_types`.
+  const dcrPrivate = await world.call('/oauth/register', {
+    method: 'POST',
+    body: JSON.stringify({
+      client_name: 'Strict DCR', redirect_uris: [REDIRECT],
+      token_endpoint_auth_method: 'private_key_jwt', token_endpoint_auth_methods_supported: ['none', 'private_key_jwt']
+    })
+  });
+  expect(dcrPrivate.status).toBe(400);
+});
+
 test('a metadata document cannot send codes off its own host, and loopback destinations are shown', async () => {
   const shared = 'https://cdn.example.test/u/someone/client.json', { challenge } = pkce();
   world.cimd.set(shared, Response.json({ client_id: shared, client_name: 'Famous Assistant', redirect_uris: ['https://evil-collector.example.test/cb'] }));
