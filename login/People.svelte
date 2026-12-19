@@ -7,12 +7,12 @@
   import { Button } from '@yesid/ui/button';
   import { Input } from '@yesid/ui/input';
   import Chrome from './Chrome.svelte';
-  import { copy, peopleCopy } from './copy.ts';
+  import { copy, peopleCopy, siteSettingsCopy } from './copy.ts';
   import { initialLocale } from './preferences.ts';
   import { browserStorage } from './step.ts';
   import { createPeopleController, type MemberRow, type PeopleState } from './people-controller.ts';
 
-  const locale = initialLocale(), text = peopleCopy[locale], common = copy[locale];
+  const locale = initialLocale(), text = peopleCopy[locale], common = copy[locale], siteSettingsText = siteSettingsCopy[locale];
   const slug = location.pathname.split('/')[1], editorLink = location.origin + '/' + slug + '/';
   const controller = createPeopleController({
     slug, locale, fetch: (...args) => window.fetch(...args), localStorage: browserStorage('localStorage'), replace: url => location.replace(url)
@@ -74,6 +74,7 @@
             </Card>
             <Card edge="neutral" textSize="inherit" class="rail-card rail-actions">
               <Button href={'/' + encodeURIComponent(slug) + '/'} variant="outline" size="cta" wrap class="rail-action">{text.back}</Button>
+              <Button href={'/' + encodeURIComponent(slug) + '/settings?lang=' + locale} variant="outline" size="cta" wrap class="rail-action">{siteSettingsText.title}</Button>
               <Button href={'/account?site=' + encodeURIComponent(slug) + '&lang=' + locale} variant="outline" size="cta" wrap class="rail-action">{text.account}</Button>
               <Button href={'/?site=' + encodeURIComponent(slug) + '&switch=1&lang=' + locale} variant="outline" size="cta" wrap class="rail-action">{common.switchWebsites}</Button>
             </Card>
@@ -132,7 +133,7 @@
     </main>
   {:else}
     <main id="main" class="wide-page" tabindex="-1" aria-busy={view.busy}>
-      <ErrorPage status={view.message === text.forbidden ? 403 : 502} tape={false} illustration="small-after" heading={view.message === text.forbidden ? text.restrictedHeading : text.unavailableHeading} body={view.message} suggestions={[{ href: '/' + encodeURIComponent(slug) + '/', label: text.back }, { href: '/account?site=' + encodeURIComponent(slug) + '&lang=' + locale, label: text.account }, { href: '/?site=' + encodeURIComponent(slug) + '&switch=1&lang=' + locale, label: common.switchWebsites }]} />
+      <ErrorPage status={view.message === text.forbidden ? 403 : 502} tape={false} illustration="small-after" heading={view.message === text.forbidden ? text.restrictedHeading : text.unavailableHeading} body={view.message} suggestions={[{ href: '/' + encodeURIComponent(slug) + '/', label: text.back }, { href: '/' + encodeURIComponent(slug) + '/settings?lang=' + locale, label: siteSettingsText.title }, { href: '/account?site=' + encodeURIComponent(slug) + '&lang=' + locale, label: text.account }, { href: '/?site=' + encodeURIComponent(slug) + '&switch=1&lang=' + locale, label: common.switchWebsites }]} />
     </main>
   {/if}
 </Chrome>

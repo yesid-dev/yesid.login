@@ -19,9 +19,9 @@ const fr = {
   format: 'Entrez le code à 6 chiffres reçu par courriel. Vous pouvez le coller.', expired: 'Cette demande de code a expiré. Demandez un autre code pour continuer.',
   rateOne: 'Trop de demandes. Réessayez dans {n} minute.', rateMany: 'Trop de demandes. Réessayez dans {n} minutes.',
   openEditor: 'Ouvrir l’éditeur', keepEditing: 'Continuer à modifier le site', signOut: 'Me déconnecter', retry: 'Réessayer',
-  loadingSites: 'Chargement de vos sites…', openingEditor: 'Ouverture de l’éditeur…', openingSite: 'Ouverture de l’éditeur de {site}…',
-  openFailure: 'Impossible d’ouvrir cet éditeur. Réessayez.', sessionEnded: 'Votre connexion a pris fin. Connectez-vous de nouveau.',
-  handoverFailed: 'Impossible de joindre la fenêtre de votre éditeur.', editorStorage: 'Ce navigateur bloque le stockage nécessaire à l’éditeur. Autorisez les données du site pour login.yesid.dev, puis réessayez.',
+  loadingSites: 'Chargement de vos sites…', openingEditor: 'Ouverture de l’éditeur…', openingSite: 'Ouverture de {site}…',
+  openFailure: 'Impossible d’ouvrir cette page. Réessayez.', sessionEnded: 'Votre connexion a pris fin. Connectez-vous de nouveau.',
+  handoverFailed: 'Impossible de joindre la fenêtre de votre éditeur.', editorStorage: 'Ce navigateur bloque le stockage nécessaire à la connexion. Autorisez les données du site pour login.yesid.dev, puis réessayez.',
   or: 'ou', passkey: 'Me connecter avec une clé d’accès', passkeyChecking: 'Vérification de la clé d’accès…',
   passkeyRefused: 'Cette clé d’accès n’a pas fonctionné. Choisissez-en une autre ou recevez un code par courriel.', passkeyError: 'Impossible d’utiliser une clé d’accès pour le moment. Recevez un code par courriel.',
   password: 'Mot de passe', usePassword: 'Utiliser mon mot de passe', useCode: 'Recevoir plutôt un code par courriel', signingIn: 'Connexion…',
@@ -60,9 +60,9 @@ export const copy: Record<Locale, Copy> = {
     format: 'Enter the 6-digit code from the email. You can paste it.', expired: 'This code request has expired. Request another code to continue.',
     rateOne: 'Too many requests. Try again in {n} minute.', rateMany: 'Too many requests. Try again in {n} minutes.',
     openEditor: 'Open editor', keepEditing: 'Keep editing', signOut: 'Sign out', retry: 'Try again',
-    loadingSites: 'Loading your websites…', openingEditor: 'Opening the editor…', openingSite: 'Opening the editor for {site}…',
-    openFailure: 'We could not open this editor. Try again.', sessionEnded: 'Your sign-in has ended. Sign in again.',
-    handoverFailed: 'We could not reach your editor window.', editorStorage: 'This browser is blocking the storage the editor needs. Allow site data for login.yesid.dev, then try again.',
+    loadingSites: 'Loading your websites…', openingEditor: 'Opening the editor…', openingSite: 'Opening {site}…',
+    openFailure: 'We could not open this page. Try again.', sessionEnded: 'Your sign-in has ended. Sign in again.',
+    handoverFailed: 'We could not reach your editor window.', editorStorage: 'This browser is blocking the storage sign-in needs. Allow site data for login.yesid.dev, then try again.',
     or: 'or', passkey: 'Sign in with a passkey', passkeyChecking: 'Checking your passkey…',
     passkeyRefused: 'That passkey did not work. Choose another one, or get a code by email.', passkeyError: 'We could not use a passkey right now. Get a code by email instead.',
     password: 'Password', usePassword: 'Use my password', useCode: 'Get a code by email instead', signingIn: 'Signing in…',
@@ -98,9 +98,9 @@ export const copy: Record<Locale, Copy> = {
     format: 'Escribe el código de 6 dígitos del correo. Puedes pegarlo.', expired: 'Esta solicitud de código venció. Pide otro código para continuar.',
     rateOne: 'Demasiadas solicitudes. Inténtalo en {n} minuto.', rateMany: 'Demasiadas solicitudes. Inténtalo en {n} minutos.',
     openEditor: 'Abrir el editor', keepEditing: 'Seguir editando', signOut: 'Cerrar sesión', retry: 'Intentar de nuevo',
-    loadingSites: 'Cargando tus sitios…', openingEditor: 'Abriendo el editor…', openingSite: 'Abriendo el editor de {site}…',
-    openFailure: 'No pudimos abrir este editor. Inténtalo de nuevo.', sessionEnded: 'Tu sesión ha terminado. Inicia sesión de nuevo.',
-    handoverFailed: 'No pudimos contactar con la ventana de tu editor.', editorStorage: 'Este navegador bloquea el almacenamiento que necesita el editor. Permite los datos del sitio para login.yesid.dev e inténtalo de nuevo.',
+    loadingSites: 'Cargando tus sitios…', openingEditor: 'Abriendo el editor…', openingSite: 'Abriendo {site}…',
+    openFailure: 'No pudimos abrir esta página. Inténtalo de nuevo.', sessionEnded: 'Tu sesión ha terminado. Inicia sesión de nuevo.',
+    handoverFailed: 'No pudimos contactar con la ventana de tu editor.', editorStorage: 'Este navegador bloquea el almacenamiento que necesita el inicio de sesión. Permite los datos del sitio para login.yesid.dev e inténtalo de nuevo.',
     or: 'o', passkey: 'Iniciar sesión con una llave de acceso', passkeyChecking: 'Verificando la llave de acceso…',
     passkeyRefused: 'Esa llave de acceso no funcionó. Elige otra o recibe un código por correo.', passkeyError: 'No pudimos usar una llave de acceso ahora. Recibe un código por correo.',
     password: 'Contraseña', usePassword: 'Usar mi contraseña', useCode: 'Recibir mejor un código por correo', signingIn: 'Iniciando sesión…',
@@ -180,7 +180,7 @@ export const accountCopy = {
     done: 'Votre courriel a été modifié. Toutes vos sessions sont fermées. Reconnectez-vous avec la nouvelle adresse.', save: 'Confirmer mon courriel', back: 'Retour à l’éditeur', startAgain: 'Recommencer',
     again: 'Pour recevoir un nouveau code à votre nouvelle adresse, demandez d’abord un nouveau code à votre adresse actuelle.', lost: 'Nous n’avons pas reçu de réponse. Votre courriel a peut-être été modifié.',
     signInNew: 'Me connecter avec ma nouvelle adresse', signInCurrent: 'Me connecter avec mon adresse actuelle',
-    heading: 'Mon compte', headingLead: 'Gérez votre adresse courriel et vos façons de vous connecter. Elles servent pour tous vos sites.',
+    heading: 'Mon compte', headingLead: 'Gérez votre adresse courriel et vos façons de vous connecter. Elles servent pour tous vos sites.', sitesHeading: 'Vos sites',
     passkeys: 'Clés d’accès', passkeysLead: 'Connectez-vous d’un geste avec Face ID, Touch ID, Windows Hello ou le verrouillage de votre téléphone. Le code par courriel fonctionne toujours aussi.',
     passkeysNone: 'Aucune clé d’accès pour le moment.', passkeyAdd: 'Ajouter une clé d’accès', passkeyAdding: 'Ajout de la clé d’accès…', passkeyAdded: 'Clé d’accès ajoutée. Vous pouvez maintenant vous connecter avec elle.',
     passkeyRemove: 'Retirer', passkeyRemoveLabel: 'Retirer la clé d’accès {name}', passkeyRemoved: 'Clé d’accès retirée.', passkeyDefault: 'Clé d’accès', passkeyAddedOn: 'Ajoutée le {date}', passkeySynced: 'Synchronisée',
@@ -217,7 +217,7 @@ export const accountCopy = {
     done: 'Your email has changed. All sessions are closed. Sign in again with your new address.', save: 'Confirm my email', back: 'Back to the editor', startAgain: 'Start again',
     again: 'To get a new code at your new address, first request a new code at your current address.', lost: 'We did not get a reply. Your email may have changed.',
     signInNew: 'Sign in with your new email', signInCurrent: 'Sign in with your current email',
-    heading: 'My account', headingLead: 'Manage your email address and the ways you sign in. They work for all your sites.',
+    heading: 'My account', headingLead: 'Manage your email address and the ways you sign in. They work for all your sites.', sitesHeading: 'Your websites',
     passkeys: 'Passkeys', passkeysLead: 'Sign in with one gesture using Face ID, Touch ID, Windows Hello or your phone’s screen lock. A code by email always works too.',
     passkeysNone: 'No passkeys yet.', passkeyAdd: 'Add a passkey', passkeyAdding: 'Adding passkey…', passkeyAdded: 'Passkey added. You can now sign in with it.',
     passkeyRemove: 'Remove', passkeyRemoveLabel: 'Remove passkey {name}', passkeyRemoved: 'Passkey removed.', passkeyDefault: 'Passkey', passkeyAddedOn: 'Added {date}', passkeySynced: 'Synced',
@@ -254,7 +254,7 @@ export const accountCopy = {
     done: 'Tu correo ha cambiado. Todas tus sesiones están cerradas. Inicia sesión con tu nueva dirección.', save: 'Confirmar mi correo', back: 'Volver al editor', startAgain: 'Volver a empezar',
     again: 'Para recibir un nuevo código en tu nueva dirección, pide primero un nuevo código en tu dirección actual.', lost: 'No recibimos respuesta. Puede que tu correo haya cambiado.',
     signInNew: 'Iniciar sesión con mi nuevo correo', signInCurrent: 'Iniciar sesión con mi correo actual',
-    heading: 'Mi cuenta', headingLead: 'Gestiona tu correo y tus formas de iniciar sesión. Sirven para todos tus sitios.',
+    heading: 'Mi cuenta', headingLead: 'Gestiona tu correo y tus formas de iniciar sesión. Sirven para todos tus sitios.', sitesHeading: 'Tus sitios',
     passkeys: 'Llaves de acceso', passkeysLead: 'Inicia sesión con un gesto usando Face ID, Touch ID, Windows Hello o el bloqueo de tu teléfono. El código por correo también funciona siempre.',
     passkeysNone: 'Aún no hay llaves de acceso.', passkeyAdd: 'Agregar una llave de acceso', passkeyAdding: 'Agregando la llave de acceso…', passkeyAdded: 'Llave de acceso agregada. Ya puedes iniciar sesión con ella.',
     passkeyRemove: 'Quitar', passkeyRemoveLabel: 'Quitar la llave de acceso {name}', passkeyRemoved: 'Llave de acceso quitada.', passkeyDefault: 'Llave de acceso', passkeyAddedOn: 'Agregada el {date}', passkeySynced: 'Sincronizada',
@@ -282,6 +282,30 @@ export const accountCopy = {
     phoneSaved: 'Número de teléfono guardado.', phoneRemoved: 'Número de teléfono quitado.'
   }
 };
+
+export const siteSettingsCopy = {
+  fr: {
+    title: 'Paramètres du site',
+    lead: 'Gérez les applications d’IA connectées et les réglages de {site}.',
+    leadGeneric: 'Gérez les applications d’IA connectées et les réglages de ce site.',
+    loadFailed: 'Impossible de charger les paramètres de ce site. Réessayez.',
+    retry: 'Réessayer'
+  },
+  en: {
+    title: 'Site settings',
+    lead: 'Manage connected AI apps and settings for {site}.',
+    leadGeneric: 'Manage connected AI apps and settings for this site.',
+    loadFailed: 'We could not load settings for this site. Try again.',
+    retry: 'Retry'
+  },
+  es: {
+    title: 'Configuración del sitio',
+    lead: 'Gestiona las aplicaciones de IA conectadas y la configuración de {site}.',
+    leadGeneric: 'Gestiona las aplicaciones de IA conectadas y la configuración de este sitio.',
+    loadFailed: 'No pudimos cargar la configuración de este sitio. Inténtalo de nuevo.',
+    retry: 'Reintentar'
+  }
+} satisfies Record<Locale, Record<string, string>>;
 
 /** S-12: the same localized wait for sign-in and Account. */
 export function throttleMessage(locale: Locale, minutes?: number): string {

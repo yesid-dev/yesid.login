@@ -131,6 +131,7 @@ async function people({ page, origin, shots, lang, theme, width, name, check }: 
 async function reading({ page, origin, shots, lang, theme, width, name, check }: Fixture) {
   await page.route('**/auth/api/get-session', route => route.fulfill({ json: { session: {}, user: { id: 'layout-user', email: 'person@example.test' } } }));
   await page.route('**/account', route => route.request().headers().authorization ? route.fulfill({ json: {} }) : route.continue());
+  await page.route('**/example/settings', route => route.request().headers().authorization ? route.fulfill({ json: {} }) : route.continue());
   await page.route('**/auth/security', route => route.fulfill({ json: { email: 'person@example.test', confirmedFor: 0, passkeys: [] } }));
   await page.route('**/auth/connections', route => route.fulfill({ json: [] }));
   await page.goto(`${origin}/account?site=example&lang=${lang}`); await page.locator('#email:enabled').waitFor();
@@ -143,6 +144,9 @@ async function reading({ page, origin, shots, lang, theme, width, name, check }:
   }
   await fits(page, name + ' account', check);
   if (lang === 'en' && width === 390) await page.screenshot({ path: resolve(shots, `L-M4-${theme}.png`), fullPage: true });
+  await page.goto(`${origin}/example/settings?lang=${lang}`); await page.locator('#connections-heading').waitFor();
+  await fits(page, name + ' site-settings', check);
+  if (lang === 'en' && width === 390) await page.screenshot({ path: resolve(shots, `L-M5-${theme}.png`), fullPage: true });
   await page.goto(`${origin}/legal/privacy?lang=${lang}#contact`); await page.locator('[data-slot="reading-frame"]').waitFor();
   check(`layouts public reading frame ${name}`, await page.locator('[data-slot="reading-frame"]').count() === 1);
   check(`layouts real legal date ${name}`, await page.locator('main time').getAttribute('datetime') === LEGAL_UPDATED);

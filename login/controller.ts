@@ -1,15 +1,17 @@
 import { normalizePhone } from '../src/phone.ts';
-import { CODE_TTL_MS, validSlug } from '../src/shared.ts';
+import { CODE_TTL_MS, parseLocale, validSlug } from '../src/shared.ts';
 import type { Locale, Message } from './copy.ts';
 import type { PasskeyOutcome } from './passkey.ts';
 import { clearStep, normalizeCode, readStep, saveStep, scheduleExpiry, type FetchLike, type Store } from './step.ts';
 import { TURNSTILE_ACTIONS, TURNSTILE_HEADER, type TurnstileAction, type TurnstilePort } from './turnstile.ts';
 
 export const USER_KEY = 'sveltia-cms.user';
+export const ACCOUNT_KEY = 'login.session.account';
 export const siteKey = (slug: string) => 'login.session.' + slug;
 export const validTarget = validSlug;
 
 type Site = { slug: string; label: string; role?: string };
+export type SiteDestination = 'editor' | 'settings' | 'people' | 'account';
 export type Handover = { retry: () => void; dispose: () => void };
 export type State = {
   step: 'ask' | 'enter' | 'second' | 'sites' | 'loadingSites' | 'sitesFailure' | 'opening';
@@ -31,13 +33,21 @@ class LoginController {
   token = '';
   handoff?: Handover;
   requested: string;
+  accountTarget: boolean;
+  left = false;
+  private afterBind?: 'settings' | 'people';
+  private failedOpen?: { slug: string; destination: SiteDestination; locale?: Locale };
   private stopExpiry = () => {};
   private warnedStorage = false;
   private now: () => number;
 
   constructor(private ports: Ports, private popup: boolean, private update: (state: State) => void) {
     this.now = ports.now ?? (() => Date.now());
-    this.requested = new URLSearchParams(ports.search).get('site') || '';
+    const params = new URLSearchParams(ports.search);
+    this.requested = params.get('site') || '';
+    this.accountTarget = !popup && !validTarget(this.requested) && params.has('account');
+    const to = params.get('to');
+    if (!popup && !params.has('switch') && validTarget(this.requested) && (to === 'settings' || to === 'people')) this.afterBind = to;
     const pending = ports.sessionStorage ? readStep(ports.sessionStorage, this.now()) : undefined;
     const expired = !!pending && this.now() >= pending.expiresAt;
     this.state = pending
@@ -56,7 +66,7 @@ class LoginController {
   }
   private save(slug: string) { this.ports.storage.setItem(siteKey(slug), JSON.stringify({ backendName: 'github', token: this.token })); }
 
-  private async navigate(slug: string) {
+  private async navigate(slug: string, destination?: SiteDestination, locale?: Locale) {
     if (!validTarget(slug)) return;
     const response = await this.ports.fetch('/auth/bind', {
       method: 'POST', headers: { Authorization: 'Bearer ' + this.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ slug })
@@ -72,21 +82,79 @@ class LoginController {
       return;
     }
     try { this.save(slug); } catch { throw Error('editorStorage'); }
-    this.clearPending(); this.ports.navigate('/' + slug + '/');
+    this.clearPending();
+    this.left = true;
+    const target = destination ?? (this.afterBind && slug === this.requested ? this.afterBind : 'editor');
+    const lang = locale ?? parseLocale(new URLSearchParams(this.ports.search).get('lang'));
+    if (target === 'settings' || target === 'people') {
+      this.ports.navigate('/' + slug + '/' + target + (lang ? '?lang=' + lang : ''));
+      return;
+    }
+    if (target === 'account') {
+      this.ports.navigate('/account?site=' + encodeURIComponent(slug) + (lang ? '&lang=' + lang : ''));
+      return;
+    }
+    this.ports.navigate('/' + slug + '/');
   }
 
-  async open(slug: string) { if (!this.state.busy && this.state.sites.some(site => site.slug === slug)) await this.openRow(slug); }
-  private async openRow(slug: string) {
-    this.emit({ busy: true, opening: slug, openError: undefined, message: undefined });
-    try { await this.navigate(slug); }
+  async open(slug: string, destination?: SiteDestination, locale?: Locale) {
+    if (this.state.busy || !this.state.sites.some(site => site.slug === slug)) return;
+    const target = destination ?? (this.failedOpen?.slug === slug ? this.failedOpen.destination : undefined);
+    const nextLocale = locale ?? (this.failedOpen?.slug === slug ? this.failedOpen.locale : undefined);
+    await this.openRow(slug, target, nextLocale);
+  }
+  async openAccount(locale?: Locale) {
+    if (this.popup || this.state.busy || !this.token || !this.state.sites.length) return;
+    this.emit({ busy: true, opening: '@account', openError: undefined, message: undefined });
+    try { await this.navigateAccount(locale); }
     catch (error) {
+      this.emit({ step: 'sites', opening: undefined, message: error instanceof Error && error.message === 'editorStorage' ? 'editorStorage' : 'openFailure' });
+    } finally { this.emit({ busy: false }); }
+  }
+  private async navigateAccount(locale?: Locale) {
+    // Check storage writability before binding so blocked storage never traps the session on @account.
+    try { this.ports.storage.setItem(ACCOUNT_KEY, JSON.stringify({ token: this.token })); } catch { throw Error('editorStorage'); }
+    const clearAccountKey = () => { try { this.ports.storage.removeItem(ACCOUNT_KEY); } catch { /* Best-effort cleanup. */ } };
+    let response: Response;
+    try {
+      response = await this.ports.fetch('/auth/bind', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + this.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ scope: 'account' })
+      });
+    } catch {
+      clearAccountKey();
+      throw Error('openFailure');
+    }
+    if (response.status === 401) {
+      clearAccountKey();
+      this.sessionEnded();
+      return;
+    }
+    if (!response.ok) {
+      clearAccountKey();
+      throw Error('openFailure');
+    }
+    const lang = locale ?? parseLocale(new URLSearchParams(this.ports.search).get('lang'));
+    this.clearPending();
+    this.left = true;
+    this.ports.navigate('/account' + (lang ? '?lang=' + lang : ''));
+  }
+  private async openRow(slug: string, destination?: SiteDestination, locale?: Locale) {
+    this.emit({ busy: true, opening: slug, openError: undefined, message: undefined });
+    try {
+      await this.navigate(slug, destination, locale);
+      this.failedOpen = undefined;
+    } catch (error) {
+      this.failedOpen = destination ? { slug, destination, locale } : undefined;
       this.emit({ step: 'sites', opening: undefined, openError: slug, message: error instanceof Error && error.message === 'editorStorage' ? 'editorStorage' : undefined });
     } finally { this.emit({ busy: false }); }
   }
 
   private sessionEnded() {
-    try { this.ports.storage.removeItem(siteKey(this.requested)); } catch { /* Server session has ended. */ }
-    this.token = ''; this.dispose();
+    try {
+      if (validTarget(this.requested)) this.ports.storage.removeItem(siteKey(this.requested));
+      else if (this.accountTarget) this.ports.storage.removeItem(ACCOUNT_KEY);
+    } catch { /* Server session has ended. */ }
+    this.token = ''; this.failedOpen = undefined; this.dispose();
     this.emit({ step: 'ask', channel: 'email', sites: [], switching: false, resumed: false, message: 'sessionEnded', opening: undefined, openError: undefined });
   }
 
@@ -106,10 +174,13 @@ class LoginController {
         method: 'POST', headers: { Authorization: 'Bearer ' + this.token, 'Content-Type': 'application/json' }, body: '{}'
       });
       if (!response.ok) throw Error('checkError');
-      try { if (validTarget(this.requested)) this.ports.storage.removeItem(siteKey(this.requested)); } catch { /* Server sign-out succeeded. */ }
-      this.token = ''; this.requested = ''; this.clearPending(); this.dispose();
+      try {
+        if (validTarget(this.requested)) this.ports.storage.removeItem(siteKey(this.requested));
+        else if (this.accountTarget) this.ports.storage.removeItem(ACCOUNT_KEY);
+      } catch { /* Server sign-out succeeded. */ }
+      this.token = ''; this.requested = ''; this.accountTarget = false; this.left = false; this.failedOpen = undefined; this.clearPending(); this.dispose();
       this.emit({ step: 'ask', sites: [], switching: false, resumed: false, message: undefined });
-      const query = new URLSearchParams(this.ports.search); query.delete('site'); query.delete('switch');
+      const query = new URLSearchParams(this.ports.search); query.delete('site'); query.delete('switch'); query.delete('to'); query.delete('account');
       this.ports.navigate('/' + (query.size ? '?' + query.toString() : ''));
     }, 'checkError');
   }
@@ -137,7 +208,7 @@ class LoginController {
   }
 
   async choose(value: string, resumed = false) {
-    this.token = value; this.clearPending();
+    this.token = value; this.left = false; this.failedOpen = undefined; this.clearPending();
     this.emit({ step: 'loadingSites', sites: [], message: undefined, switching: false, resumed, empty: false, openError: undefined, storageWarning: false });
     let sites: Site[];
     try {
@@ -148,6 +219,11 @@ class LoginController {
       if (!Array.isArray(sites) || sites.some(site => !site || typeof site.slug !== 'string' || !validTarget(site.slug) || typeof site.label !== 'string')) throw Error();
     } catch { this.emit({ step: 'sitesFailure', message: 'sitesError' }); return; }
     this.emit({ sites, empty: sites.length === 0 });
+    if (this.accountTarget && sites.length > 0) {
+      try { await this.navigateAccount(); }
+      catch (error) { this.emit({ step: 'sites', message: error instanceof Error && error.message === 'editorStorage' ? 'editorStorage' : 'openFailure' }); }
+      return;
+    }
     if (validTarget(this.requested) && sites.some(site => site.slug === this.requested)) {
       if (new URLSearchParams(this.ports.search).has('switch')) { this.emit({ step: 'sites', message: 'switchNotice', switching: true }); return; }
       await this.openRow(this.requested); return;
@@ -170,9 +246,10 @@ class LoginController {
     return this.attempt(async () => {
       if (this.popup) return;
       try { this.ports.storage.removeItem(USER_KEY); } catch { /* Optional for sign-in. */ }
-      if (!validTarget(this.requested)) return;
+      const storageKey = validTarget(this.requested) ? siteKey(this.requested) : this.accountTarget ? ACCOUNT_KEY : '';
+      if (!storageKey) return;
       let stored;
-      try { stored = JSON.parse(this.ports.storage.getItem(siteKey(this.requested)) || 'null'); } catch { return; }
+      try { stored = JSON.parse(this.ports.storage.getItem(storageKey) || 'null'); } catch { return; }
       if (typeof stored?.token === 'string' && stored.token) await this.choose(stored.token, true);
     }, 'checkError');
   }

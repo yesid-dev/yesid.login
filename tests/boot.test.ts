@@ -63,9 +63,19 @@ async function boot(options: { token?: string; member?: boolean; expired?: boole
   entries.set('sveltia-cms.user', JSON.stringify({ token: 'legacy' }));
   if (options.theme) entries.set('theme', options.theme);
   const icons = [{ href: '/login/favicon-dark.svg' }, { href: '/login/favicon-dark.svg' }];
+  const logos: MockNode[] = [];
+  const headings: MockNode[] = [];
+  const observers: { target: unknown; callback: (records: { addedNodes?: unknown[] }[]) => void }[] = [];
+  class MockMutationObserver {
+    constructor(private callback: (records: { addedNodes?: unknown[] }[]) => void) {}
+    observe(target: unknown) { observers.push({ target, callback: this.callback }); }
+  }
   const surface = { content: '#141414' };
   const description = { content: 'Modifiez votre site. Edit your site. Edita tu sitio.' };
+  const head = {};
+  const body = { textContent: '', append: (element: MockNode) => { if (element.id !== 'editor-start') scripts.push(element); else panels.push(element); } };
   const sandbox = {
+    MutationObserver: MockMutationObserver,
     requestAnimationFrame: (callback: () => void) => { frame = callback; if (!options.holdFrame) callback(); },
     JSON, URL, Request, Response, Headers, Date, encodeURIComponent,
     location: { pathname: '/a/', hash: options.hash ?? '', href: 'https://login.test/a/', origin: 'https://login.test', replace: (path: string) => navigations.push(path) },
@@ -73,11 +83,12 @@ async function boot(options: { token?: string; member?: boolean; expired?: boole
     document: {
       title: 'Éditeur du site | yesid.dev',
       documentElement: { lang: 'fr', dataset: { theme: options.theme ?? 'dark' } as Record<string, string> },
+      head,
       getElementById: () => null,
       querySelector: (selector: string) => selector === 'link[rel="icon"]' ? icons[0] : selector === 'meta[name="theme-color"]' ? surface : selector === 'meta[name="description"]' ? description : null,
-      querySelectorAll: (selector: string) => selector === 'link[rel="icon"]' ? icons : [],
+      querySelectorAll: (selector: string) => selector === 'link[rel="icon"]' ? icons : selector === 'img.logo' ? logos : selector === 'img.logo ~ h1' ? headings : [],
       addEventListener: (name: string, callback: (event?: any) => void) => { (docListeners[name] ??= []).push(callback); },
-      body: { textContent: '', append: (element: MockNode) => { if (element.id !== 'editor-start') scripts.push(element); else panels.push(element); } },
+      body,
       createElement: createNode
     },
     setInterval: (callback: () => Promise<void>) => { timer = callback; },
@@ -93,10 +104,11 @@ async function boot(options: { token?: string; member?: boolean; expired?: boole
   await new Promise(resolve => setTimeout(resolve, 0));
   const finishLoad = () => { scripts.find(node => node.tagName === 'script')?.onload?.(); };
   return {
-    icons, surface, description, panels, frame: () => frame(), entries, sandbox, navigations, scripts, calls, finishLoad,
+    icons, logos, headings, observers, head, body, surface, description, panels, frame: () => frame(), entries, sandbox, navigations, scripts, calls, finishLoad,
     find: (predicate: (node: MockNode) => boolean) => findAll(scripts, predicate),
     fire: (name: string, event?: any) => listeners[name]?.forEach(callback => callback(event)),
     fireDoc: (name: string, event?: any) => docListeners[name]?.forEach(callback => callback(event)),
+    mutate: (target: unknown, records: { addedNodes?: unknown[] }[] = [{ addedNodes: [{}] }]) => observers.filter(entry => entry.target === target).forEach(entry => entry.callback(records)),
     remove: () => { entries.delete('login.session.a'); },
     timer: () => timer()
   };
@@ -198,14 +210,22 @@ test('Sveltia storage wrapper is scoped and foreign storage events cannot replac
 });
 
 // LOG-16 / Account access: every signed-in role gets its own site context.
-test('My account is localized for every role and hides over existing and new entries', async () => {
-  for (const role of ['owner', 'it', 'employee']) for (const [language, label] of [['fr', 'Mon compte'], ['en', 'My account'], ['es', 'Mi cuenta']]) {
+test('My account and Site settings are localized for every role and hide over existing and new entries', async () => {
+  for (const role of ['owner', 'it', 'employee']) for (const [language, accountLabel, settingsLabel] of [
+    ['fr', 'Mon compte', 'Paramètres du site'],
+    ['en', 'My account', 'Site settings'],
+    ['es', 'Mi cuenta', 'Configuración del sitio']
+  ]) {
     const state = await boot({ token: 'fake', role, language });
     state.finishLoad();
     const dock = state.find(item => item.className === 'login-dock')[0]!;
-    const link = state.find(item => item.href === `/account?site=a&lang=${language}`)[0];
-    expect(link).toBeDefined();
-    expect(textOf(link!)).toBe(label);
+    const accountLink = state.find(item => item.href === `/account?site=a&lang=${language}`)[0];
+    const settingsLink = state.find(item => item.href === `/a/settings?lang=${language}`)[0];
+    expect(accountLink).toBeDefined();
+    expect(textOf(accountLink!)).toBe(accountLabel);
+    expect(settingsLink).toBeDefined();
+    expect(textOf(settingsLink!)).toBe(settingsLabel);
+    expect(settingsLink!.title).toBe(settingsLabel);
     for (const [hash, hidden] of [['#/collections/pages/entries/home', true], ['#/collections/pages/new', true], ['#/collections/pages', false], ['#/assets', false]] as const) {
       state.sandbox.location.hash = hash; state.fire('hashchange');
       expect(dock.hidden).toBe(hidden);
@@ -236,8 +256,8 @@ test('document title and description adopt the site label once validated, locali
 
 test('editor utility links stop mousedown bubbling so Sveltia keeps navigation in the same tab', async () => {
   const state = await boot({ token: 'fake', role: 'owner', language: 'en' });
-  const links = state.find(item => ['login-people', 'login-switch', 'login-account'].includes(item.className ?? ''));
-  expect(links.map(link => link.className)).toEqual(['login-account', 'login-switch', 'login-people']);
+  const links = state.find(item => ['login-people', 'login-settings', 'login-switch', 'login-account'].includes(item.className ?? ''));
+  expect(links.map(link => link.className)).toEqual(['login-account', 'login-settings', 'login-switch', 'login-people']);
   for (const link of links) {
     expect(link.target).toBeUndefined();
     expect(link.listeners.mousedown).toHaveLength(1);
@@ -298,4 +318,38 @@ test('theme button toggles light and dark, persists both theme stores, and mobil
     expect(dock.hidden).toBe(true);
     expect(dock.attributes['data-open']).toBe('false');
   }
+});
+
+test('fallback Sveltia entrance and error branding is replaced with yesid.dev and stays synced with theme', async () => {
+  const state = await boot({ token: 'fake', role: 'owner', language: 'en', label: 'Example', theme: 'dark' });
+  const heading = createNode('H1');
+  heading.textContent = 'Sveltia CMS';
+  const logo: MockNode & { nodeType?: number; src?: string; nextElementSibling?: MockNode; getAttribute?: (name: string) => string | null } = {
+    ...createNode('IMG'),
+    nodeType: 1,
+    src: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=',
+    nextElementSibling: heading,
+    getAttribute(name: string) { return name === 'src' ? (this.attributes.src ?? this.src ?? null) : (this.attributes[name] ?? null); }
+  };
+  state.logos.push(logo);
+  state.headings.push(heading);
+  state.sandbox.document.title = 'Sveltia CMS';
+  // Text-node insertions (nodeType 3) or empty mutations inside the CMS do not trigger a branding scan.
+  state.mutate(state.body, [{ addedNodes: [{ nodeType: 3 }] }]);
+  expect(heading.textContent).toBe('Sveltia CMS');
+  state.mutate(state.body, [{ addedNodes: [logo] }]);
+  expect(logo.attributes.src).toBe('/login/favicon-dark.svg');
+  expect(logo.attributes['data-yesid-entrance-logo']).toBe('true');
+  expect(heading.textContent).toBe('Example | yesid.dev');
+  expect(state.sandbox.document.title).toBe('Example | yesid.dev');
+
+  // Switching theme also switches the branded logo to the light variant.
+  const button = state.find(item => item.className === 'login-theme')[0]!;
+  button.onclick!();
+  expect(logo.attributes.src).toBe('/login/favicon-light.svg');
+
+  // A later title rewrite from Sveltia is caught by the head observer too.
+  state.sandbox.document.title = 'Error – Sveltia CMS';
+  state.mutate(state.head);
+  expect(state.sandbox.document.title).toBe('Error – Example | yesid.dev');
 });

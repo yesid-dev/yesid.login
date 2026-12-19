@@ -1,9 +1,11 @@
 export { siteRoute, type SiteMember } from './internal/routes.ts';
 export {
+  ACCOUNT_SCOPE,
   CONTENT_FILES,
   RESERVED,
   eligible,
   findSite,
+  hasAnySite,
   hasSite,
   isMember,
   sessionSite,

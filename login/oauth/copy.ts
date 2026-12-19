@@ -1,6 +1,6 @@
 import type { Locale } from '../copy.ts';
 
-/** The consent screen an AI app sends a Member to, and Account's list of connected apps. Keep FR, EN and ES in step. */
+/** The consent screen an AI app sends a Member to, and Site settings' list of connected apps. Keep FR, EN and ES in step. */
 export const consentCopy = {
   fr: {
     title: 'Connecter une application d’IA', loading: 'Vérification de la demande…',
@@ -9,7 +9,7 @@ export const consentCopy = {
     writeLabel: 'Permettre aussi de modifier le contenu', writeOn: 'Permis', writeOff: 'Non permis',
     writeHint: 'L’application pourra modifier les textes et choisir des images déjà en ligne. Chaque modification est publiée sur le site comme si vous l’aviez faite.',
     never: 'Elle ne pourra jamais gérer les personnes, vos façons de vous connecter ni le site lui-même.',
-    later: 'Cet accès dure au plus 180 jours. Vous pouvez la déconnecter en tout temps depuis votre compte.',
+    later: 'Cet accès dure au plus 180 jours. Vous pouvez la déconnecter en tout temps depuis les paramètres du site.',
     allow: 'Autoriser', deny: 'Refuser', working: 'Envoi…', leaving: 'Retour à {app}…',
     invalid: 'Cette demande d’accès n’est pas valide. Recommencez depuis votre application d’IA.',
     failed: 'Impossible de traiter cette demande. Réessayez.', rate: 'Trop de demandes. Réessayez plus tard.',
@@ -23,7 +23,7 @@ export const consentCopy = {
     writeLabel: 'Also allow it to change content', writeOn: 'Allowed', writeOff: 'Not allowed',
     writeHint: 'The app will be able to change text and pick images already on the site. Each change is published on the site as your own edit.',
     never: 'It can never manage people, your sign-in methods or the site itself.',
-    later: 'Access lasts 180 days at most. You can disconnect it at any time from your account.',
+    later: 'Access lasts 180 days at most. You can disconnect it at any time from site settings.',
     allow: 'Allow', deny: 'Deny', working: 'Sending…', leaving: 'Returning to {app}…',
     invalid: 'This connection request is not valid. Start again from your AI app.',
     failed: 'We could not process this request. Try again.', rate: 'Too many requests. Try again later.',
@@ -37,7 +37,7 @@ export const consentCopy = {
     writeLabel: 'Permitir también cambiar el contenido', writeOn: 'Permitido', writeOff: 'No permitido',
     writeHint: 'La aplicación podrá cambiar textos y elegir imágenes que ya están en el sitio. Cada cambio se publica en el sitio como una edición tuya.',
     never: 'Nunca podrá gestionar personas, tus formas de iniciar sesión ni el sitio en sí.',
-    later: 'El acceso dura como máximo 180 días. Puedes desconectarla en cualquier momento desde tu cuenta.',
+    later: 'El acceso dura como máximo 180 días. Puedes desconectarla en cualquier momento desde la configuración del sitio.',
     allow: 'Permitir', deny: 'Rechazar', working: 'Enviando…', leaving: 'Volviendo a {app}…',
     invalid: 'Esta solicitud de conexión no es válida. Empieza de nuevo desde tu aplicación de IA.',
     failed: 'No pudimos procesar esta solicitud. Inténtalo de nuevo.', rate: 'Demasiadas solicitudes. Inténtalo más tarde.',

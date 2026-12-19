@@ -13,7 +13,8 @@ const KNOWN_PATHS = new Set(['/', '/account', '/auth/popup', '/legal/privacy', '
 export function analyticsPath(pathname: string, notFound: boolean): string {
   if (notFound) return '/404';
   if (KNOWN_PATHS.has(pathname)) return pathname;
-  return /^\/[^/]+\/people$/.test(pathname) ? '/site/people' : '/404';
+  if (/^\/[^/]+\/people$/.test(pathname)) return '/site/people';
+  return /^\/[^/]+\/settings$/.test(pathname) ? '/site/settings' : '/404';
 }
 
 let started = false;

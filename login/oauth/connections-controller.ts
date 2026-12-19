@@ -20,9 +20,9 @@ export function siteMcpUrl(origin: string, slug: string): string | undefined {
 export const createConnectionsController = (ports: ConnectionsPorts, update: (state: ConnectionsState) => void) => new ConnectionsController(ports, update);
 
 /**
- * Account's connected AI apps for the bound Site, each disconnected in one click. This section never leaves the page:
- * the Account controller owns the session and sends the person to sign in when it ends, so any failure here, a 401
- * included, only shows this section's own message with Retry. The Worker stays the authority.
+ * Site settings' connected AI apps for the bound Site, each disconnected in one click. This section never leaves the
+ * page: the Site settings controller owns the session and sends the person to sign in when it ends, so any failure
+ * here, a 401 included, only shows this section's own message with Retry. The Worker stays the authority.
  */
 class ConnectionsController {
   state: ConnectionsState = { loaded: false, failed: false, rows: [], message: '' };

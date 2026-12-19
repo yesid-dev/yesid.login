@@ -276,7 +276,7 @@ test('a new Connection is announced to the Member once, never on refresh', async
   expect(mail.to).toBe('a@example.test');
   expect(mail.subject).toBe('AI app connected to Site A');
   expect(mail.text).toContain('Test App (app.example.test) can now read and change the content of Site A');
-  expect(mail.text).toContain('https://login.yesid.dev/account?site=a');
+  expect(mail.text).toContain('https://login.yesid.dev/a/settings');
   await world.form('/oauth/token', { grant_type: 'refresh_token', refresh_token: connected.refresh_token, client_id: connected.clientId });
   await world.flush();
   expect(world.github.mails).toHaveLength(1);

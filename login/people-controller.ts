@@ -22,7 +22,7 @@ class PeopleController {
   }
 
   private emit(patch: Partial<PeopleState>) { this.state = { ...this.state, ...patch }; this.update(this.state); }
-  private signIn() { this.ports.replace('/?site=' + encodeURIComponent(this.ports.slug)); }
+  private signIn() { this.ports.replace('/?site=' + encodeURIComponent(this.ports.slug) + '&to=people&lang=' + this.ports.locale); }
 
   private async request(method: 'GET' | 'POST' | 'DELETE' = 'GET', id = '') {
     const fallback = method === 'GET' ? this.text.loadFailed : this.text.failed;
