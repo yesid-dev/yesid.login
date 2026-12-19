@@ -23,7 +23,7 @@ test('restore loads members in one RTT without /auth/sites and handles 401/403/5
   expect(calls).toEqual(['/example/people/members']);
   expect(f.state).toMatchObject({ allowed: true, members });
   for (const opts of [{ token: null }, { fetch: async () => new Response(null, { status: 401 }) }]) {
-    const c = fixture(opts); await c.controller.restore(); expect(c.replacements).toEqual(['/?site=example']);
+    const c = fixture(opts); await c.controller.restore(); expect(c.replacements).toEqual(['/?site=example&to=people&lang=en']);
   }
   for (const [status, message] of [[403, peopleCopy.en.forbidden], [502, peopleCopy.en.loadFailed]] as const) {
     const c = fixture({ fetch: async () => new Response(null, { status }) });

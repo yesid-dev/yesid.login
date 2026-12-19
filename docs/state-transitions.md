@@ -19,7 +19,7 @@ These come from the code at the time of writing (Better Auth 1.7.18). A change t
 | Per-address budget | 5 codes an hour, 10 a day. Over budget the reply is still the neutral success, never 429 | `src/auth/internal/code-requests.ts` |
 | Per-IP limits | one bucket per endpoint, per 10 minutes: `send-verification-otp` 5, `sign-in/email-otp` 10, `request-email-change` 5, `change-email` 10. Over a limit the reply is 429 with an `X-Retry-After` header in seconds | `rateLimit`, `src/auth/internal/auth.ts`; Better Auth `rateLimitResponse` |
 | Account budget | 5 code requests an hour per person, across both Account requests. Over it the reply is 429, without `X-Retry-After` | `src/auth/internal/account.ts` |
-| Session | 8 hours. It is bound to one site by the first `/auth/bind`, and `/auth/sites` then lists only that site | `src/auth/internal/auth.ts`, `src/auth/internal/route.ts` |
+| Session | 8 hours. It is bound once by `/auth/bind` to one site (`{ slug }`, narrowing `/auth/sites` to that site) or to person-wide Account (`{ scope: 'account' }`, stored as `@account`, refused on every site and MCP route) | `src/auth/internal/auth.ts`, `src/auth/internal/route.ts` |
 | Address change | deletes every session of that person, so every stored token stops working | trigger `email_change_sessions`, `migrations/0005_invite_safeguards.sql` |
 | A refused Account code | can follow a correct code: `request-email-change` and `change-email` consume the code before their later checks, and a later failure still replies 400. A 400 never proves the code is still usable | Better Auth, `sameCodeFailure` |
 | Account proofs | a code to the current address, then a code to the new address. Both are required | `verifyCurrentEmail`, `src/auth/internal/account.ts` |
@@ -48,8 +48,9 @@ The app may never tell apart what the server keeps identical: unusable codes, kn
 | --- | --- | --- | --- |
 | `login.pending` | sessionStorage, this tab | `{ step: 'enter', email, sentAt, expiresAt }` | the code |
 | (in memory) | the page | the token after sign-in, and which records are void | |
-| `login.account.<slug>` | sessionStorage, this tab | `{ userId, stage, newEmail, sentAt, expiresAt }`, where `userId` is the signed-in person's id from the session | either code |
-| `login.session.<slug>` | localStorage | `{ backendName: 'github', token }`, written only when the editor opens | an address |
+| `login.account.<slug\|account>` | sessionStorage, this tab | `{ userId, stage, newEmail, sentAt, expiresAt }`, where `userId` is the signed-in person's id from the session | either code |
+| `login.session.<slug>` | localStorage | `{ backendName: 'github', token }`, written when a Site binds (editor, Site settings, People or from-site Account) | an address |
+| `login.session.account` | localStorage | `{ token }`, written only when standalone Account binds `@account` | an address |
 | `login.language` | localStorage | the chosen language | |
 
 Retained context is nonsecret: an address the person typed and timestamps. A code is never stored, logged, put in a URL or sent anywhere except the code check it was typed for. A token is held in memory until an editor opens, and then only under its site's key.
@@ -151,7 +152,7 @@ Required pastes: `123456`, ` 123456`, `123456 `, `123 456`, `123-456`, `000123`.
 - A session is bound once. A second bind to another site is refused by the Worker.
 
 **H-2. Direct opening.** Write `login.session.<slug>`.
-- If the write throws, stay with "This browser is blocking the storage the editor needs. Allow site data for login.yesid.dev, then try again." in the page language.
+- If the write throws, stay with "This browser is blocking the storage sign-in needs. Allow site data for login.yesid.dev, then try again." in the page language.
 - Otherwise clear `login.pending` and go to `/<slug>/`.
 
 **H-3. Editor loading screen.** It names the site when its label is known, and says "Opening your editor…" otherwise. The live region holds a sentence, never only punctuation. The screen uses the family `'Inter Variable'`, which `fonts.css` declares.
@@ -177,9 +178,9 @@ The token is posted once per popup. A non-null opener alone is never success.
 
 **H-7. Closing.** The editor may close the popup after success. The popup never claims that unsaved work in the editor is safe or lost. Leaving or closing the popup removes the listener and the timer. A `pagehide` with `persisted: true` keeps the handshake active so restoring the popup from the back-forward cache can still accept acknowledgement or offer retry.
 
-## Account
+## Account and Site settings
 
-Account lives at `/account?site=<slug>` and needs the stored token for that site, a valid session, a bound session and the site in `/auth/sites`. It is open to every signed-in role. The Worker checks the bound site, not the role (`src/router.ts`).
+Account lives at `/account` (standalone, using an `@account`-bound session stored in `login.session.account`) and at `/account?site=<slug>` (from a site, using that site's `login.session.<slug>`). Both hold only person-wide settings (email, passkeys, two-step verification, password, phone) and are open to every signed-in role. Site-specific Connected AI apps and the copyable Site MCP address live at `/<slug>/settings` for every member role on that site (requiring a session bound to `<slug>`), alongside People at `/<slug>/people` for Owner and IT.
 
 ### Stages
 
@@ -194,7 +195,7 @@ Account lives at `/account?site=<slug>` and needs the stored token for that site
 ### Rules
 
 **A-1. Restore.**
-- If the slug is not a valid target, the token is missing, the session is gone (401 or no session), Account is not allowed for this session (403 from the session, `/account` or `/auth/sites`), or the site is not listed: go to `/?site=<slug>`, or `/` without a valid slug.
+- If a non-empty `site` query is not a valid target, go to `/`. Without a valid token (`login.session.<slug>` or `login.session.account`), if the session is gone (401 or no session), Account is not allowed for this session (403), or no matching site is listed: go to `/?site=<slug>` (with a valid site) or `/?account=1` (standalone).
 - On any other failure (a network failure, a 429, a 5xx, another status or a malformed reply): keep the form disabled, say which step failed ("We could not load your account. Try again."), and offer Retry, which repeats A-1.
 - The form is never enabled until A-1 succeeds.
 
@@ -230,7 +231,7 @@ Account lives at `/account?site=<slug>` and needs the stored token for that site
 - Anything else, no record, or unreadable storage: A1, empty.
 - A4 is never restored. The token is already gone, so A-1 sends the person to sign in.
 
-**A-9. 401 at any stage.** The session ended. Remove `login.account.<slug>` (a failure is ignored, and the `userId` check covers a stale record) and go to `/?site=<slug>`.
+**A-9. 401 at any stage.** The session ended. Remove `login.account.<slug|account>` (a failure is ignored, and the `userId` check covers a stale record) and go to `/?site=<slug>` (from a site) or `/?account=1&lang=<locale>` (standalone).
 
 ## Passkeys
 

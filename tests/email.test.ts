@@ -165,7 +165,7 @@ test('a Connection notice names the Site, app, host and access in every language
     expect(notice.html).toContain('&lt;b&gt;Fake&lt;/b&gt; &amp; Co');
     expect(notice.html).not.toContain('<b>Fake');
     expect(notice.text).toContain('app.example.test');
-    expect(notice.html).toContain('https://login.yesid.dev/account?site=site-a');
+    expect(notice.html).toContain('https://login.yesid.dev/site-a/settings');
   }
   expect(connectionNoticeEmail({ ...details, write: true }, 'en').text).toContain('read and change the content');
   expect(connectionNoticeEmail(details, 'en').text).toContain('can now read the content of Site A');

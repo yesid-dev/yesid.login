@@ -17,7 +17,7 @@ The content editor a Member opens for one Site in Login.
 _Avoid_: CMS, admin
 
 **Connected app**:
-An AI app a Member allowed, through Login, to read one Site's Content files, and to change them if the Member chose so. The Member can disconnect it on Account at any time.
+An AI app a Member allowed, through Login, to read one Site's Content files, and to change them if the Member chose so. The Member can disconnect it in Site settings at any time.
 _Avoid_: integration, OAuth client, token, connection ("connexion" means sign-in in French copy)
 
 ## Sites and people

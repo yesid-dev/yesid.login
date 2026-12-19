@@ -5,9 +5,9 @@
   try { storedLanguage = localStorage.getItem('login.language') || 'fr'; } catch { /* Default language. */ }
   const lang = ['fr', 'en', 'es'].includes(storedLanguage) ? storedLanguage : 'fr';
   const translations = {
-    fr: { loading: 'Ouverture de votre éditeur…', failed: 'Impossible d’ouvrir l’éditeur. Réessayez ou contactez Yesid.', retry: 'Réessayer', privacy: 'Confidentialité', terms: 'Conditions', loadingSite: 'Ouverture de l’éditeur de {site}…', editorTitle: 'Éditeur', siteDescription: 'Modifiez le contenu de {site} sur login.yesid.dev.', contact: 'Contactez Yesid', people: 'Personnes', switchSite: 'Changer de site', account: 'Mon compte', lightTheme: 'Thème clair', darkTheme: 'Thème sombre', openMenu: 'Menu du compte', closeMenu: 'Fermer le menu' },
-    en: { loading: 'Opening your editor…', failed: 'We could not open the editor. Try again or contact Yesid.', retry: 'Try again', privacy: 'Privacy', terms: 'Terms', loadingSite: 'Opening the editor for {site}…', editorTitle: 'Editor', siteDescription: 'Edit {site} content on login.yesid.dev.', contact: 'Contact Yesid', people: 'People', switchSite: 'Switch sites', account: 'My account', lightTheme: 'Light theme', darkTheme: 'Dark theme', openMenu: 'Account menu', closeMenu: 'Close menu' },
-    es: { loading: 'Abriendo tu editor…', failed: 'No pudimos abrir el editor. Inténtalo de nuevo o contacta con Yesid.', retry: 'Intentar de nuevo', privacy: 'Privacidad', terms: 'Condiciones', loadingSite: 'Abriendo el editor de {site}…', editorTitle: 'Editor', siteDescription: 'Edita el contenido de {site} en login.yesid.dev.', contact: 'Contacta con Yesid', people: 'Personas', switchSite: 'Cambiar de sitio', account: 'Mi cuenta', lightTheme: 'Tema claro', darkTheme: 'Tema oscuro', openMenu: 'Menú de cuenta', closeMenu: 'Cerrar el menú' }
+    fr: { loading: 'Ouverture de votre éditeur…', failed: 'Impossible d’ouvrir l’éditeur. Réessayez ou contactez Yesid.', retry: 'Réessayer', privacy: 'Confidentialité', terms: 'Conditions', loadingSite: 'Ouverture de l’éditeur de {site}…', editorTitle: 'Éditeur', siteDescription: 'Modifiez le contenu de {site} sur login.yesid.dev.', contact: 'Contactez Yesid', people: 'Personnes', siteSettings: 'Paramètres du site', switchSite: 'Changer de site', account: 'Mon compte', lightTheme: 'Thème clair', darkTheme: 'Thème sombre', openMenu: 'Menu du compte', closeMenu: 'Fermer le menu' },
+    en: { loading: 'Opening your editor…', failed: 'We could not open the editor. Try again or contact Yesid.', retry: 'Try again', privacy: 'Privacy', terms: 'Terms', loadingSite: 'Opening the editor for {site}…', editorTitle: 'Editor', siteDescription: 'Edit {site} content on login.yesid.dev.', contact: 'Contact Yesid', people: 'People', siteSettings: 'Site settings', switchSite: 'Switch sites', account: 'My account', lightTheme: 'Light theme', darkTheme: 'Dark theme', openMenu: 'Account menu', closeMenu: 'Close menu' },
+    es: { loading: 'Abriendo tu editor…', failed: 'No pudimos abrir el editor. Inténtalo de nuevo o contacta con Yesid.', retry: 'Intentar de nuevo', privacy: 'Privacidad', terms: 'Condiciones', loadingSite: 'Abriendo el editor de {site}…', editorTitle: 'Editor', siteDescription: 'Edita el contenido de {site} en login.yesid.dev.', contact: 'Contacta con Yesid', people: 'Personas', siteSettings: 'Configuración del sitio', switchSite: 'Cambiar de sitio', account: 'Mi cuenta', lightTheme: 'Tema claro', darkTheme: 'Tema oscuro', openMenu: 'Menú de cuenta', closeMenu: 'Cerrar el menú' }
   };
   const words = translations[lang];
   let siteLabel;
@@ -85,6 +85,36 @@
       return typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
     } catch { return 'dark'; }
   }
+  function brandTitle() {
+    return siteLabel ? siteLabel + ' | yesid.dev' : 'yesid.dev';
+  }
+  function syncEditorBranding(theme) {
+    const logoHref = '/login/favicon-' + theme + '.svg';
+    const expectedTitle = brandTitle();
+    if (document.title === 'Sveltia CMS' || document.title.endsWith(' – Sveltia CMS')) {
+      const nextTitle = document.title.replace(/Sveltia CMS$/, expectedTitle);
+      if (document.title !== nextTitle) document.title = nextTitle;
+    }
+    if (typeof document.querySelectorAll !== 'function') return;
+    for (const img of document.querySelectorAll('img.logo')) {
+      const src = img.getAttribute ? (img.getAttribute('src') || '') : (img.src || '');
+      if (src.startsWith('data:image/svg+xml') || src.startsWith('/login/favicon-')) {
+        if (src !== logoHref) {
+          if (typeof img.setAttribute === 'function') img.setAttribute('src', logoHref);
+          else img.src = logoHref;
+        }
+        const next = img.nextElementSibling;
+        if (next && next.tagName === 'H1' && typeof img.setAttribute === 'function' && img.getAttribute('data-yesid-entrance-logo') !== 'true') {
+          img.setAttribute('data-yesid-entrance-logo', 'true');
+        }
+      }
+    }
+    for (const heading of document.querySelectorAll('img.logo ~ h1')) {
+      if ((heading.textContent || '').trim() === 'Sveltia CMS') {
+        heading.textContent = expectedTitle;
+      }
+    }
+  }
   function syncChromeTheme(theme) {
     const href = '/login/favicon-' + theme + '.svg';
     if (typeof document.querySelectorAll === 'function') {
@@ -99,6 +129,7 @@
       const surface = document.querySelector('meta[name="theme-color"]');
       if (surface) surface.content = theme === 'dark' ? '#141414' : '#F3F6FB';
     }
+    syncEditorBranding(theme);
   }
   function saveThemePreference(theme) {
     try {
@@ -181,6 +212,7 @@
     dockItems.append(themeButton);
 
     addDockLink('/account?site=' + encodeURIComponent(slug) + '&lang=' + lang, 'login-account', words.account);
+    addDockLink('/' + encodeURIComponent(slug) + '/settings?lang=' + lang, 'login-settings', words.siteSettings, true);
     addDockLink('/?site=' + encodeURIComponent(slug) + '&switch=1&lang=' + lang, 'login-switch', words.switchSite);
     if (showPeople) addDockLink('/' + encodeURIComponent(slug) + '/people?lang=' + lang, 'login-people', words.people, true);
 
@@ -216,9 +248,35 @@
         } catch { /* Ignore blocked storage. */ }
         updateThemeButton();
       }).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
-      // Sveltia appends its own <link rel="icon"> after mount; keep every tab icon aligned with the active theme.
+      // Sveltia appends its own <link rel="icon"> and sets <title> after mount; keep tab icons, title and entrance/error branding aligned with yesid.dev.
       if (document.head) {
-        new MutationObserver(() => { syncChromeTheme(currentTheme()); }).observe(document.head, { childList: true });
+        new MutationObserver(() => { syncChromeTheme(currentTheme()); }).observe(document.head, { childList: true, subtree: true, characterData: true });
+      }
+      if (document.body) {
+        let brandScheduled = false;
+        const scheduleBranding = () => {
+          if (brandScheduled) return;
+          if (typeof requestAnimationFrame === 'function') {
+            brandScheduled = true;
+            requestAnimationFrame(() => {
+              brandScheduled = false;
+              syncEditorBranding(currentTheme());
+            });
+          } else {
+            syncEditorBranding(currentTheme());
+          }
+        };
+        new MutationObserver((records) => {
+          for (const record of records) {
+            if (!record.addedNodes) continue;
+            for (const node of record.addedNodes) {
+              if (node && node.nodeType === 1) {
+                scheduleBranding();
+                return;
+              }
+            }
+          }
+        }).observe(document.body, { childList: true, subtree: true });
       }
     }
   }

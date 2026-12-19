@@ -1,6 +1,6 @@
 import type { Env } from '../../env.ts';
 import { confirmSignOut, denied, json, sameCodeFailure } from '../../responses.ts';
-import { confirmInvitations, isMember, sessionSite, sitesFor, validSlug } from '../../sites/index.ts';
+import { ACCOUNT_SCOPE, confirmInvitations, hasAnySite, isMember, sessionSite, sitesFor, validSlug } from '../../sites/index.ts';
 import { ACCOUNT_PATHS, account } from './account.ts';
 import { AUTH_BASE_PATH, codeDelivery, createAuth } from './auth.ts';
 import { PASSWORD_BUDGET, atLeast, claimCode } from './code-requests.ts';
@@ -153,13 +153,19 @@ export async function routeAuth(
     const member = await resolveMember();
     if (!member) return denied('Sign in required', 401);
     if (request.method !== 'POST') return denied('Not allowed', 405);
-    let slug: unknown;
-    try { slug = (await request.json() as { slug?: unknown })?.slug; } catch { return denied('Invalid request', 400); }
-    if (typeof slug !== 'string' || !validSlug(slug) || !await isMember(env.DB, slug, member.id)) return denied('Not allowed', 403);
-    if (member.siteSlug) return member.siteSlug === slug ? json({ success: true }) : denied('Not allowed', 403);
+    let body: { slug?: unknown; scope?: unknown } | null;
+    try { body = await request.json() as { slug?: unknown; scope?: unknown } | null; } catch { return denied('Invalid request', 400); }
+    let target: string;
+    if (body?.scope === 'account' && body.slug === undefined) {
+      if (!await hasAnySite(env.DB, member.id)) return denied('Not allowed', 403);
+      target = ACCOUNT_SCOPE;
+    } else if (typeof body?.slug === 'string' && validSlug(body.slug) && body.scope === undefined && await isMember(env.DB, body.slug, member.id)) {
+      target = body.slug;
+    } else return denied('Not allowed', 403);
+    if (member.siteSlug) return member.siteSlug === target ? json({ success: true }) : denied('Not allowed', 403);
     if (!member.sessionId) return denied('Not allowed', 403);
-    await env.DB.prepare('UPDATE session SET site_slug = ? WHERE id = ? AND site_slug IS NULL').bind(slug, member.sessionId).run();
-    return (await sessionSite(env.DB, member.sessionId))?.site_slug === slug ? json({ success: true }) : denied('Not allowed', 403);
+    await env.DB.prepare('UPDATE session SET site_slug = ? WHERE id = ? AND site_slug IS NULL').bind(target, member.sessionId).run();
+    return (await sessionSite(env.DB, member.sessionId))?.site_slug === target ? json({ success: true }) : denied('Not allowed', 403);
   }
   if (path === '/auth/sms/send' || path === '/auth/sms/sign-in') return smsSignInRoute(request, url, env, ctx, getAuth, codeFloorMs);
   if (path === '/auth/second-factor') return secondStep(request, env, ctx, getAuth());
@@ -175,7 +181,7 @@ export async function routeAuth(
   if (path === '/auth/sites') {
     if (request.method !== 'GET') return denied('Not allowed', 405);
     const member = await resolveMember();
-    return member ? json((await sitesFor(env.DB, member.id)).filter(site => !member.siteSlug || site.slug === member.siteSlug)) : denied('Sign in required', 401);
+    return member ? json((await sitesFor(env.DB, member.id)).filter(site => !member.siteSlug || member.siteSlug === ACCOUNT_SCOPE || site.slug === member.siteSlug)) : denied('Sign in required', 401);
   }
   return undefined;
 }

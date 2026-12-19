@@ -5,17 +5,15 @@
   import { Card } from '@yesid/ui/card';
   import { Input } from '@yesid/ui/input';
   import Chrome from './Chrome.svelte';
-  import { copy, accountCopy, peopleCopy } from './copy.ts';
+  import { copy, accountCopy, peopleCopy, siteSettingsCopy } from './copy.ts';
   import { initialLocale } from './preferences.ts';
   import { browserStorage } from './step.ts';
   import { validTarget } from './controller.ts';
   import { createAccountController, type AccountState } from './account-controller.ts';
   import Security from './Security.svelte';
-  import Connections from './oauth/Connections.svelte';
-  import { connectionsCopy } from './oauth/copy.ts';
 
   const slug = new URLSearchParams(location.search).get('site') || '', locale = initialLocale();
-  const common = copy[locale], text = accountCopy[locale], peopleText = peopleCopy[locale], connectionsText = connectionsCopy[locale];
+  const common = copy[locale], text = accountCopy[locale], peopleText = peopleCopy[locale], siteSettingsText = siteSettingsCopy[locale];
   const controller = createAccountController({
     slug, locale, theme: () => document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
     fetch: (...args) => window.fetch(...args), localStorage: browserStorage('localStorage'), sessionStorage: browserStorage('sessionStorage'),
@@ -55,10 +53,36 @@
     {#if hasSite}
       <Card edge="neutral" textSize="inherit" class="rail-card rail-actions">
         <Button href={'/' + encodeURIComponent(slug) + '/'} variant="outline" size="cta" wrap class="rail-action">{text.back}</Button>
+        <Button href={'/' + encodeURIComponent(slug) + '/settings?lang=' + locale} variant="outline" size="cta" wrap class="rail-action">{siteSettingsText.title}</Button>
         {#if view.canManagePeople}
           <Button href={'/' + encodeURIComponent(slug) + '/people?lang=' + locale} variant="outline" size="cta" wrap class="rail-action">{peopleText.title}</Button>
         {/if}
         <Button href={'/?site=' + encodeURIComponent(slug) + '&switch=1&lang=' + locale} variant="outline" size="cta" wrap class="rail-action">{common.switchWebsites}</Button>
+      </Card>
+    {:else if view.sites.length}
+      <Card edge="neutral" textSize="inherit" class="rail-card rail-actions">
+        <h2 class="rail-heading">{text.sitesHeading}</h2>
+        {#each view.sites as site (site.slug)}
+          <div class="rail-site" role="group" aria-label={site.label}>
+            <Button href={'/' + encodeURIComponent(site.slug) + '/'} variant="outline" size="cta" wrap class="rail-action" aria-label={`${site.label} · ${common.openEditor}`}>{site.label}</Button>
+            <div class="rail-site-links">
+              <a class="rail-site-link" href={'/' + encodeURIComponent(site.slug) + '/settings?lang=' + locale} aria-label={`${siteSettingsText.title} · ${site.label}`}>{siteSettingsText.title}</a>
+              {#if site.role === 'owner' || site.role === 'it'}
+                <a class="rail-site-link" href={'/' + encodeURIComponent(site.slug) + '/people?lang=' + locale} aria-label={`${peopleText.title} · ${site.label}`}>{peopleText.title}</a>
+              {/if}
+            </div>
+          </div>
+        {/each}
+        <Button type="button" variant="ghost" size="cta" wrap class="rail-action" disabled={view.busy} onclick={() => void controller.signOut()}>{common.signOut}</Button>
+      </Card>
+    {:else if view.restoreFailed}
+      <Card edge="neutral" textSize="inherit" class="rail-card rail-actions">
+        <Button href={'/?lang=' + locale} variant="outline" size="cta" wrap class="rail-action">{common.footerSignIn}</Button>
+      </Card>
+    {:else}
+      <Card edge="neutral" textSize="inherit" class="rail-card rail-actions">
+        <h2 class="rail-heading">{text.sitesHeading}</h2>
+        <div class="skeleton-action bg-skeleton" aria-hidden="true"></div>
       </Card>
     {/if}
     <Card edge="neutral" textSize="inherit" class="rail-card rail-nav-card">
@@ -68,14 +92,13 @@
         <a class="rail-nav-link" href="#two-step-heading">{text.twoStep}</a>
         <a class="rail-nav-link" href="#password-heading">{text.passwordHeading}</a>
         {#if showPhone}<a class="rail-nav-link" href="#phone-heading">{text.phoneHeading}</a>{/if}
-        <a class="rail-nav-link" href="#connections-heading">{connectionsText.heading}</a>
       </nav>
     </Card>
   </div>
 {/snippet}
 <Chrome {locale} tool>
   <main id="main" class="tool-page" tabindex="-1">
-    <DetailFrame family="app" rule="line" left={view.step === 'done' ? undefined : accountRail} leftMobile={hasSite && view.step !== 'done'}>
+    <DetailFrame family="app" rule="line" left={view.step === 'done' ? undefined : accountRail} leftMobile={view.step !== 'done'}>
       {#snippet header()}
         <div class="tool-header">
           <Masthead heading={text.heading} lede={text.headingLead} tape={false} />
@@ -120,7 +143,7 @@
             {/if}
           </section>
         </Card>
-        {#if view.step !== 'done'}<Security {slug} {locale} ready={view.restored} unavailable={view.restoreFailed} onPhoneVisible={visible => { showPhone = visible; }} /><Connections {slug} {locale} ready={view.restored} unavailable={view.restoreFailed} wide={!showPhone} />{/if}
+        {#if view.step !== 'done'}<Security {slug} {locale} ready={view.restored} unavailable={view.restoreFailed} onPhoneVisible={visible => { showPhone = visible; }} />{/if}
       </DashboardGrid>
     </DetailFrame>
   </main>

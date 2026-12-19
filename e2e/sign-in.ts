@@ -151,7 +151,7 @@ async function signsInWithARealCode(page: Page) {
   await requestCode(second,'?lang=en');
   await codeField(second).fill(CODE); await second.locator('form button[type="submit"]').click();
   await second.locator('.sites').waitFor();
-  await second.getByText('Choice', { exact: true }).locator('..').getByRole('button').click();
+  await second.getByText('Choice', { exact: true }).locator('..').getByRole('button', { name: 'Open editor', exact: true }).click();
   await second.waitForURL(ORIGIN+'/choice/');
   const tokens = await second.evaluate(()=>[localStorage.getItem('login.session.example'),localStorage.getItem('login.session.choice')]);
   check('two sites keep distinct sessions in two tabs',!!tokens[0] && !!tokens[1] && JSON.parse(tokens[0]).token !== JSON.parse(tokens[1]).token);
@@ -767,7 +767,6 @@ async function accountCorrectness(browser: Browser) {
     check(`A-1 failed restore holds no sign-in method placeholders ${lang}`, await page.locator('main [data-slot="skeleton"]').count() === 0);
     restoreStatus = 200; await retry.click(); await page.locator('#email:enabled').waitFor();
     await page.getByRole('button', { name: accountCopy[lang].passkeyAdd, exact: true }).waitFor();
-    await page.locator('#connections-heading ~ .settings-note').waitFor();
     check(`A-1 retry loads the sign-in methods ${lang}`, await page.locator('main [data-slot="skeleton"]').count() === 0);
     await page.locator('#email').fill('new@example.test');
     await page.goto(`${ORIGIN}/account?site=example&lang=fr`);
@@ -954,8 +953,8 @@ async function accountRecovery(browser: Browser) {
 }
 async function accountFlow(page: Page) {
   await page.goto(`${ORIGIN}/account?lang=en`);
-  await page.waitForURL(`${ORIGIN}/`);
-  check('Account without a site returns to sign-in',true);
+  await page.waitForURL(`${ORIGIN}/?account=1&lang=en`);
+  check('Account without a site returns to standalone Account sign-in', true);
   await page.goto(`${ORIGIN}/account?site=example&lang=en`); await page.locator('#email').fill('changed@example.test');
   await page.locator('form button[type="submit"]').click(); await codeField(page).waitFor();
   await setPendingCode(OWNER, CODE, 'email-verification');

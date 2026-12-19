@@ -1,11 +1,13 @@
 import { CODE_TTL_MS } from '../src/shared.ts';
 import { accountCopy, copy, throttleMessage, type Locale } from './copy.ts';
-import { retryMinutes, siteKey, validTarget } from './controller.ts';
+import { ACCOUNT_KEY, retryMinutes, siteKey, validTarget } from './controller.ts';
 import { clearAccount, normalizeCode, readAccount, saveAccount, scheduleExpiry, type AccountStage, type FetchLike, type Store } from './step.ts';
 
 export type AccountStepName = 'ask' | 'current' | 'enter' | 'done';
+export type AccountSite = { slug: string; label: string; role?: string };
 export interface AccountState {
   step: AccountStepName; email: string; currentEmail: string; busy: boolean; restored: boolean; restoreFailed: boolean; canManagePeople: boolean;
+  sites: AccountSite[];
   message: string; fieldMessage: string; codeAttempt: number; storageWarning: boolean; expired: boolean; resending: boolean; lostChange: boolean;
 }
 export interface AccountPorts {
@@ -17,7 +19,7 @@ export const createAccountController = (ports: AccountPorts, update: (state: Acc
 
 class AccountController {
   state: AccountState = {
-    step: 'ask', email: '', currentEmail: '', busy: true, restored: false, restoreFailed: false, canManagePeople: false,
+    step: 'ask', email: '', currentEmail: '', busy: true, restored: false, restoreFailed: false, canManagePeople: false, sites: [],
     message: '', fieldMessage: '', codeAttempt: 0, storageWarning: false, expired: false, resending: false, lostChange: false
   };
   private token = ''; private userId = ''; private expiresAt = 0; private stopExpiry = () => {};
@@ -32,13 +34,35 @@ class AccountController {
   private headers() { return { Authorization: 'Bearer ' + this.token, 'Content-Type': 'application/json', 'X-Login-Language': this.ports.locale, 'X-Login-Theme': this.ports.theme() }; }
   private clearTimer() { this.stopExpiry(); this.stopExpiry = () => {}; }
   private armExpiry(expiresAt: number) { this.expiresAt = expiresAt; this.clearTimer(); this.stopExpiry = scheduleExpiry(expiresAt, () => this.expire(), this.now); }
-  private signIn() { this.clearTimer(); clearAccount(this.ports.sessionStorage, this.ports.slug); this.ports.replace(validTarget(this.ports.slug) ? '/?site=' + encodeURIComponent(this.ports.slug) : '/'); }
+  private hasSite() { return validTarget(this.ports.slug); }
+  private sessionKey() { return this.hasSite() ? siteKey(this.ports.slug) : ACCOUNT_KEY; }
+  private recoveryKey() { return this.hasSite() ? this.ports.slug : 'account'; }
+  private signIn() {
+    this.clearTimer();
+    clearAccount(this.ports.sessionStorage, this.recoveryKey());
+    this.ports.replace(this.hasSite() ? '/?site=' + encodeURIComponent(this.ports.slug) : this.ports.slug === '' ? '/?account=1&lang=' + this.ports.locale : '/');
+  }
   private retain(stage: AccountStage, email = this.state.email, sentAt = this.now()) {
-    if (!saveAccount(this.ports.sessionStorage, this.ports.slug, this.userId, stage, email, sentAt)) this.emit({ storageWarning: true });
+    if (!saveAccount(this.ports.sessionStorage, this.recoveryKey(), this.userId, stage, email, sentAt)) this.emit({ storageWarning: true });
   }
 
   /** A-5: whichever address now holds, sign in afresh rather than reopen the Editor with the old token. */
-  signInAgain() { try { this.ports.localStorage.removeItem(siteKey(this.ports.slug)); } catch { /* Server decides. */ } this.signIn(); }
+  signInAgain() { try { this.ports.localStorage.removeItem(this.sessionKey()); } catch { /* Server decides. */ } this.signIn(); }
+  async signOut(): Promise<void> {
+    if (this.state.busy || !this.token) return;
+    this.emit({ busy: true, message: '' });
+    try {
+      const response = await this.ports.fetch('/auth/api/sign-out', {
+        method: 'POST', headers: this.headers(), body: '{}'
+      });
+      if (!response.ok && response.status !== 401) throw Error();
+      try { this.ports.localStorage.removeItem(this.sessionKey()); } catch { /* Server sign-out succeeded. */ }
+      this.clearTimer(); clearAccount(this.ports.sessionStorage, this.recoveryKey());
+      this.token = '';
+      this.ports.replace('/?lang=' + this.ports.locale);
+    } catch { this.emit({ message: this.common.checkError }); }
+    finally { this.emit({ busy: false }); }
+  }
   setEmail(email: string) { this.emit({ email }); if (this.state.restored) this.retain('address', email); }
   dispose() { this.clearTimer(); }
 
@@ -60,8 +84,8 @@ class AccountController {
   async restore(): Promise<void> {
     this.emit({ busy: true, restored: false, restoreFailed: false, message: '' });
     try {
-      if (!validTarget(this.ports.slug)) { this.signIn(); return; }
-      try { this.token = JSON.parse(this.ports.localStorage.getItem(siteKey(this.ports.slug)) || 'null')?.token || ''; } catch { this.token = ''; }
+      if (this.ports.slug !== '' && !this.hasSite()) { this.signIn(); return; }
+      try { this.token = JSON.parse(this.ports.localStorage.getItem(this.sessionKey()) || 'null')?.token || ''; } catch { this.token = ''; }
       if (!this.token) { this.signIn(); return; }
       const headers = this.headers();
       const [sessionRes, accessRes, sitesRes] = await Promise.all([
@@ -77,10 +101,20 @@ class AccountController {
       if (!this.checkRestore(accessRes) || !this.checkRestore(sitesRes)) return;
       const list = await sitesRes.json();
       if (!Array.isArray(list)) throw Error();
-      const site = list.find((item: { slug?: unknown; role?: unknown }) => item?.slug === this.ports.slug) as { slug?: unknown; role?: unknown } | undefined;
-      if (!site) { this.signIn(); return; }
-      const canManagePeople = site.role === 'owner' || site.role === 'it';
-      const record = readAccount(this.ports.sessionStorage, this.ports.slug, this.userId, this.now());
+      const sites = list.flatMap((item): AccountSite[] => {
+        if (!item || typeof item !== 'object') return [];
+        const entry = item as { slug?: unknown; label?: unknown; role?: unknown };
+        if (typeof entry.slug !== 'string' || !validTarget(entry.slug)) return [];
+        return [{ slug: entry.slug, label: typeof entry.label === 'string' && entry.label ? entry.label : entry.slug, ...(typeof entry.role === 'string' ? { role: entry.role } : {}) }];
+      });
+      if (sites.length === 0) { this.signIn(); return; }
+      let canManagePeople = false;
+      if (this.hasSite()) {
+        const site = sites.find(item => item.slug === this.ports.slug);
+        if (!site) { this.signIn(); return; }
+        canManagePeople = site.role === 'owner' || site.role === 'it';
+      }
+      const record = readAccount(this.ports.sessionStorage, this.recoveryKey(), this.userId, this.now());
       let email = this.state.email, step: AccountStepName = 'ask', message = '';
       if (record) {
         email = record.newEmail;
@@ -88,7 +122,7 @@ class AccountController {
         if (record.stage !== 'address' && step === 'ask') message = this.common.expired;
         if (step !== 'ask') this.armExpiry(record.expiresAt);
       }
-      this.emit({ currentEmail: data.user.email, email, step, message, canManagePeople, restored: true });
+      this.emit({ currentEmail: data.user.email, email, step, message, canManagePeople, sites, restored: true });
     } catch { this.emit({ restoreFailed: true, message: this.text.loadFailed }); }
     finally { this.emit({ busy: false }); }
   }
@@ -134,8 +168,8 @@ class AccountController {
         this.retain(nextStep === 'current' ? 'current' : 'new', trimmed, sentAt);
         return 'clear-code';
       }
-      this.clearTimer(); clearAccount(this.ports.sessionStorage, this.ports.slug);
-      try { this.ports.localStorage.removeItem(siteKey(this.ports.slug)); } catch { /* Sessions are closed. */ }
+      this.clearTimer(); clearAccount(this.ports.sessionStorage, this.recoveryKey());
+      try { this.ports.localStorage.removeItem(this.sessionKey()); } catch { /* Sessions are closed. */ }
       this.emit({ step: 'done', message: this.text.done });
       return 'done';
     } catch {

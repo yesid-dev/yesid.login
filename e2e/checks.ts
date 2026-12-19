@@ -225,6 +225,7 @@ export async function log11Acceptance(browser: Browser, origin: string, check: C
       await page.route('**/auth/api/get-session', route => route.fulfill({ json: { session: {}, user: { id: 'release-user', email: 'current@example.test' } } }));
       await page.route('**/auth/sites', route => route.fulfill({ json: [{ slug: 'example' }] }));
       await page.route('**/account', route => route.request().headers().authorization ? route.fulfill({ json: {} }) : route.continue());
+      await page.route('**/example/settings', route => route.request().headers().authorization ? route.fulfill({ json: {} }) : route.continue());
       await page.route('**/auth/security', route => route.fulfill({ json: { email: 'current@example.test', confirmedFor: 0, passkeys: [] } }));
       await page.route('**/auth/connections', route => route.fulfill({ json: [] }));
       for (const status of [200, 403, 502]) {
@@ -235,6 +236,8 @@ export async function log11Acceptance(browser: Browser, origin: string, check: C
       }
       await page.goto(`${origin}/account?site=example&lang=${lang}`, { waitUntil: 'domcontentloaded' }); await page.locator('#email:enabled').waitFor();
       await audit(page, name + '/account', false);
+      await page.goto(`${origin}/example/settings?lang=${lang}`, { waitUntil: 'domcontentloaded' }); await page.locator('#connections-heading').waitFor();
+      await audit(page, name + '/example/settings', false);
     } finally { await context.close(); }
   }
 }

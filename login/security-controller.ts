@@ -1,6 +1,6 @@
 import { normalizePhone } from '../src/phone.ts';
 import { accountCopy, copy, throttleMessage, type Locale } from './copy.ts';
-import { retryMinutes, siteKey, validTarget } from './controller.ts';
+import { ACCOUNT_KEY, retryMinutes, siteKey, validTarget } from './controller.ts';
 import { addPasskey, type WebAuthnPort } from './passkey.ts';
 import { normalizeCode, type FetchLike, type Store } from './step.ts';
 
@@ -49,7 +49,7 @@ class SecurityController {
 
   private emit(patch: Partial<SecurityState>) { this.state = { ...this.state, ...patch }; this.update(this.state); }
   private headers(extra: Record<string, string> = {}) { return { Authorization: 'Bearer ' + this.token, ...extra }; }
-  private signIn() { this.ports.replace(validTarget(this.ports.slug) ? '/?site=' + encodeURIComponent(this.ports.slug) : '/'); }
+  private signIn() { this.ports.replace(validTarget(this.ports.slug) ? '/?site=' + encodeURIComponent(this.ports.slug) : this.ports.slug === '' ? '/?account=1&lang=' + this.ports.locale : '/'); }
   private ask(pending: Pending) {
     this.confirmedUntil = 0;
     // With two-step on, the mailbox alone cannot confirm, so the app code is asked for straight away.
@@ -57,8 +57,9 @@ class SecurityController {
   }
 
   async load(): Promise<void> {
-    try { this.token = JSON.parse(this.ports.localStorage.getItem(siteKey(this.ports.slug)) || 'null')?.token || ''; } catch { this.token = ''; }
-    if (!this.token || !validTarget(this.ports.slug)) { this.emit({ failed: true }); return; }
+    const storageKey = validTarget(this.ports.slug) ? siteKey(this.ports.slug) : this.ports.slug === '' ? ACCOUNT_KEY : '';
+    try { this.token = storageKey ? JSON.parse(this.ports.localStorage.getItem(storageKey) || 'null')?.token || '' : ''; } catch { this.token = ''; }
+    if (!this.token) { this.emit({ failed: true }); return; }
     try {
       const response = await this.ports.fetch('/auth/security', { headers: this.headers() });
       if (response.status === 401) { this.signIn(); return; }

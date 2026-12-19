@@ -10,6 +10,7 @@ async function start() {
   const path = location.pathname;
   const component = document.documentElement.dataset.page === 'not-found' ? await import('./NotFound.svelte')
     : ['/legal/privacy', '/legal/terms'].includes(path) ? await import('./Legal.svelte')
+    : /^\/[^/]+\/settings$/.test(path) ? await import('./SiteSettings.svelte')
     : /^\/[^/]+\/people$/.test(path) ? await import('./People.svelte')
     : path === '/account' ? await import('./Account.svelte')
     : path === '/oauth/authorize' ? await import('./oauth/Consent.svelte') : { default: App };

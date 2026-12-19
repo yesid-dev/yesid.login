@@ -40,12 +40,43 @@ test('A-1 restores in parallel, enables form, and redirects on invalid slug, mis
   await f.controller.restore();
   expect(net.calls).toEqual(['/auth/api/get-session', '/account', '/auth/sites']);
   expect(f.state).toMatchObject({ restored: true, currentEmail: 'current@example.test' });
-  for (const [opts, target] of [[{ slug: '' }, '/'], [{ local: {} }, '/?site=example'], [{ fetch: restoredFetch({ accessStatus: 401 }).fetch }, '/?site=example'], [{ fetch: restoredFetch({ accessStatus: 403 }).fetch }, '/?site=example']] as const) {
+  for (const [opts, target] of [
+    [{ slug: 'admin' }, '/'],
+    [{ slug: '', local: {} }, '/?account=1&lang=en'],
+    [{ local: {} }, '/?site=example'],
+    [{ fetch: restoredFetch({ accessStatus: 401 }).fetch }, '/?site=example'],
+    [{ fetch: restoredFetch({ accessStatus: 403 }).fetch }, '/?site=example']
+  ] as const) {
     const c = fixture(opts); await c.controller.restore(); expect(c.replacements).toEqual([target]);
   }
   const retryable = fixture({ fetch: restoredFetch({ sessionStatus: 503 }).fetch });
   await retryable.controller.restore();
   expect(retryable.state).toMatchObject({ restored: false, restoreFailed: true, message: accountCopy.en.loadFailed });
+});
+
+test('standalone /account without ?site= uses login.session.account, lists all sites, and signs out cleanly', async () => {
+  const calls: string[] = [];
+  const f = fixture({
+    slug: '',
+    local: { 'login.session.account': JSON.stringify({ token: 'acct-token' }) },
+    fetch: async (url, init) => {
+      calls.push(`${init?.method ?? 'GET'} ${url}`);
+      if (url === '/auth/api/get-session') return Response.json({ session: {}, user: { id: 'account-user', email: 'current@example.test' } });
+      if (url === '/account') return Response.json({});
+      if (url === '/auth/sites') return Response.json([{ slug: 'a', label: 'Alpha', role: 'owner' }, { slug: 'b', label: 'Beta', role: 'employee' }]);
+      return Response.json({ success: true });
+    }
+  });
+  await f.controller.restore();
+  expect(f.state).toMatchObject({ restored: true, currentEmail: 'current@example.test', canManagePeople: false });
+  expect(f.state.sites.map(site => site.slug)).toEqual(['a', 'b']);
+  f.controller.setEmail('next@example.test');
+  expect(JSON.parse(f.session.get('login.account.account')!).stage).toBe('address');
+  await f.controller.signOut();
+  expect(calls.at(-1)).toBe('POST /auth/api/sign-out');
+  expect(f.local.has('login.session.account')).toBe(false);
+  expect(f.session.has('login.account.account')).toBe(false);
+  expect(f.replacements).toEqual(['/?lang=en']);
 });
 
 test('canManagePeople reflects owner and it roles only, and fails soft when omitted', async () => {

@@ -1,5 +1,5 @@
 import { test, expect, jest } from 'bun:test';
-import { createController, popupHandover, USER_KEY, validTarget, type Ports, type State } from '../login/controller.ts';
+import { ACCOUNT_KEY, createController, popupHandover, USER_KEY, validTarget, type Ports, type State } from '../login/controller.ts';
 import { RESERVED } from '../src/sites/index.ts';
 function fixture(search = '', responses: Response[] = []) {
   const navigations: string[] = [], calls: { url: string; init?: RequestInit }[] = [];
@@ -109,7 +109,7 @@ test('resending uses the same request and keeps step two through a rate limit', 
 });
 
 test('no Svelte attribute hides a regex quantifier, which Svelte would read as an expression', async () => {
-  for (const name of ['App.svelte', 'People.svelte', 'Account.svelte']) {
+  for (const name of ['App.svelte', 'People.svelte', 'Account.svelte', 'SiteSettings.svelte']) {
     const source = await Bun.file(`login/${name}`).text();
     expect(source).not.toMatch(/pattern="[^"]*\{\d/);
   }
@@ -352,4 +352,128 @@ test('S-8 S-9 S-10 S-11 controller owns pending storage, resend, back, and singl
   expect(state.expired).toBe(false);
   expect(session.has('login.pending')).toBe(false);
   controller.dispose();
+});
+
+test('?account=1 binds to account scope, stores login.session.account, and preserves lang', async () => {
+  const f = fixture('?account=1&lang=fr', [
+    new Response(null, { headers: { 'set-auth-token': 'acct-tok' } }),
+    Response.json([{ slug: 'a', label: 'A' }, { slug: 'b', label: 'B' }]),
+    Response.json({ success: true })
+  ]);
+  await f.controller.verify('a@example.test', '123456');
+  expect(f.calls.at(-1)?.url).toBe('/auth/bind');
+  expect(JSON.parse(String(f.calls.at(-1)?.init?.body))).toEqual({ scope: 'account' });
+  expect(JSON.parse(f.storage.get(ACCOUNT_KEY)!)).toEqual({ token: 'acct-tok' });
+  expect(f.navigations).toEqual(['/account?lang=fr']);
+});
+
+test('openAccount from multi-site chooser binds to account scope without binding a site', async () => {
+  const f = fixture('?lang=en', [
+    Response.json([{ slug: 'a', label: 'A' }, { slug: 'b', label: 'B' }]),
+    Response.json({ success: true })
+  ]);
+  await f.controller.choose('tok');
+  expect(f.state.step).toBe('sites');
+  await f.controller.openAccount();
+  expect(JSON.parse(String(f.calls.at(-1)?.init?.body))).toEqual({ scope: 'account' });
+  expect(JSON.parse(f.storage.get(ACCOUNT_KEY)!)).toEqual({ token: 'tok' });
+  expect(f.navigations).toEqual(['/account?lang=en']);
+});
+
+test('?to=settings and ?to=people return directly after site bind, ignoring arbitrary values', async () => {
+  for (const [to, expected] of [['settings', '/a/settings?lang=es'], ['people', '/a/people?lang=es'], ['evil', '/a/'], ['//evil.test', '/a/']] as const) {
+    const f = fixture(`?site=a&to=${encodeURIComponent(to)}&lang=es`, [
+      new Response(null, { headers: { 'set-auth-token': 'tok' } }),
+      Response.json([{ slug: 'a', label: 'A' }]),
+      Response.json({ success: true })
+    ]);
+    await f.controller.verify('a@example.test', '123456');
+    expect(f.navigations).toEqual([expected]);
+  }
+});
+
+test('multi-site chooser and fresh switch bind to the chosen site and open settings, people or account directly', async () => {
+  for (const [destination, expected] of [
+    ['settings', '/b/settings?lang=fr'],
+    ['people', '/b/people?lang=fr'],
+    ['account', '/account?site=b&lang=fr'],
+    ['editor', '/b/']
+  ] as const) {
+    const f = fixture('', [
+      Response.json([{ slug: 'a', label: 'A', role: 'owner' }, { slug: 'b', label: 'B', role: 'owner' }]),
+      Response.json({ success: true })
+    ]);
+    await f.controller.choose('tok');
+    await f.controller.open('b', destination, 'fr');
+    expect(JSON.parse(String(f.calls.at(-1)?.init?.body))).toEqual({ slug: 'b' });
+    expect(JSON.parse(f.storage.get('login.session.b')!).token).toBe('tok');
+    expect(f.navigations).toEqual([expected]);
+  }
+
+  // A failed bind on a sub-destination remembers that destination when the row retries.
+  const retry = fixture('', [
+    Response.json([{ slug: 'a', label: 'A', role: 'owner' }, { slug: 'b', label: 'B', role: 'owner' }]),
+    new Response(null, { status: 503 }),
+    Response.json({ success: true })
+  ]);
+  await retry.controller.choose('tok');
+  await retry.controller.open('b', 'settings', 'en');
+  expect(retry.state.openError).toBe('b');
+  expect(retry.navigations).toEqual([]);
+  await retry.controller.open('b');
+  expect(retry.navigations).toEqual(['/b/settings?lang=en']);
+
+  // switchSite strips ?to= along with ?site= and ?switch=.
+  const sw = fixture('?site=a&switch=1&to=settings&lang=en', [
+    Response.json([{ slug: 'a', label: 'A', role: 'owner' }]),
+    Response.json({ success: true })
+  ]);
+  await sw.controller.choose('tok');
+  await sw.controller.switchSite();
+  expect(sw.navigations).toEqual(['/?lang=en']);
+
+  // ?switch=1 ignores ?to= so Keep editing still opens the editor, not settings.
+  const keep = fixture('?site=a&switch=1&to=settings&lang=en', [
+    Response.json([{ slug: 'a', label: 'A', role: 'owner' }]),
+    Response.json({ success: true })
+  ]);
+  await keep.controller.choose('tok');
+  await keep.controller.open('a');
+  expect(keep.navigations).toEqual(['/a/']);
+
+  // Blocked storage on openAccount fails before calling /auth/bind so the session stays unbound.
+  const blocked = fixture('?lang=en', [Response.json([{ slug: 'a', label: 'A' }, { slug: 'b', label: 'B' }])]);
+  await blocked.controller.choose('tok');
+  const callsBefore = blocked.calls.length;
+  blocked.ports.storage = { ...blocked.ports.storage, setItem() { throw Error('blocked'); } };
+  await blocked.controller.openAccount('en');
+  expect(blocked.calls).toHaveLength(callsBefore);
+  expect(blocked.state).toMatchObject({ step: 'sites', message: 'editorStorage', openError: undefined, opening: undefined });
+
+  // Failed /auth/bind (HTTP error or offline throw) on openAccount cleans up the pre-written ACCOUNT_KEY.
+  const bindFail = fixture('?lang=en', [
+    Response.json([{ slug: 'a', label: 'A' }, { slug: 'b', label: 'B' }]),
+    new Response(null, { status: 403 })
+  ]);
+  await bindFail.controller.choose('tok');
+  await bindFail.controller.openAccount('en');
+  expect(bindFail.storage.has(ACCOUNT_KEY)).toBe(false);
+  expect(bindFail.controller.left).toBe(false);
+  expect(bindFail.state).toMatchObject({ step: 'sites', message: 'openFailure', opening: undefined });
+
+  const offline = fixture('?lang=en', [Response.json([{ slug: 'a', label: 'A' }, { slug: 'b', label: 'B' }])]);
+  await offline.controller.choose('tok');
+  offline.ports.fetch = (async () => { throw Error('offline'); }) as unknown as typeof fetch;
+  await offline.controller.openAccount('en');
+  expect(offline.storage.has(ACCOUNT_KEY)).toBe(false);
+  expect(offline.controller.left).toBe(false);
+  expect(offline.state).toMatchObject({ step: 'sites', message: 'openFailure', opening: undefined });
+
+  // switchSite under ?account=1 clears ACCOUNT_KEY and removes account from the URL.
+  const acctOut = fixture('?account=1&lang=fr', [Response.json([]), Response.json({ success: true })]);
+  acctOut.storage.set(ACCOUNT_KEY, '{"token":"acct"}');
+  await acctOut.controller.choose('acct');
+  await acctOut.controller.switchSite();
+  expect(acctOut.storage.has(ACCOUNT_KEY)).toBe(false);
+  expect(acctOut.navigations).toEqual(['/?lang=fr']);
 });

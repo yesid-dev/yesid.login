@@ -21,20 +21,21 @@ This is the live sign-in service for [yesid.dev](https://yesid.dev) Client Sites
 | `/<slug>/` | Generated Editor page; `boot.js` checks session and membership before loading Sveltia |
 | `/<slug>/config.yml` | `cms/config.yml` from that Site's repository and branch, for Members only (60 s Worker cache; `boot.js` attaches the bearer) |
 | `/<slug>/api/v3/*`, `/<slug>/api/graphql` | Session and membership required before any GitHub call |
+| `/<slug>/settings` | FR/EN/ES Site settings page (copyable Site MCP address and connected AI apps) for every Member role |
 | `/<slug>/people` | FR/EN/ES People page; data and actions gated by the bearer API |
 | `/<slug>/people/members`, `/<slug>/people/members/<id>` | Owner and IT membership management |
 | `/<slug>/mcp` | Remote MCP endpoint for connected AI apps (OAuth bearer, see [docs/mcp.md](docs/mcp.md)) |
 | `/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource/<slug>/mcp` | OAuth discovery for the MCP endpoint |
 | `/oauth/authorize`, `/oauth/token`, `/oauth/register`, `/oauth/revoke` | FR/EN/ES consent screen and OAuth 2.1 endpoints for connected AI apps |
 | `/auth/connections`, `/auth/connections/<id>` | The signed-in Member's connected AI apps on the bound Site; DELETE disconnects one |
-| `/auth/sites` | All eligible Sites before binding; only the bound Site afterwards |
-| `/auth/bind` | POST a slug once with a signed bearer; eligible membership required |
+| `/auth/sites` | All eligible Sites before binding and for Account-bound sessions (`@account`); only the bound Site afterwards |
+| `/auth/bind` | POST `{ slug }` or `{ scope: 'account' }` once with a signed bearer; eligible membership required |
 | `/auth/api/*` | Better Auth (code flow, passkey sign-in and registration, session, email change, sign-out) |
 | `/auth/security` | GET the signed-in person's sign-in methods; POST `/auth/security/confirm` opens a 10-minute Confirmation; DELETE `/auth/security/passkeys/<id>` removes a passkey; `/auth/security/two-step` (POST, `/confirm`, `/recovery-codes`, DELETE), `/auth/security/password` (PUT, DELETE), and `/auth/security/phone` (POST, `/confirm`, DELETE, when SMS is on) manage two-step verification, the optional password, and an optional `+1` SMS phone |
 | `/auth/sms/send`, `/auth/sms/sign-in` | Optional `+1` SMS sign-in code send and verification (404 unless `SMS_SIGN_IN=on` and Telnyx settings are set) |
 | `/auth/second-factor` | POST an app or recovery code with a new session's token to finish a sign-in that owes the second step |
 | `/auth/popup` | Sveltia OAuth popup fallback |
-| `/account` | Signed-in Account page (`?site=<slug>`), including email change |
+| `/account` | Signed-in person-wide Account page (standalone with `login.session.account`, or `?site=<slug>`), including email change, passkeys, 2FA, password and phone |
 | `/legal/privacy`, `/legal/terms` | FR/EN/ES privacy policy and terms of use, public and indexable |
 | `/privacy`, `/terms` | 301 redirect to `/legal/*`, keeping the query string |
 | `/relay/e` | Cookieless Plausible pageview relay |
@@ -102,7 +103,7 @@ Handler tests inject SQLite-backed D1 fakes, fetch stubs, and a session resolver
 
 ## Sign-in app, People and Account
 
-`login/` is a Svelte 5 client app compiled by Vite (Node 24 LTS required) to ignored `public/login/build/`. Routes `/`, `/auth/popup`, `/<slug>/people`, `/account`, and `/legal/*` (plus the 404 fallback) load it; page modules load per route and share one generated CSS file.
+`login/` is a Svelte 5 client app compiled by Vite (Node 24 LTS required) to ignored `public/login/build/`. Routes `/`, `/auth/popup`, `/<slug>/settings`, `/<slug>/people`, `/account`, and `/legal/*` (plus the 404 fallback) load it; page modules load per route and share one generated CSS file.
 
 - **Design system**: Pinned to `yesid.design` v0.74.0 (`@yesid/ui`, `@yesid/tokens`, `@yesid/motion`, `@yesid/seo-kit`, `@yesid/analytics`) with Svelte 5.57.2 and Satori 0.33.5. CSS order is tokens, Tailwind, UI base, with self-hosted fonts loaded separately.
 - **Chrome and components**: `login/Chrome.svelte` wraps the page in `SiteRoot family="marketing"` (theme start, `<html lang>`), as yesid.dev does, and renders `SiteHeader` (empty links/menu, inert navigation lifecycle, `ProductBrand`) and `SiteFooter` (`edge="hazard"`). The yesid.dev page grid (`.site-grid circuit-grid`) is in the server shell, outside `#app`, so it paints first and stays through the mount. Forms use `@yesid/ui/input` (`Input`), `@yesid/ui/button` (`Button`), and `Card`; People and Account also use `Masthead`, `ErrorPage`, `Badge`, and `StatusDot`; legal pages use `ReadingFrame`. Decorative `ConstructionProps` appear only on `/` inside `.construction-ground` (kit ground heights: 240px, 100px below 768px). The content takes the height it needs (it no longer claims a viewport of its own), the ground and footer follow it directly, and the whole column fills at least `100svh`, so on tall screens everything shares one screen.
@@ -112,7 +113,7 @@ Handler tests inject SQLite-backed D1 fakes, fetch stubs, and a session resolver
 - **Legal pages, CSP, and analytics**: `/legal/privacy` and `/legal/terms` (`login/legal/copy.ts`) are public and indexable; other pages send `noindex`, and non-`login.yesid.dev` hosts add `X-Robots-Tag: noindex, nofollow`. Login HTML allows `'unsafe-inline'` styles and `img-src 'self' data:` (for design-system components and favicon), sets `Cache-Control: no-store, no-transform` (blocking Cloudflare Web Analytics beacon injection), and relays cookieless Plausible pageviews through `/relay/e`.
 - **People**: `/<slug>/people/members` requires a bound session and Owner or IT Role on that Site. GET lists Members and their latest retained `edit_log` timestamp. POST invites an Employee after UI confirmation (7-day pending window; `0004_people.sql` caps Sites at 25 Members and 20 additions/hour) and can renew expired invitations. DELETE removes only an Employee membership, keeps the `user` row, and revokes sessions for that Site (and all sessions if no membership remains). First sign-in confirms every valid invitation and queues Owner notices once.
 - **Editor People link**: Shown at body level to Owner and IT only; verify mobile placement whenever upgrading Sveltia.
-- **Account**: `/account?site=<slug>` requires a bound session and proves both current-address and destination-address codes (rules A-1 to A-9 in `docs/state-transitions.md`), limited to 5 code requests per rolling hour across both stages. Changing the address atomically deletes all sessions via trigger and sends a best-effort old-address notice.
+- **Account**: `/account` (standalone via `@account`-bound `login.session.account`, or `?site=<slug>` via a site-bound session) holds person-wide settings only (email, passkeys, two-step verification, password, phone) and proves both current-address and destination-address codes (rules A-1 to A-9 in `docs/state-transitions.md`), limited to 5 code requests per rolling hour across both stages. Changing the address atomically deletes all sessions via trigger and sends a best-effort old-address notice. Site-specific Connected AI apps live at `/<slug>/settings` for every Member role.
 - **Passkeys**: Sign-in methods belong to the person, so a passkey added from any Site's Account serves every Site and yesid.dev service (rules P-1 to P-4). Sign-in offers "Sign in with a passkey" and, once the email field has focus, passkey suggestions in the browser's autofill; page load makes no passkey request. Adding or removing a passkey needs a Confirmation: a security code to the current address (`X-Login-Purpose: security`, same Account budget) opens a 10-minute window on that session (`session.elevated_until`, `0012_passkeys.sql`).
 
 ### Pinned Sveltia 0.261.0 contract

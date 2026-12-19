@@ -70,21 +70,21 @@ INSERT INTO membership(site_slug,user_id,role) VALUES ('example','mcp-owner','ow
     const connections = connectionsCopy.en;
     await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto(`${origin}/account?site=example&lang=en`);
+    await page.goto(`${origin}/example/settings?lang=en`);
     await page.getByRole('heading', { name: connections.heading, exact: true }).waitFor();
     await page.getByText('E2E App', { exact: true }).waitFor();
     await page.locator('#connections-heading').scrollIntoViewIfNeeded();
     const endpoint = page.locator('.mcp-endpoint-url');
     const helpLink = page.getByRole('link', { name: connections.helpLink, exact: true });
-    check('MCP: Account shows the Site MCP address and discreet contact link', await endpoint.isVisible() && (await endpoint.innerText()).trim() === resource && await helpLink.isVisible() && await helpLink.getAttribute('href') === 'https://yesid.dev/contact');
+    check('MCP: Site settings shows the Site MCP address and discreet contact link', await endpoint.isVisible() && (await endpoint.innerText()).trim() === resource && await helpLink.isVisible() && await helpLink.getAttribute('href') === 'https://yesid.dev/contact');
     await page.getByRole('button', { name: connections.copyEndpoint, exact: true }).click();
     await page.getByRole('button', { name: connections.copiedEndpoint, exact: true }).waitFor();
     check('MCP: Copy button copies the Site MCP address', await page.evaluate(() => navigator.clipboard.readText()) === resource);
-    await page.screenshot({ path: resolve(shots, 'mcp-connections-1280.png') });
+    await page.screenshot({ path: resolve(shots, 'mcp-connections-1280.png'), fullPage: true });
     await page.getByRole('button', { name: connections.disconnectLabel.replace('{name}', 'E2E App'), exact: true }).click();
     await page.getByText(connections.disconnected.replace('{name}', 'E2E App'), { exact: true }).waitFor();
-    check('MCP: disconnecting on Account ends the token at once and keeps the MCP address visible', (await listTools()).status === 401 && await page.getByText(connections.none, { exact: true }).isVisible() && await endpoint.isVisible());
-    check('MCP: no script errors or security policy violations on consent and Account', problems.length === 0, problems.slice(0, 2).join(' | '));
+    check('MCP: disconnecting in Site settings ends the token at once and keeps the MCP address visible', (await listTools()).status === 401 && await page.getByText(connections.none, { exact: true }).isVisible() && await endpoint.isVisible());
+    check('MCP: no script errors or security policy violations on consent and Site settings', problems.length === 0, problems.slice(0, 2).join(' | '));
   } finally {
     await context.close();
     await sql("DELETE FROM session WHERE userId='mcp-owner'; DELETE FROM membership WHERE user_id='mcp-owner'; DELETE FROM user WHERE id='mcp-owner';");

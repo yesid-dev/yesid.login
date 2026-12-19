@@ -6,8 +6,8 @@
   import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@yesid/ui/collapsible';
   import { ChevronToggle } from '@yesid/ui/brand';
   import Chrome from './Chrome.svelte';
-  import { copy, peopleCopy, throttleMessage } from './copy.ts';
-  import { createController, popupHandover, siteKey, validTarget, type State } from './controller.ts';
+  import { copy, peopleCopy, siteSettingsCopy, throttleMessage } from './copy.ts';
+  import { ACCOUNT_KEY, createController, popupHandover, siteKey, validTarget, type State } from './controller.ts';
   import { initialLocale } from './preferences.ts';
   import { browserStorage } from './step.ts';
   import { browserSupportsWebAuthnAutofill } from '@simplewebauthn/browser';
@@ -16,7 +16,7 @@
   import { arrive } from './motion.ts';
   import { afterSignIn } from './oauth/consent-controller.ts';
 
-  const locale = initialLocale(), text = copy[locale], peopleText = peopleCopy[locale];
+  const locale = initialLocale(), text = copy[locale], peopleText = peopleCopy[locale], siteSettingsText = siteSettingsCopy[locale];
   const popup = location.pathname === '/auth/popup';
   const localStore = browserStorage('localStorage');
   const turnstileKey = typeof document !== 'undefined' ? (document.documentElement.dataset.turnstile?.trim() || '') : '';
@@ -45,10 +45,12 @@
   // Known before the first paint, so neither the passkey nor the SMS choice ever appears late or moves the form.
   const passkeys = passkeysAvailable();
   const sms = typeof document !== 'undefined' && document.documentElement.dataset.sms === 'on';
-  /** A stored session for the requested Site resumes straight to the Site list, so the email form never flashes first. */
+  /** A stored session for the requested Site or Account resumes straight to the Site list, so the email form never flashes first. */
   const resuming = (() => {
-    if (popup || controller.state.step !== 'ask' || !validTarget(controller.requested)) return false;
-    try { const stored = JSON.parse(localStore.getItem(siteKey(controller.requested)) || 'null'); return typeof stored?.token === 'string' && Boolean(stored.token); } catch { return false; }
+    if (popup || controller.state.step !== 'ask') return false;
+    const key = validTarget(controller.requested) ? siteKey(controller.requested) : controller.accountTarget ? ACCOUNT_KEY : '';
+    if (!key) return false;
+    try { const stored = JSON.parse(localStore.getItem(key) || 'null'); return typeof stored?.token === 'string' && Boolean(stored.token); } catch { return false; }
   })();
   let restoring = $state(resuming);
   const switchRequest = new URLSearchParams(location.search).has('switch');
@@ -64,7 +66,7 @@
   const screenTitle = $derived(view.step === 'second' ? text.secondTitle : view.step === 'enter' ? view.channel === 'sms' ? text.smsCodeTitle : text.codeTitle : view.step === 'opening' ? view.message === 'connected' ? text.connected : text.openingEditor : loading ? text.loadingSites : view.step === 'sitesFailure' ? text.sitesError : view.step === 'sites' ? view.empty ? text.empty : view.switching ? text.switchWebsites : text.choose : text.title);
   const fieldMessage = $derived(view.expired ? text.expired : view.message === 'format' || view.message === 'invalid' || view.message === 'secondInvalid' || view.message === 'smsFormat' || view.message === 'smsInvalid' || view.message === 'phoneInvalid' ? text[view.message] : '');
   const statusMessage = $derived(view.message === 'rate' ? throttleMessage(locale, view.retryMinutes) : view.message && !['neutral', 'smsNeutral', 'format', 'smsFormat', 'invalid', 'smsInvalid', 'phoneInvalid', 'secondInvalid', 'empty', 'connected', 'reopen', 'openingEditor', 'handoverFailed'].includes(view.message) ? text[view.message] : '');
-  const announcement = $derived([view.step === 'sites' && (view.message === 'switchNotice' || view.message === 'editorStorage') ? '' : statusMessage, view.storageWarning ? text.noRestore : ''].filter(Boolean).join(' '));
+  const announcement = $derived([view.step === 'sites' && (view.message === 'switchNotice' || (view.message === 'editorStorage' && Boolean(view.openError))) ? '' : statusMessage, view.storageWarning ? text.noRestore : ''].filter(Boolean).join(' '));
   const currentSite = $derived(view.switching ? view.sites.find(site => site.slug === controller.requested) : undefined);
   const canManageCurrent = $derived(currentSite?.role === 'owner' || currentSite?.role === 'it');
 
@@ -132,8 +134,14 @@
     void controller.restore().finally(() => { restoring = false; });
     turnstile?.preload();
     const leave = (event: PageTransitionEvent) => { if (!event.persisted) { controller.dispose(); turnstile?.dispose(); } };
+    const show = (event: PageTransitionEvent) => {
+      if (!event.persisted || popup) return;
+      if (validTarget(controller.requested) || controller.accountTarget) void controller.restore();
+      else if (controller.left) location.reload();
+    };
     window.addEventListener('pagehide', leave);
-    return () => { controller.dispose(); turnstile?.dispose(); window.removeEventListener('pagehide', leave); };
+    window.addEventListener('pageshow', show);
+    return () => { controller.dispose(); turnstile?.dispose(); window.removeEventListener('pagehide', leave); window.removeEventListener('pageshow', show); };
   });
 </script>
 <svelte:head><title>{screenTitle} | yesid.dev</title></svelte:head>
@@ -200,14 +208,22 @@
       <p role="status">{text[view.message ?? 'openingEditor']}</p>
     {:else if view.step === 'sites' && view.sites.length}
       <Card edge="neutral" textSize="inherit" class="form-card"><div class="sites">
-        {#each view.switching ? view.sites.filter(site => site.slug === controller.requested) : view.sites as site}
+        {#each view.switching ? view.sites.filter(site => site.slug === controller.requested) : view.sites as site (site.slug)}
           <div class="site-row">
             <p class="site-name">{site.label}</p>
             <Button wrap size="cta" variant="outline" disabled={view.busy} aria-busy={view.opening === site.slug} onclick={() => controller.open(site.slug)}>{view.opening === site.slug ? text.openingSite.replace('{site}', site.label) : view.openError === site.slug ? text.retry : view.switching && site.slug === controller.requested ? text.keepEditing : text.openEditor}</Button>
+            {#if !view.switching && !popup}
+              <div class="site-row-links" role="group" aria-label={site.label}>
+                <Button type="button" variant="ghost" class="quiet-action" wrap disabled={view.busy} aria-label={`${siteSettingsText.title} · ${site.label}`} onclick={() => void controller.open(site.slug, 'settings', locale)}>{siteSettingsText.title}</Button>
+                {#if site.role === 'owner' || site.role === 'it'}
+                  <Button type="button" variant="ghost" class="quiet-action" wrap disabled={view.busy} aria-label={`${peopleText.title} · ${site.label}`} onclick={() => void controller.open(site.slug, 'people', locale)}>{peopleText.title}</Button>
+                {/if}
+              </div>
+            {/if}
             {#if view.openError === site.slug}<p class="site-error" role="status">{view.message === 'editorStorage' ? text.editorStorage : text.openFailure}</p>{/if}
           </div>
         {/each}
-      </div>{#if view.switching}<p class="switch-notice" role="status">{text.switchNotice}</p><Button wrap size="cta" disabled={view.busy} onclick={() => controller.switchSite()}>{text.switchSite}</Button>{#if view.resumed && currentSite}<nav class="switch-links" aria-label={currentSite.label}><Button wrap size="cta-sm" variant="outline" disabled={view.busy} href={'/account?site=' + encodeURIComponent(currentSite.slug) + '&lang=' + locale}>{peopleText.account}</Button>{#if canManageCurrent}<Button wrap size="cta-sm" variant="outline" disabled={view.busy} href={'/' + encodeURIComponent(currentSite.slug) + '/people?lang=' + locale}>{peopleText.title}</Button>{/if}</nav>{/if}{/if}</Card>
+      </div>{#if view.switching}<p class="switch-notice" role="status">{text.switchNotice}</p><Button wrap size="cta" disabled={view.busy} onclick={() => controller.switchSite()}>{text.switchSite}</Button>{#if currentSite && !popup}<nav class="switch-links" aria-label={currentSite.label}>{#if view.resumed}<Button wrap size="cta-sm" variant="outline" disabled={view.busy} href={'/account?site=' + encodeURIComponent(currentSite.slug) + '&lang=' + locale}>{peopleText.account}</Button><Button wrap size="cta-sm" variant="outline" disabled={view.busy} href={'/' + encodeURIComponent(currentSite.slug) + '/settings?lang=' + locale}>{siteSettingsText.title}</Button>{#if canManageCurrent}<Button wrap size="cta-sm" variant="outline" disabled={view.busy} href={'/' + encodeURIComponent(currentSite.slug) + '/people?lang=' + locale}>{peopleText.title}</Button>{/if}{:else}<Button type="button" wrap size="cta-sm" variant="outline" disabled={view.busy} onclick={() => void controller.open(currentSite.slug, 'account', locale)}>{peopleText.account}</Button><Button type="button" wrap size="cta-sm" variant="outline" disabled={view.busy} onclick={() => void controller.open(currentSite.slug, 'settings', locale)}>{siteSettingsText.title}</Button>{#if canManageCurrent}<Button type="button" wrap size="cta-sm" variant="outline" disabled={view.busy} onclick={() => void controller.open(currentSite.slug, 'people', locale)}>{peopleText.title}</Button>{/if}{/if}</nav>{/if}{:else if !popup}<div class="switch-links">{#if view.resumed && validTarget(controller.requested)}<Button wrap size="cta-sm" variant="outline" disabled={view.busy} href={'/account?site=' + encodeURIComponent(controller.requested) + '&lang=' + locale}>{peopleText.account}</Button>{:else}<Button type="button" wrap size="cta-sm" variant="outline" disabled={view.busy} aria-busy={view.opening === '@account'} onclick={() => void controller.openAccount(locale)}>{peopleText.account}</Button>{/if}</div>{/if}</Card>
     {/if}
     </div>{/key}
     <p id="sign-in-message" class="message" role="status" tabindex="-1" bind:this={messageElement}>{announcement}</p>

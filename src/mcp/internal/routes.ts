@@ -2,7 +2,7 @@
  * The HTTP surface: discovery documents, the OAuth endpoints apps call, the consent and Connections APIs the sign-in
  * app calls with a Member's bearer session, and the MCP endpoint of each Site.
  */
-import { claimCode, connectionNoticeEmail, deliverMail, denied, emailLanguage, findSite, homeHtml, json, keyedDigest, LOGIN_HEADERS, type Env } from './host.ts';
+import { claimCode, connectionNoticeEmail, deliverMail, denied, emailLanguage, findSite, homeHtml, json, keyedDigest, LOGIN_HEADERS, validSlug, type Env } from './host.ts';
 import { registerClient } from './clients.ts';
 import { authenticate, checkAuthorization, exchangeCode, issueCode, listConnections, readParams, refresh, responseUrl, revokeConnection, revokeToken, type AuthorizationRequest, type Granted } from './grants.ts';
 import { authorizationServerMetadata, PATHS, protectedResourceMetadata, resourceUri, SCOPE_READ, SCOPE_WRITE, wwwAuthenticate, type Scope } from './metadata.ts';
@@ -94,7 +94,7 @@ async function consent(request: Request, env: Env, origin: string, path: string,
   if (request.method !== 'POST') return denied('Not allowed', 405);
   const member = await resolveMember();
   if (!member) return denied('Sign in required', 401);
-  if (!member.siteSlug) return denied('Not allowed', 403);
+  if (!member.siteSlug || !validSlug(member.siteSlug)) return denied('Not allowed', 403);
   if (!await claimCode(env.DB, env.BETTER_AUTH_SECRET, member.id, BUDGETS.consent)) return denied('Try later', 429);
   const raw = await readBounded(request, MAX_FORM_BYTES);
   let body: { query?: unknown; decision?: unknown; write?: unknown; review?: unknown } | null = null;
@@ -123,7 +123,7 @@ async function consent(request: Request, env: Env, origin: string, path: string,
 async function connections(request: Request, env: Env, path: string, resolveMember: ResolveMember): Promise<Response> {
   const member = await resolveMember();
   if (!member) return denied('Sign in required', 401);
-  if (!member.siteSlug) return denied('Not allowed', 403);
+  if (!member.siteSlug || !validSlug(member.siteSlug)) return denied('Not allowed', 403);
   if (path === '/auth/connections') return request.method === 'GET' ? json(await listConnections(env.DB, member.id, member.siteSlug, epoch())) : denied('Not allowed', 405);
   const id = CONNECTION.exec(path)?.[1];
   if (!id) return denied('Not found', 404);

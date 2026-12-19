@@ -26,6 +26,13 @@ export async function siteRoute(
   const suffix = '/' + parts.join('/');
   if (parts.length === 0) return Response.redirect(`${url.origin}/${slug}/`, 302);
   if (suffix === '/') return page(editorHtml(slug), 'text/html; charset=utf-8', EDITOR_HEADERS);
+  if (suffix === '/settings') {
+    if (!request.headers.has('Authorization')) return page(homeHtml(url.searchParams.get('lang')), 'text/html; charset=utf-8', LOGIN_HEADERS);
+    const member = await resolveMember();
+    if (!member) return denied('Sign in required', 401);
+    if (member.siteSlug !== slug || !await isMember(env.DB, slug, member.id)) return denied('Not allowed', 403);
+    return page(homeHtml(url.searchParams.get('lang')), 'text/html; charset=utf-8', LOGIN_HEADERS);
+  }
   if (suffix === '/people') return page(homeHtml(url.searchParams.get('lang')), 'text/html; charset=utf-8', LOGIN_HEADERS);
   if (suffix.startsWith('/people/')) {
     const member = await resolveMember();
