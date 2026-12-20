@@ -335,10 +335,29 @@
       const saved = storage.getItem('theme');
       if (saved === 'dark' || saved === 'light') saveThemePreference(saved);
     } catch { /* Ignore blocked storage. */ }
+    const managedTranslate = root.dataset?.translate === 'managed';
+    // Non-secret sentinel matching Sveltia's Gemini key format so built-in Translate works without a user key.
+    const MANAGED_GEMINI_KEY = 'AQ.yesid-managed-translation-proxy';
+    const GEMINI_GENERATE_PATH = /^\/v1beta\/models\/[^/]+:generateContent$/;
+    try {
+      const stored = JSON.parse(storage.getItem('sveltia-cms.prefs') || '{}');
+      const prefs = stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
+      const apiKeys = prefs.apiKeys && typeof prefs.apiKeys === 'object' && !Array.isArray(prefs.apiKeys) ? { ...prefs.apiKeys } : {};
+      if (managedTranslate) {
+        if (prefs.defaultTranslationService !== 'google-ai' || apiKeys['google-ai'] !== MANAGED_GEMINI_KEY) {
+          apiKeys['google-ai'] = MANAGED_GEMINI_KEY;
+          storage.setItem('sveltia-cms.prefs', JSON.stringify({ ...prefs, defaultTranslationService: 'google-ai', apiKeys }));
+        }
+      } else if (apiKeys['google-ai'] === MANAGED_GEMINI_KEY) {
+        delete apiKeys['google-ai'];
+        storage.setItem('sveltia-cms.prefs', JSON.stringify({ ...prefs, apiKeys }));
+      }
+    } catch { /* Ignore blocked storage. */ }
     // Storage events cover other tabs; polling also observes Sveltia's same-tab writes and clear().
     setInterval(signOut, 500);
     window.addEventListener('storage', signOut);
     const config = '/' + slug + '/config.yml';
+    const translateEndpoint = '/' + slug + '/api/translate';
     const localePattern = new RegExp('^https://unpkg\\.com/@sveltia/cms@' + SVELTIA_VERSION.replaceAll('.', '\\.') + '/locales/(fr|es-CO|en-CA)\\.json$');
     window.fetch = async (...args) => {
       const url = new URL(args[0] instanceof Request ? args[0].url : args[0], location.href);
@@ -346,6 +365,21 @@
       if (locale) return nativeFetch('/editor/locales/' + locale + '.json', { signal: args[1]?.signal });
       // Update discovery is deliberately pinned, with no third-party request or CSP exception.
       if (url.href === 'https://unpkg.com/@sveltia/cms/package.json') return new Response(JSON.stringify({ version: SVELTIA_VERSION }), { headers: { 'Content-Type': 'application/json' } });
+      if (managedTranslate && url.origin === 'https://generativelanguage.googleapis.com' && GEMINI_GENERATE_PATH.test(url.pathname)) {
+        const body = args[1]?.body ?? (args[0] instanceof Request ? await args[0].clone().text() : undefined);
+        const signal = args[1]?.signal ?? (args[0] instanceof Request ? args[0].signal : undefined);
+        const response = await nativeFetch(translateEndpoint, {
+          method: 'POST',
+          headers: { Authorization: headers.Authorization, 'Content-Type': 'application/json' },
+          body,
+          ...(signal ? { signal } : {})
+        });
+        if (response.status === 401) {
+          leaving = true;
+          leave();
+        }
+        return response;
+      }
       const own = url.origin === location.origin;
       // Sveltia loads its configuration without a session, and only Members may read it.
       if (own && url.pathname === config) {

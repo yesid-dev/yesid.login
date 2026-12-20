@@ -88,8 +88,16 @@ ${missing ? `<p>${missingText.reason}</p><a href="/?lang=${lang}">${labels.back}
 
 export const EDITOR_HEADERS = { ...PAGE_HEADERS, 'Cache-Control': HTML_CACHE, 'Content-Security-Policy': "default-src 'none'; script-src 'self' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data: https://cdn.jsdelivr.net; connect-src 'self' blob: data: https://www.githubstatus.com https://generativelanguage.googleapis.com; media-src 'self' blob:; frame-src blob:; worker-src blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" };
 
-export const editorHtml = (slug: string) => `<!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+/** When managed translation is active, Gemini calls go through this Worker so the browser never connects to Google directly. */
+export const editorHeaders = (managedTranslate = false) => managedTranslate
+  ? {
+      ...EDITOR_HEADERS,
+      'Content-Security-Policy': EDITOR_HEADERS['Content-Security-Policy'].replace(' https://generativelanguage.googleapis.com', '')
+    }
+  : EDITOR_HEADERS;
+
+export const editorHtml = (slug: string, managedTranslate = false) => `<!doctype html>
+<html lang="fr"${managedTranslate ? ' data-translate="managed"' : ''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><title>Éditeur du site | yesid.dev</title>
 ${HEAD_BRAND}<script src="/login/boot.js"></script><link rel="stylesheet" href="/editor/start.css"><link rel="stylesheet" href="/login/fonts.css">
 <link rel="stylesheet" href="/editor/theme.css">

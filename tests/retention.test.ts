@@ -54,8 +54,9 @@ test('expired dates normalize for both auth tables; numeric budgets use seconds 
   db.exec("INSERT INTO code_budget(key,started_at) VALUES ('k',unixepoch('2026-11-06 11:59:59')),('k',unixepoch('2026-11-06T12:00:00Z'))");
   db.exec("INSERT INTO sms_code(key,user_id,code_digest,attempts,expires_at) VALUES ('old','member','d1',0,unixepoch('2026-11-07 11:59:59')),('boundary','member','d2',0,unixepoch('2026-11-07T12:00:00Z')),('live','member','d3',0,unixepoch('2026-11-07T12:00:01Z'))");
   db.exec("INSERT INTO sms_budget(bucket,key,started_at) VALUES ('phone-send','k',unixepoch('2026-11-06 11:59:59')),('phone-send','k',unixepoch('2026-11-06T12:00:00Z'))");
+  db.exec("INSERT INTO translate_budget(site_slug,started_at) VALUES ('example',unixepoch('2026-11-06 11:59:59')),('example',unixepoch('2026-11-06T12:00:00Z'))");
   await retain(d1, now);
-  for (const table of ['session', 'verification', 'email_change_budget', 'rateLimit', 'code_budget', 'sms_code', 'sms_budget']) expect(count(db, table)).toBe(1);
+  for (const table of ['session', 'verification', 'email_change_budget', 'rateLimit', 'code_budget', 'sms_code', 'sms_budget', 'translate_budget']) expect(count(db, table)).toBe(1);
   expect(count(db, 'user')).toBe(1);
   close();
 });

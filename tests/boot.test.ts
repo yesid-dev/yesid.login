@@ -49,7 +49,7 @@ function findAll(nodes: MockNode[], predicate: (node: MockNode) => boolean): Moc
 function textOf(node: MockNode): string {
   return (node.textContent ?? '') + node.children.map(textOf).join('');
 }
-async function boot(options: { token?: string; member?: boolean; expired?: boolean; role?: string; language?: string; label?: string; hash?: string; holdFrame?: boolean; theme?: 'dark' | 'light' } = { token: 'fake' }) {
+async function boot(options: { token?: string; member?: boolean; expired?: boolean; role?: string; language?: string; label?: string; hash?: string; holdFrame?: boolean; theme?: 'dark' | 'light'; translate?: 'managed'; initialPrefs?: Record<string, unknown>; translateStatus?: number } = { token: 'fake' }) {
   let stored: string | null = options.token ? JSON.stringify({ backendName: 'github', token: options.token }) : null;
   const navigations: string[] = [], scripts: MockNode[] = [], calls: { path: string; init?: RequestInit }[] = [];
   const panels: MockNode[] = [];
@@ -62,6 +62,7 @@ async function boot(options: { token?: string; member?: boolean; expired?: boole
   entries.set('login.session.b', JSON.stringify({ token: 'other' }));
   entries.set('sveltia-cms.user', JSON.stringify({ token: 'legacy' }));
   if (options.theme) entries.set('theme', options.theme);
+  if (options.initialPrefs) entries.set('sveltia-cms.prefs', JSON.stringify(options.initialPrefs));
   const icons = [{ href: '/login/favicon-dark.svg' }, { href: '/login/favicon-dark.svg' }];
   const logos: MockNode[] = [];
   const headings: MockNode[] = [];
@@ -82,7 +83,7 @@ async function boot(options: { token?: string; member?: boolean; expired?: boole
     localStorage: { getItem: (key: string) => key === 'login.language' ? options.language : entries.get(key) ?? null, setItem: (key: string, value: string) => { entries.set(key, value); }, removeItem: (key: string) => { entries.delete(key); } },
     document: {
       title: 'Éditeur du site | yesid.dev',
-      documentElement: { lang: 'fr', dataset: { theme: options.theme ?? 'dark' } as Record<string, string> },
+      documentElement: { lang: 'fr', dataset: { theme: options.theme ?? 'dark', ...(options.translate ? { translate: options.translate } : {}) } as Record<string, string> },
       head,
       getElementById: () => null,
       querySelector: (selector: string) => selector === 'link[rel="icon"]' ? icons[0] : selector === 'meta[name="theme-color"]' ? surface : selector === 'meta[name="description"]' ? description : null,
@@ -97,6 +98,7 @@ async function boot(options: { token?: string; member?: boolean; expired?: boole
       if (path === '/auth/api/get-session') return Response.json(options.expired ? null : { session: {} });
       if (path === '/auth/sites') return Response.json(options.member === false ? [] : [{ slug: 'a', role: options.role, ...(options.label ? { label: options.label } : {}) }]);
       if (path === '/auth/api/sign-out') return Response.json({ success: true });
+      if (path === '/a/api/translate') return Response.json({ candidates: [{ content: { parts: [{ text: '["Hello"]' }] } }] }, { status: options.translateStatus ?? 200 });
       return Response.json({ message: 'Sign in required' }, { status: 401 });
     } }
   };
@@ -352,4 +354,40 @@ test('fallback Sveltia entrance and error branding is replaced with yesid.dev an
   state.sandbox.document.title = 'Error – Sveltia CMS';
   state.mutate(state.head);
   expect(state.sandbox.document.title).toBe('Error – Example | yesid.dev');
+});
+
+test('managed translation seeds Sveltia Gemini prefs and routes Gemini requests through the site proxy', async () => {
+  const state = await boot({ token: 'fake', role: 'owner', translate: 'managed', initialPrefs: { theme: 'light' } });
+  const prefs = JSON.parse(state.entries.get('sveltia-cms.prefs')!);
+  expect(prefs.theme).toBe('light');
+  expect(prefs.defaultTranslationService).toBe('google-ai');
+  expect(prefs.apiKeys['google-ai']).toMatch(/^AQ\.[a-zA-Z0-9._-]{20,}$/);
+
+  const response = await state.sandbox.window.fetch(
+    'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': prefs.apiKeys['google-ai'] },
+      body: JSON.stringify({ contents: [{ parts: [{ text: 'Bonjour' }] }] })
+    }
+  );
+  expect(response.status).toBe(200);
+  const forwarded = state.calls.find(call => call.path === '/a/api/translate');
+  expect(forwarded).toBeDefined();
+  expect(new Headers(forwarded!.init?.headers).get('Authorization')).toBe('Bearer fake');
+  expect(new Headers(forwarded!.init?.headers).get('x-goog-api-key')).toBeNull();
+  expect(forwarded!.init?.body).toBe(JSON.stringify({ contents: [{ parts: [{ text: 'Bonjour' }] }] }));
+
+  // Session expiry on the translation proxy signs the editor out cleanly.
+  const expired = await boot({ token: 'fake', role: 'owner', translate: 'managed', translateStatus: 401 });
+  const unauth = await expired.sandbox.window.fetch(
+    'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',
+    { method: 'POST', body: '{}' }
+  );
+  expect(unauth.status).toBe(401);
+  expect(expired.navigations).toEqual(['/?site=a']);
+
+  // Turning managed translation off clears the placeholder sentinel so BYOK remains clean.
+  const byok = await boot({ token: 'fake', role: 'owner', initialPrefs: { defaultTranslationService: 'google-ai', apiKeys: { 'google-ai': prefs.apiKeys['google-ai'] } } });
+  expect(JSON.parse(byok.entries.get('sveltia-cms.prefs')!).apiKeys['google-ai']).toBeUndefined();
 });

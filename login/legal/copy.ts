@@ -20,7 +20,7 @@ export interface LegalPage {
   sections: readonly LegalSection[];
 }
 
-export const LEGAL_UPDATED = '2026-12-18';
+export const LEGAL_UPDATED = '2026-12-20';
 export const LEGAL_CONTACT = 'contact@yesid.dev';
 
 export const privacy: Record<Locale, LegalPage> = {
@@ -61,7 +61,7 @@ export const privacy: Record<Locale, LegalPage> = {
         'Resend, aux États-Unis : envoie les courriels. Courriel et code.',
         'Telnyx, aux États-Unis, seulement si vous choisissez d’ajouter un numéro +1 pour les codes de connexion facultatifs par texto : votre numéro de téléphone et le texte du code à usage unique, uniquement pour livrer le texto.',
         'GitHub : conserve le contenu du site et ses modifications. Le service y ajoute un identifiant interne, et non votre nom ou votre courriel.',
-        'Google, par l’API Gemini, seulement si vous utilisez la traduction de l’éditeur : le texte que vous choisissez de traduire, envoyé depuis votre navigateur avec votre propre clé Google. Si votre clé utilise l’offre gratuite de Google, Google peut utiliser ce texte pour améliorer ses produits et des personnes chez Google peuvent le lire : ne traduisez pas de renseignements personnels ou confidentiels.',
+        'Google, par l’API Gemini, seulement si vous utilisez la traduction de l’éditeur : le texte que vous choisissez de traduire. Lorsque la traduction intégrée est activée sur login.yesid.dev, le service transmet ce texte à l’API payante de Google sans envoyer votre courriel ni vos moyens de connexion; sinon, il part depuis votre navigateur avec votre propre clé Google (sur l’offre gratuite de Google, Google peut utiliser ce texte pour améliorer ses produits et des personnes chez Google peuvent le lire). Ne traduisez pas de renseignements personnels ou confidentiels.',
         'Les applications d’IA que vous choisissez de connecter : seulement le contenu du site que vous les autorisez à lire ou à modifier, transmis directement à cette application selon sa propre politique de confidentialité. Votre courriel et vos moyens de connexion ne lui sont pas envoyés.',
         'Plausible Analytics (Plausible Insights OÜ, Estonie) : compte les visites des pages de connexion. Les données de visite sont traitées et conservées dans l’Union européenne.'
       ], after: [
@@ -134,7 +134,7 @@ export const privacy: Record<Locale, LegalPage> = {
         'Resend, in the United States: sends the emails. Email and code.',
         'Telnyx, in the United States, only if you choose to add a +1 phone number for optional SMS sign-in codes: your phone number and the one-time code text, solely to deliver the text message.',
         'GitHub: stores the site’s content and its edits. The service adds an internal ID there, not your name or email.',
-        'Google, through the Gemini API, only if you use the editor’s translation: the text you choose to translate, sent from your browser with your own Google key. If your key uses Google’s free tier, Google may use that text to improve its products and people at Google may read it, so do not translate personal or confidential information.',
+        'Google, through the Gemini API, only if you use the editor’s translation: the text you choose to translate. When built-in translation is enabled on login.yesid.dev, the service forwards that text to Google’s paid API without sending your email address or sign-in methods; otherwise it is sent from your browser with your own Google key (on Google’s free tier, Google may use that text to improve its products and people at Google may read it). Do not translate personal or confidential information.',
         'AI apps you choose to connect: only the site content you allow them to read or change, sent directly to that app under its own privacy policy. Your email address and sign-in methods are not sent to it.',
         'Plausible Analytics (Plausible Insights OÜ, Estonia): counts visits to the sign-in pages. Visit data is processed and stored in the European Union.'
       ], after: [
@@ -207,7 +207,7 @@ export const privacy: Record<Locale, LegalPage> = {
         'Resend, en Estados Unidos: envía los correos. Correo y código.',
         'Telnyx, en Estados Unidos, solo si decide agregar un número +1 para los códigos opcionales de inicio de sesión por mensaje de texto: su número de teléfono y el texto del código de un solo uso, únicamente para entregar el mensaje de texto.',
         'GitHub: guarda el contenido del sitio y sus ediciones. El servicio añade allí un identificador interno, no su nombre ni su correo.',
-        'Google, mediante la API de Gemini, solo si usted usa la traducción del editor: el texto que elige traducir, enviado desde su navegador con su propia clave de Google. Si su clave usa el nivel gratuito de Google, Google puede usar ese texto para mejorar sus productos y personas de Google pueden leerlo: no traduzca información personal ni confidencial.',
+        'Google, mediante la API de Gemini, solo si usted usa la traducción del editor: el texto que elige traducir. Cuando la traducción integrada está activada en login.yesid.dev, el servicio envía ese texto a la API de pago de Google sin enviar su correo electrónico ni sus métodos de inicio de sesión; de lo contrario, se envía desde su navegador con su propia clave de Google (en el nivel gratuito de Google, Google puede usar ese texto para mejorar sus productos y personas de Google pueden leerlo). No traduzca información personal ni confidencial.',
         'Las aplicaciones de IA que decida conectar: solo el contenido del sitio que les permita leer o cambiar, enviado directamente a esa aplicación bajo su propia política de privacidad. No se le envían su correo electrónico ni sus métodos de inicio de sesión.',
         'Plausible Analytics (Plausible Insights OÜ, Estonia): cuenta las visitas a las páginas de inicio de sesión. Los datos de las visitas se procesan y almacenan en la Unión Europea.'
       ], after: [

@@ -26,6 +26,7 @@ TURNSTILE_SITE_KEY = "0x4AAAAAAGxSc5WrI4DZ34Kt"
 # Dedicated toll-free 2FA sender for "yesid.login - Production" (Messaging Profile 4001a27f-fcf8-4661-a070-57d7b1394424; TFV 414f39f9-11e7-5a3c-92e5-657ce0cca191).
 # SMS stays fail-closed off until SMS_SIGN_IN = "on" and secret TELNYX_API_KEY are set after TFV approves.
 TELNYX_FROM = "+18886430321"
+# Managed editor translation stays fail-closed off until secret GEMINI_API_KEY is set. Optional vars: GEMINI_TRANSLATE_MODEL, TRANSLATE_DAILY_CAP.
 
 [observability]
 enabled = true

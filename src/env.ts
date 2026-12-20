@@ -13,4 +13,7 @@ export interface Env {
   SMS_DAILY_CAP?: string;
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET_KEY?: string;
+  GEMINI_API_KEY?: string;
+  GEMINI_TRANSLATE_MODEL?: string;
+  TRANSLATE_DAILY_CAP?: string;
 }

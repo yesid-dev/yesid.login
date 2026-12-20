@@ -5,6 +5,7 @@ export {
   EDITOR_HEADERS,
   PRELOADED_FONTS,
   loginHeaders,
+  editorHeaders,
   homeHtml,
   editorHtml,
   publicHtml
