@@ -98,7 +98,7 @@ class SecurityController {
     if (!normalized) { this.emit({ phoneMessage: this.common.phoneInvalid }); return Promise.resolve(); }
     return this.run({ kind: 'phoneSend', phone: normalized });
   }
-  removePhone() { return this.state.sms ? this.run({ kind: 'phoneRemove' }) : Promise.resolve(); }
+  removePhone() { return this.state.phone ? this.run({ kind: 'phoneRemove' }) : Promise.resolve(); }
   cancel() { if (!this.state.busy) this.emit({ confirm: undefined, setup: undefined, phoneSetup: undefined, phoneMessage: '', message: '' }); }
   dismissRecovery() { this.emit({ recoveryCodes: undefined, message: '' }); }
 

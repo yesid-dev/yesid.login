@@ -17,6 +17,9 @@ import type { SecurityMember, SmsAuth } from './types.ts';
 const TELNYX_MESSAGES_URL = 'https://api.telnyx.com/v2/messages';
 const DEFAULT_SMS_DAILY_CAP = 50;
 const MAX_CODE_ATTEMPTS = 3;
+/** Headroom under the 160-septet single-segment GSM-7 ceiling (aligned with Pauso). */
+const SMS_MAX_CHARS = 155;
+const CODE_TTL_MINUTES = Math.round(CODE_TTL_SECONDS / 60);
 const IP_SEND_BUDGET = { bucket: 'ip-send', hour: 5, day: 20 } as const;
 const PHONE_SEND_BUDGET = { bucket: 'phone-send', hour: 3, day: 5 } as const;
 const PHONE_VERIFY_BUDGET = { bucket: 'phone-verify', hour: 10, day: 30 } as const;
@@ -44,15 +47,31 @@ function randomCode(): string {
   return String(value % 1_000_000).padStart(6, '0');
 }
 
-/** Short localized SMS code text naming yesid.dev/login.yesid.dev with opt-out and WebOTP line. */
-function smsMessage(code: string, language: EmailLanguage, host: string): string {
+export type SmsPurpose = 'sign-in' | 'enroll';
+
+/**
+ * Pure ASCII single-segment GSM-7 SMS templates (sign-in vs phone linking) with WebOTP autofill line.
+ * Keeping every locale within ASCII printable characters + LF avoids UCS-2 70-char segment splits.
+ */
+export function smsMessage(code: string, language: EmailLanguage, host: string, purpose: SmsPurpose = 'sign-in'): string {
   if (!/^\d{6}$/.test(code)) throw new Error('An SMS code must be six digits');
-  const line = {
-    fr: `yesid.dev (login.yesid.dev) : code de connexion ${code} (valide 5 minutes). Répondez ARRET ou STOP pour vous désinscrire.`,
-    en: `yesid.dev (login.yesid.dev): your sign-in code is ${code}. Expires in 5 minutes. Reply STOP to opt out.`,
-    es: `yesid.dev (login.yesid.dev): tu código de acceso es ${code}. Vence en 5 minutos. Responde STOP o PARAR.`
-  }[emailLanguage(language)];
-  return `${line}\n\n@${host} #${code}`;
+  const lang = emailLanguage(language);
+  const line = purpose === 'enroll'
+    ? {
+        fr: `yesid.dev : votre code pour lier ce numero est ${code}. Il expire dans ${CODE_TTL_MINUTES} minutes. Sinon, ignorez ce texto. STOP=arret`,
+        en: `yesid.dev: your code to link this number is ${code}. It expires in ${CODE_TTL_MINUTES} minutes. Not you? Ignore this text. STOP=opt out`,
+        es: `yesid.dev: tu codigo para vincular este numero es ${code}. Caduca en ${CODE_TTL_MINUTES} minutos. Si no fuiste tu, ignora esto. STOP=baja`
+      }[lang]
+    : {
+        fr: `yesid.dev : votre code de connexion est ${code}. Il expire dans ${CODE_TTL_MINUTES} minutes. Ne le partagez pas. STOP=arret`,
+        en: `yesid.dev: your sign-in code is ${code}. It expires in ${CODE_TTL_MINUTES} minutes. Never share it. STOP=opt out`,
+        es: `yesid.dev: tu codigo de acceso es ${code}. Caduca en ${CODE_TTL_MINUTES} minutos. No lo compartas. STOP=baja`
+      }[lang];
+  const body = `${line}\n\n@${host} #${code}`;
+  if (!/^[\x0A\x20-\x7E]+$/.test(body) || body.length > SMS_MAX_CHARS) {
+    throw new Error('SMS template exceeded single-segment ASCII GSM-7 bounds');
+  }
+  return body;
 }
 
 /** Sends one SMS through Telnyx with PII-free failure logs. */
@@ -192,7 +211,7 @@ async function sendSmsCode(request: Request, url: URL, env: Env, ctx: ExecutionC
     return;
   }
   const issued = await storeCode(env.DB, env.BETTER_AUTH_SECRET, input);
-  const text = smsMessage(issued.code, emailLanguage(request.headers.get('X-Login-Language')), url.host);
+  const text = smsMessage(issued.code, emailLanguage(request.headers.get('X-Login-Language')), url.host, input.purpose);
   const delivered = await postTelnyx(env, input.phone, text);
   if (!delivered.ok) {
     // Scoped rollback: a code re-issued concurrently survives.
