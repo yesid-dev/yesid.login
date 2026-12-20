@@ -1,7 +1,8 @@
 import type { Env } from '../../env.ts';
-import { EDITOR_HEADERS, LOGIN_HEADERS, editorHtml, homeHtml } from '../../pages/index.ts';
+import { LOGIN_HEADERS, editorHeaders, editorHtml, homeHtml } from '../../pages/index.ts';
 import { handleGraphql, handleRest, type Member } from '../../relay/index.ts';
 import { denied, page } from '../../responses.ts';
+import { handleTranslate, translateEnabled } from '../../translate/index.ts';
 import { siteConfig } from './config.ts';
 import { retryNotices } from './invitations.ts';
 import { canManage, people } from './people.ts';
@@ -25,7 +26,10 @@ export async function siteRoute(
   if (!site) return undefined;
   const suffix = '/' + parts.join('/');
   if (parts.length === 0) return Response.redirect(`${url.origin}/${slug}/`, 302);
-  if (suffix === '/') return page(editorHtml(slug), 'text/html; charset=utf-8', EDITOR_HEADERS);
+  if (suffix === '/') {
+    const managedTranslate = translateEnabled(env);
+    return page(editorHtml(slug, managedTranslate), 'text/html; charset=utf-8', editorHeaders(managedTranslate));
+  }
   if (suffix === '/settings') {
     if (!request.headers.has('Authorization')) return page(homeHtml(url.searchParams.get('lang')), 'text/html; charset=utf-8', LOGIN_HEADERS);
     const member = await resolveMember();
@@ -41,12 +45,13 @@ export async function siteRoute(
     if (request.method === 'GET') ctx.waitUntil(retryNotices(env, slug));
     return people(request, env, site, member.id, suffix, ctx);
   }
-  if (suffix !== '/config.yml' && suffix !== '/api/graphql' && !suffix.startsWith('/api/v3/')) return undefined;
+  if (suffix !== '/config.yml' && suffix !== '/api/graphql' && suffix !== '/api/translate' && !suffix.startsWith('/api/v3/')) return undefined;
   const member = await resolveMember();
   if (!member) return denied('Sign in required', 401);
   if (member.siteSlug !== slug) return denied('Not allowed', 403);
   if (!await isMember(env.DB, slug, member.id)) return denied('Not a member', 403);
   if (suffix === '/config.yml') return request.method === 'GET' ? siteConfig(request, env, site, await caches.open('site-config')) : denied('Not allowed', 405);
+  if (suffix === '/api/translate') return request.method === 'POST' ? handleTranslate(request, env, site) : denied('Not allowed', 405);
   if (suffix === '/api/graphql') return handleGraphql(request, env, ctx, member, site);
   const scoped = new URL(url); scoped.pathname = suffix;
   return handleRest(request, scoped, env, ctx, member, site);
