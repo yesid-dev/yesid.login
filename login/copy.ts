@@ -38,6 +38,7 @@ const fr = {
   smsResent: 'Demande reçue. Vérifiez vos textos. Utilisez le dernier code.',
   smsInvalid: 'Ce code n’a pas fonctionné. Vérifiez le dernier texto ou demandez un autre code.',
   smsFormat: 'Entrez le code à 6 chiffres reçu par texto. Vous pouvez le coller.',
+  smsResendWait: 'Demander un autre code ({n} s)',
   changePhone: 'Changer de numéro de téléphone',
   turnstileLoad: 'Impossible de charger la vérification de sécurité. Vérifiez votre connexion et réessayez.',
   turnstileFailed: 'La vérification de sécurité n’a pas abouti. Réessayez.'
@@ -79,6 +80,7 @@ export const copy: Record<Locale, Copy> = {
     smsResent: 'Request received. Check your text messages. Use the latest code.',
     smsInvalid: 'That code did not work. Check the latest text message, or request another code.',
     smsFormat: 'Enter the 6-digit code from the text message. You can paste it.',
+    smsResendWait: 'Request another code ({n} s)',
     changePhone: 'Change phone number',
     turnstileLoad: 'We could not load the security check. Check your connection and try again.',
     turnstileFailed: 'The security check did not go through. Try again.'
@@ -117,6 +119,7 @@ export const copy: Record<Locale, Copy> = {
     smsResent: 'Solicitud recibida. Revisa tus mensajes de texto. Usa el código más reciente.',
     smsInvalid: 'Ese código no funcionó. Revisa el mensaje de texto más reciente o pide otro código.',
     smsFormat: 'Escribe el código de 6 dígitos del mensaje de texto. Puedes pegarlo.',
+    smsResendWait: 'Pedir otro código ({n} s)',
     changePhone: 'Cambiar el número de teléfono',
     turnstileLoad: 'No pudimos cargar la verificación de seguridad. Revisa tu conexión e inténtalo de nuevo.',
     turnstileFailed: 'La verificación de seguridad no se completó. Inténtalo de nuevo.'

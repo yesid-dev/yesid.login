@@ -5,6 +5,7 @@
   import { Input } from '@yesid/ui/input';
   import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@yesid/ui/collapsible';
   import { ChevronToggle } from '@yesid/ui/brand';
+  import { maskPhone } from '../src/phone.ts';
   import Chrome from './Chrome.svelte';
   import { copy, peopleCopy, siteSettingsCopy, throttleMessage } from './copy.ts';
   import { ACCOUNT_KEY, createController, popupHandover, siteKey, validTarget, type State } from './controller.ts';
@@ -58,6 +59,22 @@
   let askMode = $state<'email' | 'password' | 'sms'>('email'), password = $state(''), recovery = $state(false), secondCode = $state('');
   let passwordInput = $state<HTMLInputElement | null>(null), secondInput = $state<HTMLInputElement | null>(null);
   let othersOpen = $state(false);
+  let smsResendCooldown = $state(0);
+  let smsResendTimer: ReturnType<typeof setInterval> | null = null;
+  const SMS_RESEND_COOLDOWN_SEC = 30;
+  function stopSmsCooldown() {
+    if (smsResendTimer !== null) { clearInterval(smsResendTimer); smsResendTimer = null; }
+    smsResendCooldown = 0;
+  }
+  function startSmsCooldown() {
+    stopSmsCooldown();
+    smsResendCooldown = SMS_RESEND_COOLDOWN_SEC;
+    smsResendTimer = setInterval(() => {
+      if (smsResendCooldown <= 1) stopSmsCooldown();
+      else smsResendCooldown -= 1;
+    }, 1000);
+  }
+  $effect(() => { if (view.step !== 'enter' || view.channel !== 'sms' || view.expired) stopSmsCooldown(); });
   const modes: ('email' | 'password' | 'sms')[] = sms ? ['email', 'password', 'sms'] : ['email', 'password'];
   const others = $derived(modes.filter(mode => mode !== askMode));
   const otherLabel = { email: text.useCode, password: text.usePassword, sms: text.useSms };
@@ -91,10 +108,11 @@
     email = view.email; code = ''; await tick(); codeInput?.focus({ preventScroll: true }); window.scrollTo({ top: 0 });
   }
   async function requestSmsCode(resending = false) {
-    if (view.busy) return;
+    if (view.busy || (resending && smsResendCooldown > 0)) return;
     if (passkeys) browserWebAuthn.cancel();
     const sent = await controller.sendSms(phone, locale, resending);
     if (!sent) { await tick(); (resending ? resendButton : phoneInput)?.focus(); return; }
+    if (resending) startSmsCooldown();
     phone = view.phone; code = ''; await tick(); codeInput?.focus({ preventScroll: true }); window.scrollTo({ top: 0 });
   }
   async function verify() {
@@ -141,7 +159,7 @@
     };
     window.addEventListener('pagehide', leave);
     window.addEventListener('pageshow', show);
-    return () => { controller.dispose(); turnstile?.dispose(); window.removeEventListener('pagehide', leave); window.removeEventListener('pageshow', show); };
+    return () => { stopSmsCooldown(); controller.dispose(); turnstile?.dispose(); window.removeEventListener('pagehide', leave); window.removeEventListener('pageshow', show); };
   });
 </script>
 <svelte:head><title>{screenTitle} | yesid.dev</title></svelte:head>
@@ -151,7 +169,7 @@
     {#key view.step}<div class="task" in:arrive>
     {#if !loading && (view.step === 'ask' || view.step === 'enter')}
       {#if askMode !== 'password' || view.step === 'enter'}<p class="task-step">{view.step === 'ask' ? text.step1 : text.step2}</p>{/if}
-      <p class="lead">{view.step === 'enter' ? (view.channel === 'sms' ? text.smsCodeLead.replace('{phone}', view.phone) : text.codeLead.replace('{email}', view.email)) : askMode === 'sms' ? text.phoneLead : text.lead}</p>
+      <p class="lead">{view.step === 'enter' ? (view.channel === 'sms' ? text.smsCodeLead.replace('{phone}', maskPhone(view.phone)) : text.codeLead.replace('{email}', view.email)) : askMode === 'sms' ? text.phoneLead : text.lead}</p>
     {/if}
     {#if loading}
       <p class="loading-state" class:switch-loading={switchRequest} role="status">{view.opening ? text.openingSite.replace('{site}', view.sites.find(site => site.slug === view.opening)?.label ?? '') : text.loadingSites}</p>
@@ -242,7 +260,7 @@
     {:else if view.step === 'second'}
       <div class="step-actions"><Button type="button" variant="ghost" class="quiet-action" wrap disabled={view.busy} onclick={() => void toggleRecovery()}>{recovery ? text.useApp : text.useRecovery}</Button><Button type="button" variant="ghost" class="quiet-action" wrap disabled={view.busy} onclick={back}>{text.change}</Button></div>
     {:else if view.step === 'enter'}
-      <div class="step-actions"><Button variant="ghost" class="quiet-action" wrap disabled={view.busy} bind:ref={resendButton} onclick={() => view.channel === 'sms' ? requestSmsCode(true) : requestCode(true)}>{view.busy && view.operation === 'send' ? text.requesting : text.resend}</Button><Button variant="ghost" class="quiet-action" wrap disabled={view.busy} onclick={back}>{view.channel === 'sms' ? text.changePhone : text.change}</Button></div>
+      <div class="step-actions"><Button variant="ghost" class="quiet-action" wrap disabled={view.busy || (view.channel === 'sms' && smsResendCooldown > 0)} bind:ref={resendButton} onclick={() => view.channel === 'sms' ? requestSmsCode(true) : requestCode(true)}>{view.busy && view.operation === 'send' ? text.requesting : view.channel === 'sms' && smsResendCooldown > 0 ? text.smsResendWait.replace('{n}', String(smsResendCooldown)) : text.resend}</Button><Button variant="ghost" class="quiet-action" wrap disabled={view.busy} onclick={back}>{view.channel === 'sms' ? text.changePhone : text.change}</Button></div>
     {:else if view.step === 'opening'}
       {#if view.message === 'handoverFailed'}<Button size="cta" onclick={() => controller.retryHandover()}>{text.retry}</Button>{/if}
       {#if view.message === 'reopen'}<a href="/">{text.title}</a>{/if}

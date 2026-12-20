@@ -100,12 +100,22 @@ const account = (routes: Record<string, Route>, summary: Record<string, unknown>
   return { controller, seen, state: () => state!, setSummary: (next: Partial<typeof currentSummary>) => { currentSummary = { ...currentSummary, ...next }; } };
 };
 
-test('Account Phone section gates on sms flag, requires Confirmation, enrolls, confirms and removes', async () => {
-  const off = account({}, { sms: false });
+test('Account Phone section gates on sms flag, requires Confirmation, enrolls, confirms and removes even when sms is off', async () => {
+  const off = account({
+    'DELETE /auth/security/phone': () => {
+      off.setSummary({ phone: null });
+      return Response.json({ success: true });
+    }
+  }, { sms: false, phone: '+1 ••• ••• ••23', confirmedFor: 600 });
   await off.controller.load();
   expect(off.state().sms).toBe(false);
+  expect(off.state().phone).toBe('+1 ••• ••• ••23');
   await off.controller.sendPhoneCode('5145550123');
   expect(off.seen.filter(c => c.path.includes('/phone'))).toHaveLength(0);
+  // M-4: a phone saved before SMS was turned off can still be removed.
+  await off.controller.removePhone();
+  expect(off.seen.some(c => c.path === '/auth/security/phone' && c.init?.method === 'DELETE')).toBe(true);
+  expect(off.state()).toMatchObject({ phone: null, message: accountCopy.en.phoneRemoved });
 
   const flow = account({
     'POST /auth/security/confirm': () => Response.json({ success: true, confirmedFor: 600 }),

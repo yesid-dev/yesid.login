@@ -166,7 +166,29 @@ test('a Connection notice names the Site, app, host and access in every language
     expect(notice.html).not.toContain('<b>Fake');
     expect(notice.text).toContain('app.example.test');
     expect(notice.html).toContain('https://login.yesid.dev/site-a/settings');
+    expect(notice.html).toContain('mail-card');
+    expect(notice.html).toContain('mail-btn');
+    expect(notice.html).toContain('mail-tile');
   }
   expect(connectionNoticeEmail({ ...details, write: true }, 'en').text).toContain('read and change the content');
   expect(connectionNoticeEmail(details, 'en').text).toContain('can now read the content of Site A');
+});
+
+test('all transactional emails use the card layout, preheader, zero external images and no em dashes', () => {
+  const samples = [
+    passcodeEmail('482915', 'fr', 'dark', 'sign-in'),
+    passcodeEmail('482915', 'en', 'light', 'account'),
+    passcodeEmail('482915', 'es', 'dark', 'security'),
+    welcomeEmail('Example', 'example', 'fr'),
+    emailChangedEmail('en'),
+    ownerNoticeEmail('person@example.test', 'Example', 'example'),
+    connectionNoticeEmail({ site: 'Example', slug: 'example', app: 'Claude', host: 'claude.ai', write: true }, 'es')
+  ];
+  for (const sample of samples) {
+    expect(sample.html).toContain('mail-card');
+    expect(sample.html).toContain('mso-hide:all');
+    expect(sample.html).not.toContain('<img');
+    expect(sample.text).not.toContain('\u2014');
+    expect(sample.html).not.toContain('\u2014');
+  }
 });

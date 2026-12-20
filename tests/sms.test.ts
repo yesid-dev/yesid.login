@@ -5,6 +5,7 @@ import { createHandler } from '../src/index.ts';
 import { securityNoticeEmail } from '../src/mail/index.ts';
 import type { Env } from '../src/env.ts';
 import { maskPhone, normalizePhone } from '../src/phone.ts';
+import { smsMessage } from '../src/auth/internal/sms.ts';
 import { currentStep, totpAt } from '../src/auth/internal/totp.ts';
 import { createExecutionContext, createTestDb } from './d1.ts';
 
@@ -123,6 +124,10 @@ test('phone normalization accepts +1 NANP formats and rejects everything else', 
   for (const bad of [
     '', '   ', '123', '+447700900123', '+33612345678', '+573001234567',
     '+11145550123', '+15141550123', '+10145550123', '+15140550123',
+    // Anti-pumping guard: toll-free, premium, non-geographic, N11 service codes, and non-CA/US NANP territories.
+    '+18005550123', '+18886430321', '+19005550123', '+19765550123', '+15149760123',
+    '+15005550123', '+16005550123', '+14115550123', '+15149110123',
+    '+18095550123', '+18765550123', '+17875550123',
     '514-555-0123 ext 4', '514-555-012a', '+151455501234', '++15145550123',
     '1'.repeat(40), 5145550123, null, undefined
   ]) {
@@ -216,11 +221,11 @@ test('per-IP send budget answers 429 after 5 sends an hour', async () => {
   expect(smsSent).toHaveLength(0);
 });
 
-test('Telnyx payload matches v2 messages API with localized text, opt-out and WebOTP line, and stores no raw phone in code or budget tables', async () => {
-  for (const [lang, expected, optOut] of [
-    ['fr', 'yesid.dev (login.yesid.dev) : code de connexion ', 'ARRET ou STOP'],
-    ['en', 'yesid.dev (login.yesid.dev): your sign-in code is ', 'Reply STOP to opt out'],
-    ['es', 'yesid.dev (login.yesid.dev): tu código de acceso es ', 'STOP o PARAR']
+test('Telnyx payload matches v2 messages API with pure ASCII single-segment GSM-7 templates for sign-in and enrollment across all locales', async () => {
+  for (const [lang, expected, warning, optOut] of [
+    ['fr', 'yesid.dev : votre code de connexion est ', 'Ne le partagez pas', 'STOP=arret'],
+    ['en', 'yesid.dev: your sign-in code is ', 'Never share it', 'STOP=opt out'],
+    ['es', 'yesid.dev: tu codigo de acceso es ', 'No lo compartas', 'STOP=baja']
   ] as const) {
     await call('/auth/sms/send', { json: { phone: MEMBER_PHONE }, headers: { 'X-Login-Language': lang }, ip: `198.51.100.${lang.charCodeAt(0)}` });
     const msg = smsSent.at(-1)!;
@@ -229,14 +234,18 @@ test('Telnyx payload matches v2 messages API with localized text, opt-out and We
     expect(msg.from).toBe(TELNYX_FROM);
     expect(msg.to).toBe(MEMBER_PHONE);
     expect(msg.text).toContain(expected);
+    expect(msg.text).toContain(warning);
     expect(msg.text).toContain(optOut);
     expect(msg.text).toMatch(/5 minut/);
-    expect(msg.text).toMatch(/\n@login\.test #\d{6}$/);
-    if (lang !== 'es') {
-      // EN and FR templates stay within one 160-char GSM-7 segment even with the production hostname.
-      const prodText = msg.text.replace('@login.test', '@login.yesid.dev');
-      expect(prodText.length).toBeLessThanOrEqual(160);
-      expect(prodText).not.toMatch(/[^\x0A\x20-\x7EéèàçÉ]/);
+    expect(msg.text).toMatch(/\n\n@login\.test #\d{6}$/);
+    // Every locale (including Spanish) stays pure ASCII GSM-7 within one segment even on staging.
+    for (const host of ['login.yesid.dev', 'staging.login.yesid.dev'] as const) {
+      for (const purpose of ['sign-in', 'enroll'] as const) {
+        const rendered = smsMessage('123456', lang, host, purpose);
+        expect(rendered.length, `${purpose} ${lang} ${host}`).toBeLessThanOrEqual(155);
+        expect(rendered, `${purpose} ${lang} ${host}`).toMatch(/^[\x0A\x20-\x7E]+$/);
+        expect(rendered, `${purpose} ${lang} ${host}`).toContain(`\n\n@${host} #123456`);
+      }
     }
   }
   // Neither sms_code nor sms_budget holds raw phone numbers or IPs.
@@ -377,10 +386,12 @@ test('Account phone enrollment needs Confirmation, hides conflicts, sends securi
   expect(await reply(await call('/auth/security/phone', { token, json: { phone: OTHER_PHONE }, ip: '198.51.100.1' }))).toBe('200 {"success":true}');
   expect(smsSent).toHaveLength(0);
 
-  // Enrolling a free number sends code, never stores plaintext phone in sms_code, confirms and sends notice.
+  // Enrolling a free number sends distinct link-phone copy, never stores plaintext phone in sms_code, confirms and sends notice.
   expect(await reply(await call('/auth/security/phone', { token, json: { phone: '(613) 555-0177' }, headers: { 'X-Login-Language': 'en' }, ip: '198.51.100.2' }))).toBe('200 {"success":true}');
   expect(smsSent).toHaveLength(1);
   expect(smsSent[0]!.to).toBe(UNKNOWN_PHONE);
+  expect(smsSent[0]!.text).toContain('link this number');
+  expect(smsSent[0]!.text).not.toContain('sign-in code');
   expect(JSON.stringify(db.query('SELECT * FROM sms_code').all())).not.toContain('6135550177');
 
   const enrollCode = lastSmsCode();
