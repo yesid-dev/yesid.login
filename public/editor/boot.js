@@ -344,8 +344,9 @@
       const prefs = stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
       const apiKeys = prefs.apiKeys && typeof prefs.apiKeys === 'object' && !Array.isArray(prefs.apiKeys) ? { ...prefs.apiKeys } : {};
       if (managedTranslate) {
-        if (prefs.defaultTranslationService !== 'google-ai' || apiKeys['google-ai'] !== MANAGED_GEMINI_KEY) {
-          apiKeys['google-ai'] = MANAGED_GEMINI_KEY;
+        const nextKey = typeof apiKeys['google-ai'] === 'string' && apiKeys['google-ai'].trim() ? apiKeys['google-ai'] : MANAGED_GEMINI_KEY;
+        if (prefs.defaultTranslationService !== 'google-ai' || apiKeys['google-ai'] !== nextKey) {
+          apiKeys['google-ai'] = nextKey;
           storage.setItem('sveltia-cms.prefs', JSON.stringify({ ...prefs, defaultTranslationService: 'google-ai', apiKeys }));
         }
       } else if (apiKeys['google-ai'] === MANAGED_GEMINI_KEY) {

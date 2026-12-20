@@ -114,6 +114,11 @@ test('forwards validated payload with server key, clamps output tokens, strips e
   expect(forwarded.tools).toBeUndefined();
   expect(forwarded.generationConfig).toEqual({ temperature: 0.3, maxOutputTokens: 16000, responseMimeType: 'application/json' });
   expect(db.query('SELECT site_slug FROM translate_budget').all()).toEqual([{ site_slug: 'a' }]);
+
+  // Even when generationConfig is omitted, maxOutputTokens is still enforced server-side.
+  const minimal = await postTranslate('/a/api/translate', { contents: [{ parts: [{ text: 'Salut' }] }] });
+  expect(minimal.status).toBe(200);
+  expect(JSON.parse(String(calls[1]!.init?.body)).generationConfig).toEqual({ maxOutputTokens: 16000 });
 });
 
 test('GEMINI_TRANSLATE_MODEL overrides the model when valid and falls back when invalid', async () => {
@@ -129,6 +134,18 @@ test('rejects non-JSON, oversized, malformed or non-text payloads before touchin
   expect((await postTranslate('/a/api/translate', '{bad json')).status).toBe(400);
   expect((await postTranslate('/a/api/translate', { contents: [{ parts: [{ inlineData: { mimeType: 'image/png', data: 'AA==' } }] }] })).status).toBe(400);
   expect((await postTranslate('/a/api/translate', { contents: [{ parts: [{ text: 'x'.repeat(140_000) }] }] })).status).toBe(413);
+  const chunked = new Request('https://login.test/a/api/translate', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer fake-session', 'Content-Type': 'application/json' },
+    body: new ReadableStream({
+      start(controller) {
+        const chunk = new Uint8Array(40_000).fill(97);
+        for (let i = 0; i < 4; i++) controller.enqueue(chunk);
+        controller.close();
+      }
+    })
+  });
+  expect((await handler(chunked, makeEnv(), ctx)).status).toBe(413);
   expect(calls).toHaveLength(0);
   expect(db.query('SELECT count(*) AS n FROM translate_budget').get()).toEqual({ n: 0 });
 });

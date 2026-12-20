@@ -89,26 +89,55 @@ function parseGenerateContentPayload(raw: unknown): GenerateContentPayload | und
     sanitized.system_instruction = { parts };
   }
 
+  const nextConfig: GenerationConfig = { maxOutputTokens: MAX_OUTPUT_TOKENS };
   if (body.generationConfig !== undefined) {
     if (!body.generationConfig || typeof body.generationConfig !== 'object' || Array.isArray(body.generationConfig)) return undefined;
     const cfg = body.generationConfig as Record<string, unknown>;
-    const next: GenerationConfig = {};
     if (cfg.temperature !== undefined) {
       if (typeof cfg.temperature !== 'number' || !Number.isFinite(cfg.temperature) || cfg.temperature < 0 || cfg.temperature > 2) return undefined;
-      next.temperature = cfg.temperature;
+      nextConfig.temperature = cfg.temperature;
     }
     if (cfg.maxOutputTokens !== undefined) {
       if (typeof cfg.maxOutputTokens !== 'number' || !Number.isFinite(cfg.maxOutputTokens) || cfg.maxOutputTokens < 1) return undefined;
-      next.maxOutputTokens = Math.min(Math.floor(cfg.maxOutputTokens), MAX_OUTPUT_TOKENS);
+      nextConfig.maxOutputTokens = Math.min(Math.floor(cfg.maxOutputTokens), MAX_OUTPUT_TOKENS);
     }
     if (cfg.responseMimeType !== undefined) {
       if (typeof cfg.responseMimeType !== 'string' || !ALLOWED_MIME_TYPES.has(cfg.responseMimeType)) return undefined;
-      next.responseMimeType = cfg.responseMimeType;
+      nextConfig.responseMimeType = cfg.responseMimeType;
     }
-    if (Object.keys(next).length > 0) sanitized.generationConfig = next;
   }
+  sanitized.generationConfig = nextConfig;
 
   return sanitized;
+}
+
+/** Reads a request body as UTF-8 text while bounding memory even on chunked transfers without Content-Length. */
+async function readBoundedText(request: Request, maxBytes: number): Promise<string | undefined> {
+  if (!request.body) return '';
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return undefined;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(merged);
 }
 
 /** One atomic D1 budget claim per site (hourly + daily) plus a global daily safety ceiling. */
@@ -138,8 +167,8 @@ export async function handleTranslate(
   const declaredLength = Number(request.headers.get('Content-Length') ?? '0');
   if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) return denied('Payload too large', 413);
 
-  const rawText = await request.text();
-  if (new TextEncoder().encode(rawText).byteLength > MAX_BODY_BYTES) return denied('Payload too large', 413);
+  const rawText = await readBoundedText(request, MAX_BODY_BYTES);
+  if (rawText === undefined) return denied('Payload too large', 413);
 
   let parsed: unknown;
   try { parsed = JSON.parse(rawText); } catch { return denied('Invalid JSON', 400); }

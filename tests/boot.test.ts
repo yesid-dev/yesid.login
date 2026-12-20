@@ -387,6 +387,18 @@ test('managed translation seeds Sveltia Gemini prefs and routes Gemini requests 
   expect(unauth.status).toBe(401);
   expect(expired.navigations).toEqual(['/?site=a']);
 
+  // An existing user-supplied Gemini key survives managed mode untouched and is never sent to the proxy.
+  const userKey = 'AIzaSyA12345678901234567890123456789012';
+  const preserved = await boot({ token: 'fake', role: 'owner', translate: 'managed', initialPrefs: { defaultTranslationService: 'google', apiKeys: { 'google-ai': userKey } } });
+  expect(JSON.parse(preserved.entries.get('sveltia-cms.prefs')!)).toEqual({ defaultTranslationService: 'google-ai', apiKeys: { 'google-ai': userKey } });
+  const preservedResponse = await preserved.sandbox.window.fetch(
+    'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',
+    { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': userKey }, body: '{}' }
+  );
+  expect(preservedResponse.status).toBe(200);
+  const preservedCall = preserved.calls.find(call => call.path === '/a/api/translate')!;
+  expect(new Headers(preservedCall.init?.headers).get('x-goog-api-key')).toBeNull();
+
   // Turning managed translation off clears the placeholder sentinel so BYOK remains clean.
   const byok = await boot({ token: 'fake', role: 'owner', initialPrefs: { defaultTranslationService: 'google-ai', apiKeys: { 'google-ai': prefs.apiKeys['google-ai'] } } });
   expect(JSON.parse(byok.entries.get('sveltia-cms.prefs')!).apiKeys['google-ai']).toBeUndefined();
