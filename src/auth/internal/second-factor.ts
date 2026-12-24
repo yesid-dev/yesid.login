@@ -1,16 +1,14 @@
 import { symmetricDecrypt, symmetricEncrypt } from 'better-auth/crypto';
 import { keyedDigest } from '../../digest.ts';
 import { claimCodeCheck } from './code-requests.ts';
+import { passSecondStep } from './completion.ts';
 import type { Env } from '../../env.ts';
-import { confirmInvitations } from '../../sites/index.ts';
 import { denied, json } from '../../responses.ts';
 import { matchStep, newRecoveryCodes, newTotpSecret, normalizeRecoveryCode, otpauthUri } from './totp.ts';
 import type { SessionAuth } from './types.ts';
 
 const MAX_FAILURES = 5;
 const LOCK_SECONDS = 15 * 60;
-/** Tells the sign-in page that the new session still owes its second step. */
-const SECOND_STEP_HEADER = 'X-Login-Second-Factor';
 
 export type TwoStep = 'off' | 'pending' | 'on';
 type Factor = { secret: string; last_step: number | null; confirmed: number; locked: number };
@@ -103,17 +101,6 @@ export async function turnOffTwoStep(db: D1Database, userId: string): Promise<bo
   return !!removed.meta.changes;
 }
 
-/** Marks a successful sign-in reply whose new session still owes the second step (trigger `session_second_factor`). */
-export async function markSecondStep(db: D1Database, response: Response): Promise<{ response: Response; due: boolean }> {
-  const token = response.ok ? response.headers.get('set-auth-token') : null;
-  if (!token) return { response, due: false };
-  const row = await db.prepare('SELECT second_factor_due FROM session WHERE token = ?').bind(token.split('.')[0]).first<{ second_factor_due: number | null }>();
-  if (!row?.second_factor_due) return { response, due: false };
-  const copy = new Response(response.body, response);
-  copy.headers.set(SECOND_STEP_HEADER, 'required');
-  return { response: copy, due: true };
-}
-
 /**
  * POST `/auth/second-factor` `{ code }` with the new session's token: an app code or a recovery code completes the
  * sign-in. Only a session that owes the step, is unbound and is under ten minutes old can use it.
@@ -132,7 +119,6 @@ export async function secondStep(request: Request, env: Env, ctx: ExecutionConte
   const result = await checkSecondFactor(env.DB, env.BETTER_AUTH_SECRET, session.user.id, code);
   if (result === 'locked') return denied('Try later', 429);
   if (result !== 'ok') return denied('Invalid or expired code', 400);
-  await env.DB.prepare('UPDATE session SET second_factor_due = NULL WHERE id = ?').bind(session.session.id).run();
-  ctx.waitUntil(confirmInvitations(env, session.user.id));
+  await passSecondStep(env, ctx, { id: session.session.id, userId: session.user.id });
   return json({ success: true });
 }

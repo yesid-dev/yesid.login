@@ -2,7 +2,7 @@ import { exampleSiteSql } from '../scripts/example-fixture.ts';
 // Real Better Auth against SQLite with the real migrations, because these guarantees live in its behavior.
 import type { Database } from 'bun:sqlite';
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { createAuth } from '../src/auth/index.ts';
+import { createAuth, resolveSessionMember } from '../src/auth/index.ts';
 import { deliverCode, codeDelivery } from '../src/auth/internal/auth.ts';
 import type { Env } from '../src/env.ts';
 import { people, type ClientSite } from '../src/sites/index.ts';
@@ -132,10 +132,15 @@ async function accountFixture() {
   db.exec("UPDATE session SET site_slug='a'");
   return response.headers.get('set-auth-token')!;
 }
-const rawAccountPost = (token: string, path: string, newEmail: string, otp?: string) => account(new Request('https://login.test/auth/api/email-otp/' + path, {
+/** As the route does it: the session decides who changes their address, never the request. */
+async function changeAddress(request: Request, context: Env, ctx: ExecutionContext) {
+  const member = await resolveSessionMember(request, context, auth);
+  return member?.siteSlug ? account(request, context, ctx, auth(), member) : Response.json({ message: 'Sign in required' }, { status: 401 });
+}
+const rawAccountPost = (token: string, path: string, newEmail: string, otp?: string) => changeAddress(new Request('https://login.test/auth/api/email-otp/' + path, {
   method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', 'X-Login-Language': 'es' },
   body: JSON.stringify({ newEmail, otp, userId: 'another-user' })
-}), env, { waitUntil: () => {} } as unknown as ExecutionContext, auth());
+}), env, { waitUntil: () => {} } as unknown as ExecutionContext);
 async function accountPost(token: string, path: string, email: string, otp?: string) {
   if (path === 'request-email-change') {
     await rawAccountPost(token, 'send-verification-otp', email);
@@ -403,7 +408,7 @@ test('old-address refusal alerts in background after a successful email change',
  await accountPost(token,'request-email-change','changed-alert@example.test'); const otp=code;
  const sent:Record<string,unknown>[]=[]; const pending:Promise<unknown>[]=[];
  globalThis.fetch=(async(_url:unknown,init?:RequestInit)=>{const body=JSON.parse(String(init?.body));sent.push(body);return new Response('',{status:body.to==='admin@example.test'?200:503});}) as typeof fetch;
- const response=await account(new Request('https://login.test/auth/api/email-otp/change-email',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({newEmail:'changed-alert@example.test',otp})}),{...env,ALERT_EMAIL:'admin@example.test'},{waitUntil:(p:Promise<unknown>)=>pending.push(p)} as unknown as ExecutionContext,auth());
+ const response=await changeAddress(new Request('https://login.test/auth/api/email-otp/change-email',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({newEmail:'changed-alert@example.test',otp})}),{...env,ALERT_EMAIL:'admin@example.test'},{waitUntil:(p:Promise<unknown>)=>pending.push(p)} as unknown as ExecutionContext);
  expect(response.status).toBe(200); expect(pending).toHaveLength(1); await Promise.all(pending);
  expect(sent[1].text).toBe('Failure: old-address-notice; HTTP 503');
 });

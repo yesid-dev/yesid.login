@@ -1,8 +1,8 @@
-import { deliverMail, emailLanguage, securityNoticeEmail } from '../../mail/index.ts';
 import type { createAuth } from './auth.ts';
 import type { Env } from '../../env.ts';
-import { confirmInvitations } from '../../sites/index.ts';
 import { denied, json } from '../../responses.ts';
+import { completeSignIn, signedInReply } from './completion.ts';
+import { sendSecurityNotice } from './notices.ts';
 import { isElevated, PASSKEY_LIMIT, passkeyCount } from './security.ts';
 import type { SessionMember } from './types.ts';
 
@@ -87,13 +87,7 @@ export async function passkeyRoute(request: Request, subPath: string, env: Env, 
     const response = bridged ? await auth.handler(bridged) : undefined;
     const token = response?.ok ? response.headers.get('set-auth-token') : null;
     if (!response || !token) return response?.status === 429 ? response : denied('Passkey not accepted', 400);
-    // A user-verified passkey is already two factors, so this session owes no second step.
-    await env.DB.prepare('UPDATE session SET second_factor_due = NULL WHERE token = ?').bind(token.split('.')[0]).run();
-    const payload = await response.json().catch(() => null) as { user?: { id?: unknown } } | null;
-    if (typeof payload?.user?.id === 'string') ctx.waitUntil(confirmInvitations(env, payload.user.id));
-    const reply = json({ success: true });
-    reply.headers.set('set-auth-token', token);
-    return reply;
+    return completeSignIn(env, ctx, signedInReply(token), { twoFactors: true });
   }
   const refusal = await registrationRefusal(env, member);
   if (refusal) return refusal;
@@ -102,8 +96,7 @@ export async function passkeyRoute(request: Request, subPath: string, env: Env, 
   const response = bridged ? await auth.handler(bridged) : undefined;
   if (response?.ok) {
     // A lasting new way in: the mailbox hears of it at once, so an addition nobody asked for cannot stay silent.
-    ctx.waitUntil(deliverMail(env, { to: member!.email, ...securityNoticeEmail('passkey-added', emailLanguage(request.headers.get('X-Login-Language'))) },
-      { label: 'Security notice', alertKind: 'security-notice' }));
+    sendSecurityNotice(request, env, ctx, member!.email, 'passkey-added');
     return json({ success: true });
   }
   return response?.status === 429 ? response : denied('Passkey not added', 400);
