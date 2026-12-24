@@ -117,6 +117,14 @@ test('the hourly cron runs only the IP cleanup; the daily cron runs the full cle
   } finally { console.error = original; close(); }
 });
 
+test('Cloudflare keeps no entry per request, in production or staging', async () => {
+  const config = Bun.TOML.parse(await Bun.file('wrangler.toml').text()) as {
+    observability: { logs: unknown }; env: Record<string, Record<string, unknown>>;
+  };
+  expect(config.observability.logs).toEqual({ enabled: true, invocation_logs: false });
+  for (const environment of Object.values(config.env)) expect(environment).not.toHaveProperty('observability');
+});
+
 test('wrangler.toml schedules both the daily cleanup and the hourly IP cleanup', async () => {
   const toml = await Bun.file('wrangler.toml').text();
   expect(toml).toContain(`"${IP_CRON}"`);
