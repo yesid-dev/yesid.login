@@ -19,7 +19,7 @@ export class Refused extends Error {}
 
 export interface LatestCommit { oid: string; tree: string; headline: string; date: string }
 /** The branch's latest commit and the blob of every Content file in it. */
-export interface Snapshot { head: string; files: Map<string, string> }
+export interface Snapshot { readonly head: string; readonly files: ReadonlyMap<string, string> }
 export interface Save { editorId: string; head: string; headline: string; files: { path: string; text: string }[]; source: string }
 export interface Saved { oid: string; files: { path: string; sha: string }[] }
 
@@ -51,6 +51,8 @@ async function refuseFailure(response: Response): Promise<Response> {
  */
 export function siteRepository(env: Env, ctx: ExecutionContext, site: RelaySite) {
   const run: SiteRun = { env, ctx, site }, root = `/repos/${site.owner}/${site.repo}`;
+  /** Snapshots read here. A blob ID carries no path, so only these can vouch that one belongs to a Content file. */
+  const taken = new WeakSet<Snapshot>();
 
   async function read(path: string, query = '', accept = 'application/vnd.github+json'): Promise<Response> {
     if (checkRest('GET', root + path, site).kind !== 'forward') throw new Refused('read');
@@ -75,12 +77,14 @@ export function siteRepository(env: Env, ctx: ExecutionContext, site: RelaySite)
       if (!Array.isArray(listing.tree) || listing.truncated !== false) throw new Unavailable('Tree unavailable');
       const files = new Map<string, string>();
       for (const entry of listing.tree) if (entry.type === 'blob' && isContentPath(entry.path, site)) files.set(entry.path, entry.sha);
-      return { head, files };
+      const snapshot: Snapshot = { head, files };
+      taken.add(snapshot);
+      return snapshot;
     },
 
     /** One Content file's text, by the blob the snapshot listed for its path. */
     async readText(snapshot: Snapshot, path: string): Promise<string> {
-      const sha = snapshot.files.get(path);
+      const sha = taken.has(snapshot) ? snapshot.files.get(path) : undefined;
       if (!sha || !isContentPath(path, site) || !OID.test(sha)) throw new Refused('blob');
       const text = await readBounded(await read(`/git/blobs/${sha}`, '', 'application/vnd.github.raw+json'), MAX_FILE_BYTES);
       if (text === null) throw new Unavailable('File too large');

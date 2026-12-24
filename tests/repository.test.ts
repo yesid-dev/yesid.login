@@ -56,10 +56,13 @@ test('only Content files appear, can be read or can be saved', async () => {
   const snapshot = await repository.snapshot();
   expect([...snapshot.files.keys()]).toEqual([CONTENT]);
   sent = [];
-  expect(repository.readText({ head: snapshot.head, files: new Map([['src/hooks.server.ts', oid('d')]]) }, 'src/hooks.server.ts')).rejects.toBeInstanceOf(Refused);
-  expect(repository.save({ editorId: 'member', head: oid('a'), headline: 'x', files: [{ path: '.github/workflows/ci.yml', text: '' }], source: 'mcp' })).rejects.toBeInstanceOf(Refused);
+  // A path outside Content files, and a Content path paired with another file's blob.
+  await expect(repository.readText(snapshot, 'src/hooks.server.ts')).rejects.toBeInstanceOf(Refused);
+  await expect(repository.readText({ head: snapshot.head, files: new Map([[CONTENT, oid('d')]]) }, CONTENT)).rejects.toBeInstanceOf(Refused);
+  await expect(repository.save({ editorId: 'member', head: oid('a'), headline: 'x', files: [{ path: '.github/workflows/ci.yml', text: '' }], source: 'mcp' })).rejects.toBeInstanceOf(Refused);
   await flush();
   expect(sent).toEqual([]);
+  expect(await repository.readText(snapshot, CONTENT)).toBe('text');
   expect(db.query('SELECT count(*) AS n FROM edit_log').get()).toEqual({ n: 0 });
 });
 
