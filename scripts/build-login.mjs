@@ -1,6 +1,6 @@
 import { build } from 'vite';
 
-if (Number(process.versions.node.split('.')[0]) < 26) {
+if (!(Number(process.versions.node.split('.')[0]) >= 26)) {
   throw new Error('Build the sign-in app with Node 26 or newer on PATH.');
 }
 await build();
