@@ -6,7 +6,7 @@ export interface PeopleState {
   members: MemberRow[]; email: string; busy: boolean; allowed: boolean; message: string;
   removing?: MemberRow; adding: boolean; shareLink: boolean; loadFailure: string;
 }
-export interface PeoplePorts extends SessionPorts { slug: string }
+interface PeoplePorts extends SessionPorts { slug: string }
 
 export const createPeopleController = (ports: PeoplePorts, update: (state: PeopleState) => void) => new PeopleController(ports, update);
 

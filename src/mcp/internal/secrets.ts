@@ -9,7 +9,7 @@ const KINDS = {
   access: { prefix: 'ylogin_at_', domain: 'mcp-access-token' },
   refresh: { prefix: 'ylogin_rt_', domain: 'mcp-refresh-token' }
 } as const;
-export type SecretKind = keyof typeof KINDS;
+type SecretKind = keyof typeof KINDS;
 const BODY = /^[A-Za-z0-9_-]{43}$/;
 
 export const base64Url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');

@@ -18,7 +18,7 @@ interface Run { name: string; status: string; conclusion: string | null; details
 interface Context { context: string; state: string; targetUrl: string | null; description: string | null }
 const FAILED = new Set(['FAILURE', 'CANCELLED', 'TIMED_OUT', 'ACTION_REQUIRED', 'STARTUP_FAILURE', 'ERROR']);
 const PERMISSION_NOTE = 'Publish status is unavailable: the Operator must give the GitHub App read access to "Checks" and "Commit statuses".';
-export interface PublishStatus { state: 'success' | 'pending' | 'failure' | 'unknown'; checks: { name: string; state: string; url?: string }[]; note?: string }
+interface PublishStatus { state: 'success' | 'pending' | 'failure' | 'unknown'; checks: { name: string; state: string; url?: string }[]; note?: string }
 
 export async function publishStatus(run: SiteRun, oid: string): Promise<PublishStatus> {
   const { site } = run, body = { query: STATUS_QUERY(oid), variables: { owner: site.owner, repo: site.repo } };

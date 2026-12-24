@@ -51,7 +51,7 @@ export async function passkeySignIn(fetch: FetchLike, webAuthn: WebAuthnPort, au
   return token ? { token } : verified.status === 400 ? 'refused' : 'failed';
 }
 
-export type RegistrationOutcome = 'added' | 'cancelled' | 'confirm' | 'limit' | 'signIn' | 'rate' | 'failed';
+type RegistrationOutcome = 'added' | 'cancelled' | 'confirm' | 'limit' | 'signIn' | 'rate' | 'failed';
 
 /** Adds a passkey for the signed-in person. The session must have confirmed it is them in the last ten minutes. */
 export async function addPasskey(fetch: FetchLike, webAuthn: WebAuthnPort, auth: Record<string, string>, language?: string): Promise<RegistrationOutcome> {

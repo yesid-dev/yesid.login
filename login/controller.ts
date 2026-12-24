@@ -10,8 +10,8 @@ export const USER_KEY = 'sveltia-cms.user';
 export const validTarget = validSlug;
 
 type Site = { slug: string; label: string; role?: string };
-export type SiteDestination = 'editor' | ReturnTo;
-export type Handover = { retry: () => void; dispose: () => void };
+type SiteDestination = 'editor' | ReturnTo;
+type Handover = { retry: () => void; dispose: () => void };
 export type State = {
   step: 'ask' | 'enter' | 'second' | 'sites' | 'loadingSites' | 'sitesFailure' | 'opening';
   channel: 'email' | 'sms';

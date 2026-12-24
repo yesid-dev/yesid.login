@@ -521,7 +521,7 @@ test('security wrapper preserves page and asset policies exactly', async () => {
   expect(response.headers.get('Referrer-Policy')).toBe('same-origin');
 });
 
-// LOG-9: startup recovery stays outside sign-in/proof transitions (S-* and A-*).
+// Startup recovery.
 for (const lang of ['fr', 'en', 'es']) {
   test(`startup shells are single-language and script-safe in ${lang}`, async () => {
     const loading = { fr: 'Chargement de la connexion…', en: 'Loading sign-in…', es: 'Cargando el inicio de sesión…' };
@@ -551,7 +551,7 @@ test('startup shell locale defaults to French for missing or unallowlisted langu
 
 // Frozen response values from main at cd0a9f7; independent of imported page constants.
 for (const path of ['/', '/auth/popup', '/account', '/a/people', '/missing/']) {
-  test(`LOG-9 preserves main response headers for ${path}`, async () => {
+  test(`preserves main response headers for ${path}`, async () => {
     const response = await handler(new Request('https://login.test' + path, { headers: { Accept: 'text/html' } }), env(), ctx);
     expect(Object.fromEntries(response.headers)).toEqual({
       'cache-control': 'no-store, no-transform', 'content-type': 'text/html; charset=utf-8',

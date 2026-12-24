@@ -9,7 +9,7 @@ import { authorizationServerMetadata, PATHS, protectedResourceMetadata, resource
 import { CORS_HEADERS, notFound, rateLimited, rejectNonPost, serve, unauthorized } from './protocol.ts';
 import { endpoint } from './tools.ts';
 
-export interface SignedIn { id: string; email: string; siteSlug?: string | null }
+interface SignedIn { id: string; email: string; siteSlug?: string | null }
 export type ResolveMember = () => Promise<SignedIn | undefined>;
 
 /** Per IP: app registrations, token and revocation requests, failed bearer checks. Per grant: tool calls and saves. Per Member: consent checks. */

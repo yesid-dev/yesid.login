@@ -243,7 +243,7 @@ test('Sveltia storage wrapper is scoped and foreign storage events cannot replac
   expect(adopted).toEqual([{ key: 'sveltia-cms.user', newValue: 'same' }]);
 });
 
-// LOG-16 / Account access: every signed-in role gets its own site context.
+// Account access: every signed-in role gets its own site context.
 test('My account and Site settings are localized for every role and hide over existing and new entries', async () => {
   for (const role of ['owner', 'it', 'employee']) for (const [language, accountLabel, settingsLabel] of [
     ['fr', 'Mon compte', 'Paramètres du site'],

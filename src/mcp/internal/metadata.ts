@@ -7,7 +7,7 @@ import { validSlug } from './host.ts';
 
 export const SCOPE_READ = 'content:read';
 export const SCOPE_WRITE = 'content:write';
-export const SCOPES = [SCOPE_READ, SCOPE_WRITE] as const;
+const SCOPES = [SCOPE_READ, SCOPE_WRITE] as const;
 export type Scope = typeof SCOPES[number];
 
 export const PATHS = {
@@ -21,7 +21,7 @@ export const PATHS = {
 
 /** The one resource a token can be for: `<origin>/<slug>/mcp`, without a trailing slash. */
 export const resourceUri = (origin: string, slug: string) => `${origin}/${slug}/mcp`;
-export const resourceMetadataUri = (origin: string, slug: string) => `${origin}${PATHS.protectedResource}/${slug}/mcp`;
+const resourceMetadataUri = (origin: string, slug: string) => `${origin}${PATHS.protectedResource}/${slug}/mcp`;
 
 /**
  * The Site slug a `resource` names, or null (`invalid_target`). It must be exactly `<origin>/<slug>/mcp` on this

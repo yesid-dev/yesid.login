@@ -38,7 +38,7 @@ export function retryMinutes(response: Response): number | undefined {
 }
 
 export interface SessionSite { slug: string; label: string; role?: string }
-export type Restored =
+type Restored =
   | { kind: 'ready'; id: string; email: string; sites: SessionSite[] }
   /** The page is on its way to sign-in. */
   | { kind: 'left' }

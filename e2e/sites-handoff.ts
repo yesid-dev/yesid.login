@@ -2,7 +2,7 @@ import type { Browser, Page } from 'playwright-core';
 import { copy } from '../login/copy.ts';
 import type { Check } from './checks.ts';
 
-// LOG-6 / S-13 to S-17, H-1 to H-7: synthetic browser boundaries, real app and opener windows.
+// S-13 to S-17, H-1 to H-7: synthetic browser boundaries, real app and opener windows.
 export async function sitesHandoff(browser: Browser, origin: string, check: Check) {
   for (const lang of ['fr', 'en', 'es'] as const) {
     const text = copy[lang];

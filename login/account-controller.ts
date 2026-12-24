@@ -3,7 +3,7 @@ import { accountCopy, copy, throttleMessage, type Locale } from './copy.ts';
 import { managesPeople, MemberSession, retryMinutes, scopeOf, type SessionPorts, type SessionSite } from './session.ts';
 import { clearAccount, normalizeCode, readAccount, saveAccount, scheduleExpiry, type AccountStage, type Store } from './step.ts';
 
-export type AccountStepName = 'ask' | 'current' | 'enter' | 'done';
+type AccountStepName = 'ask' | 'current' | 'enter' | 'done';
 export interface AccountState {
   step: AccountStepName; email: string; currentEmail: string; busy: boolean; restored: boolean; restoreFailed: boolean; canManagePeople: boolean;
   sites: SessionSite[];

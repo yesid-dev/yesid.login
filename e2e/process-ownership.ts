@@ -8,15 +8,15 @@ import { promisify } from 'node:util';
 export const CLEANUP_LIMIT_MS = 5_000;
 export type ProcessEntry = { pid: number; parent: number; name: string; created: string };
 export type Inventory = (pid?: number) => Promise<ProcessEntry[]>;
-export type Alive = (entry: ProcessEntry) => Promise<boolean>;
-export type TerminationResult = 'not-found' | 'identity-mismatch' | 'killed';
+type Alive = (entry: ProcessEntry) => Promise<boolean>;
+type TerminationResult = 'not-found' | 'identity-mismatch' | 'killed';
 type InventoryRequest = { id: number; pid?: number; created?: string; operation?: 'terminate' };
 type InventoryResult = ProcessEntry[] | TerminationResult;
 type PendingRequest = { request: InventoryRequest; resolve(value: InventoryResult): void; reject(error: Error): void };
 const isTerminationResult = (value: unknown): value is TerminationResult => typeof value === 'string' && ['not-found', 'identity-mismatch', 'killed'].includes(value);
 
 /** Advance the parent's idle watchdog only when a new bounded cleanup phase starts. */
-export function reportCleanupProgress(): void {
+function reportCleanupProgress(): void {
   if (!process.connected) return;
   // IPC loss is supervised by the parent; it must not prevent local reclamation.
   try { process.send?.({ type: 'e2e-cleanup-progress' }, () => {}); } catch {}
@@ -313,7 +313,7 @@ function unverifiedLineage(owned: ProcessEntry[], rows: ProcessEntry[]): Process
 }
 
 /** Windows comparison and kill share the same held handle in the existing host. */
-export async function terminateWindowsProcess(entry: ProcessEntry): Promise<TerminationResult> {
+async function terminateWindowsProcess(entry: ProcessEntry): Promise<TerminationResult> {
   birth(entry);
   if (!Number.isSafeInteger(entry.pid) || entry.pid <= 0) throw new Error('Invalid process ID');
   if (process.platform !== 'win32') throw new Error('Held-handle termination requires Windows');

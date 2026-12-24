@@ -45,7 +45,7 @@ export type ConsentState =
   | { stage: 'leaving'; app: string }
   | { stage: 'stopped'; reason: 'invalid' | 'failed' | 'rate' | 'noAccess' | 'sessionEnded' };
 
-export interface ConsentPorts extends SessionPorts { search: string; origin: string; sessionStorage: Store; assign: (url: string) => void; now?: () => number }
+interface ConsentPorts extends SessionPorts { search: string; origin: string; sessionStorage: Store; assign: (url: string) => void; now?: () => number }
 
 export const createConsentController = (ports: ConsentPorts, update: (state: ConsentState) => void) => new ConsentController(ports, update);
 

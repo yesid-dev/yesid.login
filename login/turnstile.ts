@@ -27,7 +27,7 @@ export interface TurnstileWidgetApi {
   remove(widgetId?: string): void;
 }
 
-export interface BrowserTurnstileOptions {
+interface BrowserTurnstileOptions {
   siteKey: string;
   locale: Locale;
   getHost: () => HTMLElement | null;

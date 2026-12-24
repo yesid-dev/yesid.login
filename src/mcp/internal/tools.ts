@@ -9,7 +9,7 @@ import { describeSchema, entryPath, locate, pagePaths, readSchema, type Field, t
 import type { CallAnswer, Endpoint, ToolListing, ToolResult } from './protocol.ts';
 import { SCOPE_WRITE, type Scope } from './metadata.ts';
 
-export interface ToolContext {
+interface ToolContext {
   env: Env; ctx: ExecutionContext; origin: string; site: ClientSite; repository: SiteRepository; userId: string; clientName: string; clientHost: string;
   /** Spends one save from this Connection's write budget; false when it is spent. */
   claimWrite: () => Promise<boolean>;

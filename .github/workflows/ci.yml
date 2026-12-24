@@ -34,6 +34,5 @@ jobs:
       - run: bun run copy-editor
       - run: bun run build:login
       - run: bun run check
-      - run: bun test tests
-      - run: bun .github/scripts/design-prerelease-guard.mjs --self-test
-      - run: bun .github/scripts/design-prerelease-guard.mjs
+      - run: bun run test
+      - run: bun .github/scripts/design-prerelease-guard.ts

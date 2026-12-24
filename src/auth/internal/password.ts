@@ -38,7 +38,7 @@ export async function verifyPassword({ hash, password }: { hash: string; passwor
   return difference === 0;
 }
 
-export type BreachCheck = 'breached' | 'clear' | 'unavailable';
+type BreachCheck = 'breached' | 'clear' | 'unavailable';
 
 /** An unavailable service never blocks the person: the password is optional, and its length rule still holds. */
 export async function passwordBreached(password: string, fetcher: typeof fetch = fetch): Promise<BreachCheck> {

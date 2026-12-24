@@ -5,7 +5,7 @@
  */
 import { readBounded } from './host.ts';
 
-export const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26'] as const;
+const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26'] as const;
 const MAX_BODY_BYTES = 512 * 1024;
 const SERVER_INFO = { name: 'login.yesid.dev', version: '1.0.0' };
 

@@ -7,7 +7,7 @@ import { parse } from 'yaml';
 import { isContentPath, type ClientSite } from './host.ts';
 
 /** How a top-level field behaves across languages: its own value per language, one shared value, or default language only. */
-export type I18nMode = 'translate' | 'duplicate' | 'none';
+type I18nMode = 'translate' | 'duplicate' | 'none';
 export type Format = 'json' | 'frontmatter';
 
 export interface Field {

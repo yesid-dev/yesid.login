@@ -413,7 +413,7 @@ test('old-address refusal alerts in background after a successful email change',
  expect(sent[1].text).toBe('Failure: old-address-notice; HTTP 503');
 });
 
-test('LOG-4: invitation outcomes distinguish added, renewed and unchanged access', async () => {
+test('invitation outcomes distinguish added, renewed and unchanged access', async () => {
   let sends = 0;
   globalThis.fetch = (async () => { sends++; return Response.json({ id: 'sent' }); }) as unknown as typeof fetch;
   const invite = () => manage('POST', '/people/members', { email: 'outcome@example.test' }).then(r => r.json());
@@ -429,7 +429,7 @@ test('LOG-4: invitation outcomes distinguish added, renewed and unchanged access
   expect(db.query('SELECT count(*) AS n FROM people_log').get()).toEqual({ n: 2 });
 });
 
-test('LOG-4: email refusal and network failure preserve explicit access outcomes', async () => {
+test('email refusal and network failure preserve explicit access outcomes', async () => {
   for (const fails of ['refused', 'network']) {
     globalThis.fetch = (async () => { if (fails === 'network') throw Error('offline'); return new Response('', { status: 503 }); }) as unknown as typeof fetch;
     const reply = await manage('POST', '/people/members', { email: fails + '@example.test' });
@@ -441,7 +441,7 @@ test('LOG-4: email refusal and network failure preserve explicit access outcomes
 });
 
 
-test('LOG-4: unchanged Owner and IT access is active, sends no mail and adds no audit row', async () => {
+test('unchanged Owner and IT access is active, sends no mail and adds no audit row', async () => {
   for (const role of ['owner', 'it']) {
     const email = role + '-unchanged@example.test';
     await manage('POST', '/people/members', { email });

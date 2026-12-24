@@ -21,7 +21,7 @@ export interface LegalPage {
 }
 
 export const LEGAL_UPDATED = '2026-12-20';
-export const LEGAL_CONTACT = 'contact@yesid.dev';
+const LEGAL_CONTACT = 'contact@yesid.dev';
 
 export const privacy: Record<Locale, LegalPage> = {
   fr: {

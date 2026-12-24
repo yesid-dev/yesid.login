@@ -15,7 +15,7 @@ for (const language of ['fr', 'en', 'es'] as const) {
     expect(message.html).toContain(instruction);
   });
 
-  test(`LOG-7: ${language} invitation names the site and explains first sign-in in both formats`, () => {
+  test(`${language} invitation names the site and explains first sign-in in both formats`, () => {
     const message = welcomeEmail('Example', 'example', language);
     expect(message.html.match(/<h1[^>]*>(.*?)<\/h1>/)?.[1]).toContain('Example');
     const instructions = {
@@ -34,7 +34,7 @@ for (const language of ['fr', 'en', 'es'] as const) {
     }
   });
 
-  test(`LOG-7: ${language} account notice agrees across HTML and text`, () => {
+  test(`${language} account notice agrees across HTML and text`, () => {
     const message = emailChangedEmail(language);
     expect(message.html).toContain(`<html lang="${language}"`);
     expect(message.html).toContain(`<title>${message.subject}</title>`);
@@ -42,7 +42,7 @@ for (const language of ['fr', 'en', 'es'] as const) {
   });
 }
 
-test('LOG-7: Owner notices remain French and describe address confirmation', () => {
+test('Owner notices remain French and describe address confirmation', () => {
   const message = ownerNoticeEmail('person@example.test', 'Example', 'example');
   expect(message.subject).toBe('Nouvelle personne sur votre site');
   expect(message.html).toContain('<html lang="fr"');

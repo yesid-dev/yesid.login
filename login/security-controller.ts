@@ -25,7 +25,7 @@ export interface SecurityState {
   passwordMessage: string;
   message: string;
 }
-export interface SecurityPorts extends SessionPorts { slug: string; theme: () => 'light' | 'dark'; webAuthn: WebAuthnPort; supported: boolean; now?: () => number }
+interface SecurityPorts extends SessionPorts { slug: string; theme: () => 'light' | 'dark'; webAuthn: WebAuthnPort; supported: boolean; now?: () => number }
 
 export const createSecurityController = (ports: SecurityPorts, update: (state: SecurityState) => void) => new SecurityController(ports, update);
 
