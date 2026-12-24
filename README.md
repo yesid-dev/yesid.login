@@ -27,7 +27,7 @@ e2e/          the browser suite: real Worker, local D1, Chromium
 
 ## Run it locally
 
-Use the Bun version in `package.json`, and Node 24 for the builds and the browser suite.
+Use the Bun version in `package.json`, and Node 26 or newer for the builds and the browser suite.
 
 ```sh
 bun install --frozen-lockfile
