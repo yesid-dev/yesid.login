@@ -31,6 +31,12 @@ TELNYX_FROM = "+18886430321"
 [observability]
 enabled = true
 
+# Keep Login's own log lines and errors, which hold no address. Cloudflare's entry for each request stays off: it would
+# hold the IP address, User-Agent and approximate location of everyone who uses Login. Staging inherits this.
+[observability.logs]
+enabled = true
+invocation_logs = false
+
 [triggers]
 crons = ["17 8 * * *", "47 * * * *"]
 
