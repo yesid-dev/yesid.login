@@ -27,7 +27,7 @@ e2e/          the browser suite: real Worker, local D1, Chromium
 
 ## Run it locally
 
-Use the Bun version in `package.json`, and Node 24 for the builds.
+Use the Bun version in `package.json`, and Node 24 for the builds and the browser suite.
 
 ```sh
 bun install --frozen-lockfile
@@ -55,7 +55,7 @@ The fixture is fake: two Sites, one Owner, and an App key that cannot reach GitH
 | --- | --- | --- |
 | `BETTER_AUTH_SECRET`, `GITHUB_APP_PRIVATE_KEY`, `RESEND_API_KEY` | Secret | Sessions, GitHub and email. Required |
 | `GITHUB_APP_ID`, `EMAIL_FROM`, `ALERT_EMAIL` | Variable | The App, the sender and where alerts go |
-| `SMS_SIGN_IN`, `TELNYX_API_KEY`, `TELNYX_FROM`, `SMS_DAILY_CAP` | Optional | Codes by text message, off unless the first three are set |
+| `SMS_SIGN_IN`, `TELNYX_API_KEY`, `TELNYX_FROM`, `SMS_DAILY_CAP` | Optional | Codes by text message, off unless `SMS_SIGN_IN` is `on` and the next two are set |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Optional | A bot check on sign-in, off unless both are set |
 | `GEMINI_API_KEY`, `GEMINI_TRANSLATE_MODEL`, `TRANSLATE_DAILY_CAP` | Optional | Managed translation in the Editor, off without the key |
 
