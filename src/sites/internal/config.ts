@@ -20,7 +20,8 @@ function closeOptions(value: unknown, owner = ''): void {
   for (const [key, child] of Object.entries(value)) {
     const closed = key === 'use_ai' || (key === 'assistant' && owner === 'editor') || (key === 'image_creation' && owner === 'media_libraries')
       || (key === 'media_library' && isRecord(child) && child.name === 'image_creation');
-    if (closed) delete value[key]; else if (key !== 'default') closeOptions(child, key);
+    // A fieldset can be called `default`, and Sveltia's own media library is.
+    if (closed) delete value[key]; else if (key !== 'default' || owner === 'fieldsets' || owner === 'media_libraries') closeOptions(child, key);
   }
 }
 
@@ -40,7 +41,7 @@ export function brandSiteConfig(raw: string, siteLabel?: string): string {
     ...rest, app_title: label ? `${label} | ${BRAND_TITLE}` : BRAND_TITLE, logo: BRAND_LOGO,
     editor: { ...(isRecord(editor) ? editor : {}), assistant: false },
     media_libraries: { ...(isRecord(media) ? media : {}), image_creation: false }
-  }, { lineWidth: 0 });
+  }, { lineWidth: 0, aliasDuplicateObjects: false });
 }
 
 /** The shared copy stays inside this Worker. What leaves it is for one signed-in member only. */
