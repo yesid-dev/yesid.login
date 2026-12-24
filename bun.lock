@@ -27,7 +27,7 @@
         "@sveltejs/vite-plugin-svelte": "7.3.3",
         "@tailwindcss/vite": "4.3.5",
         "@types/bun": "latest",
-        "@yesid/content-contract": "https://github.com/yesid-dev/yesid.content-contract/releases/download/v0.7.0/yesid-content-contract-0.7.0.tgz",
+        "@yesid/content-contract": "https://github.com/yesid-dev/yesid.content-contract/releases/download/v0.7.1/yesid-content-contract-0.7.1.tgz",
         "dependency-cruiser": "18.9.1",
         "playwright-core": "1.66.0",
         "svelte-check": "4.8.0",
@@ -419,7 +419,7 @@
 
     "@yesid/analytics": ["@yesid/analytics@https://github.com/yesid-dev/yesid.design/releases/download/v0.75.1/yesid-analytics-0.75.1.tgz", { "dependencies": { "@plausible-analytics/tracker": "^0.4.7" } }, "sha512-77GQ4Br821EAlE3KpxGrFW8RemmM3CQN2qiMneBf+ByrwH8fPcTtqdHDufljeFj52hyH3Cas2k/ZNKhZ9/BVug=="],
 
-    "@yesid/content-contract": ["@yesid/content-contract@https://github.com/yesid-dev/yesid.content-contract/releases/download/v0.7.0/yesid-content-contract-0.7.0.tgz", { "peerDependencies": { "zod": "^4.6.0" } }, "sha512-rr0nfd+5VmK21WpOM7Yk2LzODba0zqqj7wVg7kLzdAU1vUFF02CM11Y1WkUOjHPXQKIQX4gqd22VmydJ1QbYMg=="],
+    "@yesid/content-contract": ["@yesid/content-contract@https://github.com/yesid-dev/yesid.content-contract/releases/download/v0.7.1/yesid-content-contract-0.7.1.tgz", { "peerDependencies": { "zod": "^4.6.0" } }, "sha512-+2G8OFozU16zM8zpwTYLGp+pq7Hh2vhfYUKNp1YHVj6+8wDNDX+gomqZAenSkwuQcu8aEyR2tJGs3BiffgzcEA=="],
 
     "@yesid/motion": ["@yesid/motion@https://github.com/yesid-dev/yesid.design/releases/download/v0.75.1/yesid-motion-0.75.1.tgz", { "dependencies": { "gsap": "^3.14.2" }, "peerDependencies": { "svelte": "^5.0.0" } }, "sha512-OZ7I3nvriPLIumSNtWqSfX+VBUmed2LaFH72iKqzNBwcYiv/v2NSvHvOw/Yr3LqvyS/9Pda4f2pHz3HYqovGRQ=="],
 
