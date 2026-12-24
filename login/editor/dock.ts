@@ -98,11 +98,12 @@ export function createDock({ slug, lang, words, siteLabel, managesPeople, storag
   // Sveltia adds its own icon and title after it mounts, and redraws its entrance and error screens at will.
   const rebrand = () => brand(activeTheme(storage), siteLabel);
   new MutationObserver(rebrand).observe(document.head, { childList: true, subtree: true, characterData: true });
+  const disableRevisions = closeRevisions();
   let scheduled = false;
   new MutationObserver(records => {
     if (scheduled || !records.some(record => [...record.addedNodes].some(node => node.nodeType === 1))) return;
     scheduled = true;
-    requestAnimationFrame(() => { scheduled = false; rebrand(); closeRevisions(); });
+    requestAnimationFrame(() => { scheduled = false; rebrand(); disableRevisions(); });
   }).observe(document.body, { childList: true, subtree: true });
 
   return { show() { ready = true; place(); } };

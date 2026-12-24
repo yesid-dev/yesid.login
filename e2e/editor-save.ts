@@ -66,7 +66,10 @@ INSERT INTO membership(site_slug,user_id,role) VALUES ('saves','saves-owner','ow
     await entries.nth(1).waitFor();
     check('Editor: History lists the save and what came before', await entries.count() === 2);
     await until(async () => await page.locator('.commits [aria-haspopup]').count() === 0);
-    check('Editor: a History entry is text, not a button to a closed version', await entries.getByRole('button').count() === 0 && await entries.getByRole('group').count() === 2);
+    // What a screen reader sends, which no style can stop.
+    await entries.first().locator('button').dispatchEvent('click');
+    await page.waitForTimeout(500);
+    check('Editor: a History entry is a disabled button that opens nothing', await entries.locator('button[aria-disabled="true"][tabindex="-1"]').count() === 2 && await page.getByRole('dialog').count() === 0);
     await page.screenshot({ path: resolve(shots, 'editor-save-1280.png') });
     check('Editor: no service worker keeps signed-in pages', await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length) === 0);
     check('Editor: the relay refused nothing the Editor asked', refused.length === 0, refused.join(' | '));

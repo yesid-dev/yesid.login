@@ -93,6 +93,9 @@ body:not(:has(#editor-start))::before {
   :root, * { scrollbar-color: auto; }
 }
 
+/* History entries open nothing here (see closeRevisions in login/editor/sveltia.ts). */
+.commits button { pointer-events: none; }
+
 /* Keep the yesid.dev mark crisp and proportionate on Sveltia's entrance and error screens. */
 img.logo.logo.logo:has(+ h1),
 img.logo.logo[data-yesid-entrance-logo='true'] {

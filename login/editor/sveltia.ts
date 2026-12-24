@@ -96,21 +96,29 @@ export const keepInTab = (link: HTMLAnchorElement): void => link.addEventListene
 const HISTORY_EXTRAS = / messageBody(?= author )| authors\(first: \d+\) \{ nodes \{ email avatarUrl user \{ login \} \} \}/g;
 function allowedHistory(body: unknown): string | undefined {
   if (typeof body !== 'string' || !body.includes('messageBody')) return undefined;
-  const request = JSON.parse(body) as { query: string }, query = request.query.replace(HISTORY_EXTRAS, '');
-  return query === request.query ? undefined : JSON.stringify({ ...request, query });
+  try {
+    const request = JSON.parse(body) as { query: string }, query = request.query.replace(HISTORY_EXTRAS, '');
+    return query === request.query ? undefined : JSON.stringify({ ...request, query });
+  } catch { return undefined; }
 }
-const withEmptyBodies = async (response: Response): Promise<Response> => new Response(
-  (await response.text()).replaceAll('"messageHeadline":', '"messageBody":"","messageHeadline":'), { status: response.status, headers: response.headers }
-);
+async function withEmptyBodies(response: Response): Promise<Response> {
+  const text = (await response.text()).replaceAll('"messageHeadline":', '"messageBody":"","messageHeadline":'), headers = new Headers(response.headers);
+  // These describe the reply as it was sent.
+  for (const name of ['content-encoding', 'content-length', 'etag']) headers.delete(name);
+  return new Response(text, { status: response.status, headers });
+}
 /**
  * A History entry opens an older version of the file, which the relay keeps closed too. It still shows who saved and
- * when, but stops being a button, for a pointer, a keyboard and a screen reader alike.
+ * when, as a disabled button: no click reaches Sveltia, from a pointer, a keyboard or a screen reader. Call once, then
+ * call the result whenever Sveltia redraws.
  */
-export function closeRevisions(): void {
-  for (const entry of document.querySelectorAll<HTMLElement>('.commits button[aria-haspopup="dialog"]')) {
-    entry.removeAttribute('aria-haspopup'); entry.setAttribute('role', 'group');
-    entry.tabIndex = -1; entry.style.pointerEvents = 'none';
-  }
+export function closeRevisions(): () => void {
+  document.addEventListener('click', event => { if ((event.target as Element | null)?.closest?.('.commits button')) event.stopImmediatePropagation(); }, true);
+  return () => {
+    for (const entry of document.querySelectorAll<HTMLElement>('.commits button[aria-haspopup="dialog"]')) {
+      entry.removeAttribute('aria-haspopup'); entry.setAttribute('aria-disabled', 'true'); entry.tabIndex = -1;
+    }
+  };
 }
 
 interface Answers { slug: string; authorization: string; managedTranslation: boolean; send: typeof fetch; onEnded: () => void }

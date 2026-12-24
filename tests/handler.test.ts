@@ -128,10 +128,11 @@ test('no Site configuration can turn a closed option on, however it is written',
   const { parse } = await import('yaml');
   const { brandSiteConfig } = await import('../src/sites/internal/config.ts');
   for (const written of ['', 'editor:', 'editor: false', 'editor: []', 'editor: { assistant: { instructions: x } }', 'media_libraries: false', 'media_libraries: { default: { config: { max_file_size: 5 } }, image_creation: true }']) {
-    const branded = parse(brandSiteConfig(`backend: { name: github }\nai_providers: [{ name: x }]\nservice_worker: sw.js\n${written}\ncollections:\n  - name: assistant\n    editor: { assistant: true, preview: false }\n    fields: [{ name: seo, widget: seo, title: { use_ai: true, length: [1, 60] } }]\n`, 'Site A'));
+    const branded = parse(brandSiteConfig(`backend: { name: github }\nai_providers: [{ name: x }]\nservice_worker: sw.js\n${written}\ncollections:\n  - name: assistant\n    editor: { assistant: true, preview: false }\n    media_libraries: { image_creation: true }\n    fields: [{ name: seo, widget: seo, title: { use_ai: true, length: [1, 60] } }, { name: team, widget: object, default: { assistant: Ana, use_ai: yes } }]\nfieldsets: { assistant: [{ name: a }] }\n`, 'Site A'));
     expect([written, branded.app_title, branded.editor.assistant, branded.media_libraries.image_creation, branded.ai_providers, branded.service_worker]).toEqual([written, 'Site A | yesid.dev', false, false, undefined, undefined]);
-    // Everything else a Site says stays.
-    expect(branded.collections).toEqual([{ name: 'assistant', editor: { preview: false }, fields: [{ name: 'seo', widget: 'seo', title: { length: [1, 60] } }] }]);
+    // Everything else a Site says stays, even where its own words match an option.
+    expect(branded.collections).toEqual([{ name: 'assistant', editor: { preview: false }, media_libraries: {}, fields: [{ name: 'seo', widget: 'seo', title: { length: [1, 60] } }, { name: 'team', widget: 'object', default: { assistant: 'Ana', use_ai: 'yes' } }] }]);
+    expect(branded.fieldsets).toEqual({ assistant: [{ name: 'a' }] });
   }
 });
 test('GitHub config failures produce a clear 502', async () => {
