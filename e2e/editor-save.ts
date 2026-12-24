@@ -109,6 +109,20 @@ INSERT INTO membership(site_slug,user_id,role) VALUES ('saves','saves-owner','ow
     await until(async () => await commits() === '4');
     await page.unroute(api);
     check('Editor: a save that landed is found once the connection is back', silence > 0 && await commits() === '4' && await page.getByText('someone else').count() === 0);
+
+    // Someone else saves the same file under the same headline just before: only the words tell the two apart.
+    await write('Mine');
+    await page.route(api, async route => {
+      if (!isSave(route.request())) return route.fallback();
+      const body = JSON.parse(route.request().postData()!);
+      for (const file of body.variables.input.fileChanges.additions) file.contents = Buffer.from('{ "title": "Theirs" }').toString('base64');
+      await route.fetch({ postData: JSON.stringify(body) });
+      await route.abort('connectionreset');
+    });
+    await save();
+    await page.getByText('updated by someone else').first().waitFor();
+    await page.unroute(api);
+    check('Editor: another person\'s save is never taken for this one', await commits() === '5' && await title.inputValue() === 'Mine');
     check('Editor: no service worker keeps signed-in pages', await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length) === 0);
     check('Editor: the relay refused nothing the Editor asked', refused.length === 0, refused.join(' | '));
     check('Editor: no script errors or security policy violations', problems.length === 0, problems.slice(0, 2).join(' | '));

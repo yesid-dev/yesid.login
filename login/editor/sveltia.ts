@@ -122,7 +122,7 @@ function askedCommit(body: unknown): AskedCommit | undefined {
       files: [...files.matchAll(ASKED_FILE)].map(([, alias, path]) => ({ alias: alias!, path: JSON.parse(path!) as string })) };
   } catch { return undefined; }
 }
-/** The connection that lost the reply is often back within seconds, so an unanswered read is asked again for a while. */
+/** The connection that lost the reply is often back within seconds, so a question that got no whole answer is asked again for a while. */
 const WAITS = [1000, 2000, 4000, 8000];
 async function insist(ask: () => Promise<Response>): Promise<Response> {
   for (const wait of WAITS) {
@@ -137,11 +137,12 @@ async function insist(ask: () => Promise<Response>): Promise<Response> {
 async function lastCommit({ repository, branch, files }: AskedCommit, read: (path: string) => Promise<Response>): Promise<Response> {
   const commits = await read(`${repository}/commits?sha=${encodeURIComponent(branch)}&per_page=1`);
   if (!commits.ok) return commits;
-  const [last] = await commits.json() as [{ sha: string; parents: { sha: string }[]; commit: { message: string; committer: { date: string }; tree: { sha: string } } }];
+  const [last] = await commits.json() as { sha: string; parents: { sha: string }[]; commit: { message: string; committer: { date: string }; tree: { sha: string } } }[];
+  if (!last) return new Response('{}', { status: 500 });
   const listing = await read(`${repository}/git/trees/${last.commit.tree.sha}?recursive=1`);
   if (!listing.ok) return listing;
   const { tree, truncated } = await listing.json() as { tree: { path: string; type: string; sha: string }[]; truncated: boolean };
-  if (truncated !== false) throw new Error('Incomplete file list');
+  if (truncated !== false) return new Response('{}', { status: 500 });
   const blobs = new Map(tree.filter(entry => entry.type === 'blob').map(entry => [entry.path, entry.sha]));
   const target = {
     oid: last.sha, committedDate: last.commit.committer.date, message: last.commit.message.split('\n')[0], parents: { nodes: last.parents.map(parent => ({ oid: parent.sha })) },
@@ -197,7 +198,7 @@ export function answerRequests({ slug, authorization, managedTranslation, send, 
     const query = own && url.pathname === `${siteApi}graphql` ? options?.body : undefined, history = allowedHistory(query), asked = askedCommit(query);
     if (history) options = { ...options, body: history };
     const response = asked
-      ? await lastCommit(asked, path => insist(() => send(`${siteApi}v3${path}`, { headers: { Authorization: authorization } })))
+      ? await insist(() => lastCommit(asked, path => send(`${siteApi}v3${path}`, { headers: { Authorization: authorization } })))
       : await send(input, options);
     if (own && (url.pathname === config || url.pathname.startsWith(siteApi)) && response.status === 401) onEnded();
     return history && response.ok ? withEmptyBodies(response) : response;
