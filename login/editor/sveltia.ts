@@ -7,7 +7,7 @@ import type { Store } from '../step.ts';
  * page. When the pinned version changes, recheck this file and the custom properties in `public/editor/theme.css`
  * (`tests/boot.test.ts` holds the version to package.json).
  */
-export const SVELTIA_VERSION = '0.261.0';
+export const SVELTIA_VERSION = '5.15.0';
 const USER = 'sveltia-cms.user';
 const SETTINGS = 'sveltia-cms.prefs';
 const PACKAGE = 'https://unpkg.com/@sveltia/cms';
@@ -92,6 +92,12 @@ export function nameSveltia(title: string, logo: string): void {
 /** Sveltia opens links outside its own address in a new tab, from a mousedown handler on the body. */
 export const keepInTab = (link: HTMLAnchorElement): void => link.addEventListener('mousedown', event => { event.stopPropagation(); });
 
+/** History also asks for each commit's body and co-authors, which the relay keeps closed: ask for the rest, and show an empty body. */
+const HISTORY_EXTRAS = / messageBody(?= author )| authors\(first: \d+\) \{ nodes \{ email avatarUrl user \{ login \} \} \}/g;
+const withEmptyBodies = async (response: Response): Promise<Response> => new Response(
+  (await response.text()).replaceAll('"messageHeadline":', '"messageBody":"","messageHeadline":'), { status: response.status, headers: { 'Content-Type': 'application/json' } }
+);
+
 interface Answers { slug: string; authorization: string; managedTranslation: boolean; send: typeof fetch; onEnded: () => void }
 /**
  * Answers Sveltia's requests: its locale files and version from this Worker, so nothing asks a third party; its
@@ -123,9 +129,11 @@ export function answerRequests({ slug, authorization, managedTranslation, send, 
       headers.set('Authorization', authorization);
       options = { ...init, headers };
     }
+    const asked = own && url.pathname === `${siteApi}graphql` && typeof options?.body === 'string' ? options.body : '', allowed = asked.replace(HISTORY_EXTRAS, '');
+    if (allowed !== asked) options = { ...options, body: allowed };
     const response = await send(input, options);
     if (own && (url.pathname === config || url.pathname.startsWith(siteApi)) && response.status === 401) onEnded();
-    return response;
+    return allowed !== asked && response.ok ? withEmptyBodies(response) : response;
   }) as typeof fetch;
 }
 

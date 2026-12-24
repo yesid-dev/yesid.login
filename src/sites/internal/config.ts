@@ -7,7 +7,11 @@ import { denied } from '../../responses.ts';
 const BRAND_TITLE = 'yesid.dev';
 const BRAND_LOGO = { src: '/login/favicon-dark.svg', show_in_header: true } as const;
 
-/** Apply yesid.dev editor branding centrally when the Site config is a valid YAML mapping. */
+/**
+ * What every Site's Editor shares: yesid.dev's name and logo, and only the features Login stands behind. The AI
+ * Assistant and AI images would send content to a provider the privacy policy does not name, and a service worker
+ * would keep signed-in pages in the browser.
+ */
 export function brandSiteConfig(raw: string, siteLabel?: string): string {
   try {
     const doc = parseDocument(raw);
@@ -16,6 +20,9 @@ export function brandSiteConfig(raw: string, siteLabel?: string): string {
     doc.set('app_title', label ? `${label} | ${BRAND_TITLE}` : BRAND_TITLE);
     doc.set('logo', BRAND_LOGO);
     doc.delete('logo_url');
+    doc.setIn(['editor', 'assistant'], false);
+    doc.setIn(['media_libraries', 'image_creation'], false);
+    doc.delete('service_worker');
     return String(doc);
   } catch {
     return raw;

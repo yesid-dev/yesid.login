@@ -105,6 +105,7 @@ async function boot(options: { token?: string; member?: boolean; expired?: boole
       if (path === '/auth/session') return options.expired ? Response.json({}, { status: 401 })
         : Response.json({ id: 'member', email: 'member@example.test', sites: options.member === false ? [] : [{ slug: 'a', role: options.role, ...(options.label ? { label: options.label } : {}) }] });
       if (path === '/auth/api/sign-out') return Response.json({ success: true });
+      if (path === '/a/api/graphql') return Response.json({ data: { repository: { history_0: { target: { history: { nodes: [{ oid: '1', messageHeadline: 'Update…' }] } } } } } });
       if (path === '/a/api/translate') return Response.json({ candidates: [{ content: { parts: [{ text: '["Hello"]' }] } }] }, { status: options.translateStatus ?? 200 });
       return Response.json({ message: 'Sign in required' }, { status: 401 });
     } }
@@ -193,16 +194,35 @@ test('the Sveltia contract names the version package.json pins', async () => {
   expect(SVELTIA_VERSION).toBe(dependencies['@sveltia/cms']!);
 });
 
+test('the theme uses only custom properties the pinned Sveltia has', async () => {
+  const names = (text: string) => new Set(text.match(/--sui-[a-z0-9-]+/g));
+  const known = names(await Bun.file('node_modules/@sveltia/cms/dist/sveltia-cms.js').text());
+  expect([...names(await Bun.file('public/editor/theme.css').text())].filter(name => !known.has(name))).toEqual([]);
+});
+
+test('History asks only for what the relay answers, and reads an empty commit body', async () => {
+  const state = await boot({ token: 'fake', role: 'owner' });
+  const query = 'query { history(first: 100) { nodes { oid messageHeadline messageBody author { name email avatarUrl user { login } } authors(first: 3) { nodes { email avatarUrl user { login } } } committedDate } } }';
+  const reply = await state.sandbox.window.fetch('/a/api/graphql', { method: 'POST', body: JSON.stringify({ query, variables: {} }) });
+  expect(JSON.parse(String(state.calls.at(-1)?.init?.body)).query).toBe('query { history(first: 100) { nodes { oid messageHeadline author { name email avatarUrl user { login } } committedDate } } }');
+  expect(await reply.text()).toContain('[{"oid":"1","messageBody":"","messageHeadline":"Update…"}]');
+  // Every other request keeps its body and its reply.
+  const body = JSON.stringify({ query: 'query { defaultBranchRef { name } }' });
+  const other = await state.sandbox.window.fetch('/a/api/graphql', { method: 'POST', body });
+  expect(state.calls.at(-1)?.init?.body).toBe(body);
+  expect(await other.text()).toContain('[{"oid":"1","messageHeadline":"Update…"}]');
+});
+
 test('only pinned supported locale requests are rewritten without credentials', async () => {
   const state = await boot();
   for (const locale of ['fr', 'es-CO', 'en-CA']) {
-    await state.sandbox.window.fetch(`https://unpkg.com/@sveltia/cms@0.261.0/locales/${locale}.json`);
+    await state.sandbox.window.fetch(`https://unpkg.com/@sveltia/cms@${SVELTIA_VERSION}/locales/${locale}.json`);
     expect(state.calls.at(-1)?.path).toBe(`/editor/locales/${locale}.json`);
     expect(new Headers(state.calls.at(-1)?.init?.headers).has('Authorization')).toBe(false);
   }
   const count = state.calls.length;
   const update = await state.sandbox.window.fetch('https://unpkg.com/@sveltia/cms/package.json');
-  expect(await update.json()).toEqual({ version: '0.261.0' }); expect(state.calls).toHaveLength(count);
+  expect(await update.json()).toEqual({ version: SVELTIA_VERSION }); expect(state.calls).toHaveLength(count);
   await state.sandbox.window.fetch('https://elsewhere.test/locales/fr.json');
   expect(state.calls.at(-1)?.path).toBe('https://elsewhere.test/locales/fr.json');
 });

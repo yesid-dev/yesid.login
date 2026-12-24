@@ -44,6 +44,10 @@ test('history and publish status stay closed outside content and exact shapes', 
     fullHistory('src/routes/+page.svelte', 0),
     fullHistory('src/lib/content/home.en.json', 0).replace('first:100', 'first:101'),
     fullHistory('src/lib/content/home.en.json', 0).replace('committedDate', 'committedDate tree{oid}'),
+    // What Sveltia 5 offers and Login does not: commit bodies, co-authors, and older versions of a file.
+    fullHistory('src/lib/content/home.en.json', 0).replace('messageHeadline', 'messageHeadline messageBody'),
+    fullHistory('src/lib/content/home.en.json', 0).replace('committedDate', 'authors(first:3){nodes{email avatarUrl user{login}}} committedDate'),
+    `file_0:object(expression:"${commitOid}:src/lib/content/home.en.json"){... on Blob{oid isBinary isTruncated text}}`,
     `commit_0:object(oid:"${commitOid}"){... on Commit{status{contexts{context state targetUrl description}} tree{oid}}}`,
     `commit_0:object(oid:"not-an-oid"){... on Commit{status{contexts{context state targetUrl description}}}}`
   ]) expect(checkGraphql(read(selection), site).ok).toBe(false);

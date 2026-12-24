@@ -112,13 +112,15 @@ test('config injects yesid.dev branding while keeping site settings intact', asy
   const stub = globalThis.fetch;
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
     String(input).includes('/contents/')
-      ? new Response('backend:\n  name: github\n  repo: owner/a\nlogo_url: /old.svg\ncollections:\n  - name: pages\n')
+      ? new Response('backend:\n  name: github\n  repo: owner/a\nlogo_url: /old.svg\nservice_worker: sw.js\neditor:\n  preview: false\ncollections:\n  - name: pages\n')
       : stub(input, init)) as unknown as typeof fetch;
   const response = await request('/a/config.yml');
   const parsed = parse(await response.text()) as Record<string, unknown>;
   expect(parsed.app_title).toBe('Site A | yesid.dev');
   expect(parsed.logo).toEqual({ src: '/login/favicon-dark.svg', show_in_header: true });
   expect(parsed.logo_url).toBeUndefined();
+  // Off for every Site, whatever its configuration says.
+  expect([parsed.editor, parsed.media_libraries, parsed.service_worker]).toEqual([{ preview: false, assistant: false }, { image_creation: false }, undefined]);
   expect(parsed.backend).toEqual({ name: 'github', repo: 'owner/a' });
   expect(parsed.collections).toEqual([{ name: 'pages' }]);
 });
