@@ -47,6 +47,9 @@ function resolveModel(env: Pick<Env, 'GEMINI_TRANSLATE_MODEL'>): string {
   return configured && MODEL_PATTERN.test(configured) ? configured : DEFAULT_TRANSLATE_MODEL;
 }
 
+/** How often Google's own failures may cost a Site nothing. Beyond it they count, so retries stay bounded for every Site on the shared key. */
+const REFUND_BUDGET: Budget = { name: 'translate-refund', hour: 30, day: 100 };
+
 type TranslateEnv = Pick<Env, 'DB' | 'BETTER_AUTH_SECRET' | 'GEMINI_API_KEY' | 'GEMINI_TRANSLATE_MODEL' | 'TRANSLATE_DAILY_CAP'>;
 
 /** One translation from this Site's cap and one from the ceiling every Site shares, or undefined when either is spent. */
@@ -193,8 +196,8 @@ export async function handleTranslate(
         headers: { ...PAGE_HEADERS, 'Content-Type': 'application/json; charset=utf-8' }
       });
     }
-    // Google bills no refused call, so it costs the Site nothing. A lost reply keeps its claim: it may have been billed.
-    await claim.release();
+    // An outage at Google is not the Site's use. A refused payload, Google's own limit and a lost reply all count.
+    if (upstream.status >= 500 && await claimBudget(env, REFUND_BUDGET, site.slug)) await claim.release();
     if (upstream.status === 429) return denied('Translation rate limit reached. Try again shortly.', 429);
     console.error('Gemini translation refused', upstream.status);
     return denied('Translation service unavailable', 502);

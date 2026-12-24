@@ -1269,3 +1269,6 @@ try {
     if (process.connected) process.disconnect?.();
   }
 }
+// Every owned process is verified gone. A browser closed by force can still leave Playwright's own handles pending for
+// many seconds, so leave now instead of waiting for them.
+process.stdout.write('', () => process.exit(0));

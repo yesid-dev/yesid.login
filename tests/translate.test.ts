@@ -164,19 +164,30 @@ test('a daily cap of 0 turns translation off for every Site', async () => {
   expect(calls).toHaveLength(0);
 });
 
-test('a call Google refuses costs the Site nothing, while a lost reply still counts', async () => {
-  const limitedEnv = makeEnv({ TRANSLATE_DAILY_CAP: '2' });
+test('an outage at Google costs the Site nothing, while refused payloads, its limit and lost replies count', async () => {
+  const limitedEnv = makeEnv({ TRANSLATE_DAILY_CAP: '4' });
   const post = () => postTranslate('/a/api/translate', validPayload, { env: limitedEnv });
   const answer = upstreamResponse, originalError = console.error;
   console.error = () => {};
   try {
-    for (const status of [503, 429, 400, 500]) { upstreamResponse = () => new Response('', { status }); expect((await post()).ok).toBe(false); }
+    for (const status of [503, 500, 502, 503, 500, 400, 429]) { upstreamResponse = () => new Response('', { status }); expect((await post()).ok).toBe(false); }
     upstreamResponse = () => { throw new Error('network down'); };
     expect((await post()).status).toBe(502);
   } finally { console.error = originalError; }
   upstreamResponse = answer;
   expect((await post()).status).toBe(200);
   expect((await post()).status).toBe(429);
+});
+
+test('refunds are bounded, so failing calls never reach Google without limit', async () => {
+  const originalError = console.error;
+  console.error = () => {};
+  upstreamResponse = () => new Response('', { status: 503 });
+  try {
+    for (let attempt = 0; attempt < 70; attempt += 1) await postTranslate();
+  } finally { console.error = originalError; }
+  // 30 refunded in the hour, then the Site's own 30 an hour.
+  expect(calls).toHaveLength(60);
 });
 
 test('maps upstream errors safely without leaking upstream body or key', async () => {
