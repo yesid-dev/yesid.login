@@ -71,6 +71,17 @@
       }
     },
     {
+      "name": "content-contract-in-tests-only",
+      "comment": "Login owns its save rules. Shipped code never imports the package that repeats them, so its release cannot loosen the guard.",
+      "severity": "error",
+      "from": {
+        "path": "^(src|login|scripts)/"
+      },
+      "to": {
+        "path": "@yesid/content-contract"
+      }
+    },
+    {
       "name": "no-circular",
       "comment": "Keep dependencies acyclic across src/ and login/.",
       "severity": "error",

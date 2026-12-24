@@ -7,7 +7,8 @@ export const defaultLocale = (value: unknown): Locale => parseLocale(value) ?? '
 export const RESERVED = new Set(['auth', 'api', 'admin', 'login', 'editor', 'account', 'privacy', 'terms', 'legal', 'relay', 'oauth']);
 /** One-time session binding scope for person-wide `/account` without binding to any Site. Never a valid slug. */
 export const ACCOUNT_SCOPE = '@account';
-export const validSlug = (slug: string): boolean => /^[a-z0-9][a-z0-9.-]{0,62}$/.test(slug) && !RESERVED.has(slug);
+export const SLUG = /^[a-z0-9][a-z0-9.-]{0,62}$/;
+export const validSlug = (slug: string): boolean => SLUG.test(slug) && !RESERVED.has(slug);
 
 export const ANALYTICS_DOMAIN = 'login.yesid.dev';
 export const ANALYTICS_ENDPOINT = '/relay/e';
