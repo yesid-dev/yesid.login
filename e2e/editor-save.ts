@@ -10,8 +10,8 @@ const EMAIL = 'e2e-saves@example.test';
 const [OWNER, REPO] = REPOSITORY.split('/');
 
 /**
- * The pinned Sveltia against the real relay: it opens a Site, translates a field, saves every language in one commit
- * and shows the file's history, with every request held to the closed lists. `e2e/github.ts` stands in for GitHub.
+ * The pinned Sveltia against the real relay: it opens a Site, translates a field, saves every language in one commit,
+ * shows the file's history and survives a lost connection, with every request held to the closed lists. `e2e/github.ts` stands in for GitHub.
  * This is what proves an upgrade of Sveltia: one refused request fails the run.
  */
 export async function editorSave(browser: Browser, sql: Sql, setPendingCode: SetPendingCode, code: string, origin: string, shots: string, check: Check) {
@@ -71,6 +71,44 @@ INSERT INTO membership(site_slug,user_id,role) VALUES ('saves','saves-owner','ow
     await page.waitForTimeout(500);
     check('Editor: a History entry is a disabled button that opens nothing', await entries.locator('button[aria-disabled="true"][tabindex="-1"]').count() === 2 && await page.getByRole('dialog').count() === 0);
     await page.screenshot({ path: resolve(shots, 'editor-save-1280.png') });
+
+    // The connection drops around a save. Every commit has its own headline, so History counts them.
+    const api = `${origin}/saves/api/**`, commits = async () => (await sql("SELECT count(*) AS n FROM edit_log WHERE site_slug='saves'")).match(/"n": ?(\d+)/)?.[1];
+    const failed = page.getByRole('dialog').or(page.getByRole('alertdialog')).filter({ hasText: 'Couldn’t connect to the server' });
+    const write = async (text: string) => { await page.evaluate(() => { location.hash = '#/collections/pages/entries/home'; }); await title.waitFor(); await title.fill(text); };
+    const save = () => page.getByRole('button', { name: 'Save', exact: true }).click();
+    const isSave = (request: { postData(): string | null }) => (request.postData() ?? '').includes('createCommitOnBranch');
+
+    await write('The reply is lost');
+    await page.route(api, async route => { if (!isSave(route.request())) return route.fallback(); await route.fetch(); await route.abort('connectionreset'); });
+    await save();
+    await page.waitForURL(url => url.hash === '#/collections/pages');
+    await until(async () => await commits() === '2');
+    check('Editor: a save whose reply is lost still finishes, once', await commits() === '2' && await page.getByText('someone else').count() === 0);
+    await page.unroute(api);
+
+    await write('Nothing arrives');
+    await page.route(api, route => isSave(route.request()) ? route.abort('connectionreset') : route.fallback());
+    await save();
+    await failed.waitFor();
+    await page.unroute(api);
+    check('Editor: a save that never arrived says so and keeps the text', await commits() === '2' && await title.inputValue() === 'Nothing arrives');
+    await failed.getByRole('button').last().click();
+    await save();
+    await page.waitForURL(url => url.hash === '#/collections/pages');
+    await until(async () => await commits() === '3');
+
+    await write('It lands, then silence');
+    let silence = 0;
+    await page.route(api, async route => {
+      if (isSave(route.request())) { await route.fetch(); silence = Date.now() + 2500; }
+      return Date.now() < silence ? route.abort('connectionreset') : route.fallback();
+    });
+    await save();
+    await page.waitForURL(url => url.hash === '#/collections/pages');
+    await until(async () => await commits() === '4');
+    await page.unroute(api);
+    check('Editor: a save that landed is found once the connection is back', silence > 0 && await commits() === '4' && await page.getByText('someone else').count() === 0);
     check('Editor: no service worker keeps signed-in pages', await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length) === 0);
     check('Editor: the relay refused nothing the Editor asked', refused.length === 0, refused.join(' | '));
     check('Editor: no script errors or security policy violations', problems.length === 0, problems.slice(0, 2).join(' | '));
