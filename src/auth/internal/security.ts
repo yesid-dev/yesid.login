@@ -1,10 +1,11 @@
-import { deliverMail, emailLanguage, securityNoticeEmail, type SecurityNotice } from '../../mail/index.ts';
+import type { SecurityNotice } from '../../mail/index.ts';
 import type { createAuth } from './auth.ts';
 import type { Env } from '../../env.ts';
 import { hashPassword, PASSWORD_MAX, PASSWORD_MIN, passwordBreached } from './password.ts';
 import { maskPhone } from '../../phone.ts';
 import { denied, json, sameCodeFailure } from '../../responses.ts';
 import { claimCodeCheck } from './code-requests.ts';
+import { sendSecurityNotice } from './notices.ts';
 import { checkSecondFactor, confirmTwoStep, renewRecoveryCodes, startTwoStep, turnOffTwoStep, twoStepState } from './second-factor.ts';
 import { securityPhone, smsEnabled } from './sms.ts';
 import type { SecurityMember } from './types.ts';
@@ -78,8 +79,7 @@ export async function security(request: Request, env: Env, ctx: ExecutionContext
     const notice: SecurityNotice | undefined = !response.ok ? undefined
       : suffix === '/password' && request.method === 'PUT' ? 'password-set'
       : suffix === '/two-step' && request.method === 'DELETE' ? 'two-step-off' : undefined;
-    if (notice) ctx.waitUntil(deliverMail(env, { to: member.email, ...securityNoticeEmail(notice, emailLanguage(request.headers.get('X-Login-Language'))) },
-      { label: 'Security notice', alertKind: 'security-notice' }));
+    if (notice) sendSecurityNotice(request, env, ctx, member.email, notice);
     return response;
   }
   if (suffix === '/phone' || suffix === '/phone/confirm') {

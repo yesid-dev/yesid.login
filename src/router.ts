@@ -31,7 +31,7 @@ export async function routeRequest(
   const getAuth = buildRequestAuth(request, url, env, ctx);
   const resolveMember = () => lookup ? lookup(request, env, ctx) : resolveSessionMember(request, env, getAuth);
 
-  const authResponse = await routeAuth(request, url, env, ctx, { resolveMember, getAuth, trustedLookup: !lookup, codeFloorMs });
+  const authResponse = await routeAuth(request, url, env, ctx, { resolveMember, getAuth, codeFloorMs });
   if (authResponse) return authResponse;
   const mcpResponse = await mcpRoute(request, url, env, ctx, resolveMember);
   if (mcpResponse) return mcpResponse;

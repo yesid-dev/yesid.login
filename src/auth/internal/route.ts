@@ -1,13 +1,14 @@
 import type { Env } from '../../env.ts';
 import { confirmSignOut, denied, json, sameCodeFailure } from '../../responses.ts';
-import { ACCOUNT_SCOPE, confirmInvitations, hasAnySite, isMember, sessionSite, sitesFor, validSlug } from '../../sites/index.ts';
+import { ACCOUNT_SCOPE, hasAnySite, isMember, sessionSite, sitesFor, validSlug } from '../../sites/index.ts';
 import { ACCOUNT_PATHS, account } from './account.ts';
 import { AUTH_BASE_PATH, codeDelivery, createAuth } from './auth.ts';
 import { claimBudget } from '../../budget/index.ts';
 import { CODE_BUDGET, PASSWORD_BUDGET, atLeast } from './code-requests.ts';
 import { PASSKEY_PATHS, passkeyRoute } from './passkeys.ts';
 import { PASSWORD_MAX } from './password.ts';
-import { markSecondStep, secondStep } from './second-factor.ts';
+import { completeSignIn } from './completion.ts';
+import { secondStep } from './second-factor.ts';
 import { security } from './security.ts';
 import { smsEnabled, smsSignInRoute } from './sms.ts';
 import { TURNSTILE_ACTIONS, verifyRequestTurnstile } from './turnstile.ts';
@@ -51,34 +52,31 @@ function withoutSetCookie(response: Response): Response {
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
-async function authApiRoute(
-  request: Request,
-  url: URL,
-  env: Env,
-  ctx: ExecutionContext,
-  resolveMember: () => Promise<SessionMember | undefined>,
-  getAuth: AuthFactory,
-  trustedLookup: boolean,
-  codeFloorMs: number
-): Promise<Response> {
+export interface AuthRouteOptions {
+  resolveMember: () => Promise<SessionMember | undefined>;
+  getAuth: AuthFactory;
+  codeFloorMs: number;
+}
+
+async function authApiRoute(request: Request, url: URL, env: Env, ctx: ExecutionContext, { resolveMember, getAuth, codeFloorMs }: AuthRouteOptions): Promise<Response> {
   const subPath = url.pathname.slice(AUTH_BASE_PATH.length);
   request = await withoutCookie(request);
-  let verifiedMember: { id: string; email: string; siteSlug: string } | undefined, signedIn: SessionMember | undefined;
+  let signedIn: SessionMember | undefined;
   if (request.headers.has('Authorization') && subPath !== '/get-session' && subPath !== '/sign-out') {
-    const member = signedIn = await resolveMember();
-    if (!member) return denied('Sign in required', 401);
-    if (!member.siteSlug) return denied('Not allowed', 403);
-    if (trustedLookup) verifiedMember = { id: member.id, email: member.email, siteSlug: member.siteSlug };
+    signedIn = await resolveMember();
+    if (!signedIn) return denied('Sign in required', 401);
+    if (!signedIn.siteSlug) return denied('Not allowed', 403);
   }
   if (PASSKEY_PATHS.has(subPath)) return passkeyRoute(request, subPath, env, ctx, getAuth(), signedIn);
   if (subPath === '/get-session' && request.headers.has('Authorization') && !await resolveMember()) return denied('Sign in required', 401);
   if (subPath === '/sign-out') return confirmSignOut(await getAuth().handler(request.clone() as Request), !!await resolveMember());
-  if (ACCOUNT_PATHS.includes(subPath)) return account(request, env, ctx, getAuth(), verifiedMember);
+  const changeAddress = () => signedIn ? account(request, env, ctx, getAuth(), signedIn) : denied('Sign in required', 401);
+  if (ACCOUNT_PATHS.includes(subPath)) return changeAddress();
   if (subPath === '/email-otp/send-verification-otp') {
     let body: { type?: string; email?: unknown } | null;
     try { body = await request.clone().json() as { type?: string; email?: unknown } | null; } catch { return denied('Invalid request', 400); }
     if (!body || typeof body !== 'object' || Array.isArray(body)) return denied('Invalid request', 400);
-    if (body.type === 'email-verification') return account(request, env, ctx, getAuth(), verifiedMember);
+    if (body.type === 'email-verification') return changeAddress();
     if (body.type !== 'sign-in') return denied('Not allowed', 403);
     // Same reply, same minimum time and same budget for every address, known or not.
     const started = Date.now();
@@ -116,24 +114,9 @@ async function authApiRoute(
         return refused();
       }
     } else response = sameCodeFailure(await getAuth().handler(request));
-    // Two-step verification: the session exists but works nowhere until /auth/second-factor accepts a code.
-    const marked = await markSecondStep(env.DB, response);
-    const token = marked.response.ok ? marked.response.headers.get('set-auth-token') : null;
-    if (token && !marked.due) {
-      const payload = await marked.response.clone().json().catch(() => null) as { user?: { id?: string } } | null;
-      const userId = typeof payload?.user?.id === 'string' ? payload.user.id : (await getAuth().api.getSession({ headers: new Headers({ Authorization: `Bearer ${token}` }) }))?.user.id;
-      if (userId) ctx.waitUntil(confirmInvitations(env, userId));
-    }
-    return atLeast(started, marked.response, codeFloorMs);
+    return atLeast(started, await completeSignIn(env, ctx, response), codeFloorMs);
   }
   return subPath === '/get-session' ? getAuth().handler(request) : denied('Not allowed', 403);
-}
-
-export interface AuthRouteOptions {
-  resolveMember: () => Promise<SessionMember | undefined>;
-  getAuth: AuthFactory;
-  trustedLookup: boolean;
-  codeFloorMs: number;
 }
 
 /** Routes `/auth/*` API endpoints (Better Auth gate, bind, SMS, second-factor, security, sites). */
@@ -144,11 +127,11 @@ export async function routeAuth(
   ctx: ExecutionContext,
   options: AuthRouteOptions
 ): Promise<Response | undefined> {
-  const { resolveMember, getAuth, trustedLookup, codeFloorMs } = options;
+  const { resolveMember, getAuth, codeFloorMs } = options;
   const path = url.pathname;
   // Only `/auth/api/*` requests are rebuilt without cookies: reading another route's body here would empty it.
   if (path.startsWith(`${AUTH_BASE_PATH}/`)) {
-    return withoutSetCookie(await authApiRoute(request, url, env, ctx, resolveMember, getAuth, trustedLookup, codeFloorMs));
+    return withoutSetCookie(await authApiRoute(request, url, env, ctx, options));
   }
   if (path === '/auth/bind') {
     const member = await resolveMember();

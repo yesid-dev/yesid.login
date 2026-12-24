@@ -3,15 +3,16 @@ import { APIError, createAuthEndpoint } from 'better-auth/api';
 import { setSessionCookie } from 'better-auth/cookies';
 import { symmetricDecrypt, symmetricEncrypt } from 'better-auth/crypto';
 import { z } from 'zod';
-import { alertFailure, deliverMail, emailLanguage, securityNoticeEmail, type EmailLanguage } from '../../mail/index.ts';
+import { alertFailure, emailLanguage, type EmailLanguage } from '../../mail/index.ts';
 import { claimBudget, clientIp, dailyCap, type Budget } from '../../budget/index.ts';
 import { keyedDigest } from '../../digest.ts';
 import { atLeast } from './code-requests.ts';
 import type { Env } from '../../env.ts';
-import { confirmInvitations, eligible } from '../../sites/index.ts';
+import { eligible } from '../../sites/index.ts';
 import { maskPhone, normalizePhone } from '../../phone.ts';
 import { denied, json } from '../../responses.ts';
-import { markSecondStep } from './second-factor.ts';
+import { completeSignIn, signedInReply } from './completion.ts';
+import { sendSecurityNotice } from './notices.ts';
 import { CODE_TTL_SECONDS } from '../../shared.ts';
 import { TURNSTILE_ACTIONS, verifyRequestTurnstile } from './turnstile.ts';
 import type { SecurityMember, SmsAuth } from './types.ts';
@@ -253,14 +254,7 @@ export async function smsSignInRoute(
   try {
     const result = await getAuth().api.signInSms({ body: { phone, code }, headers: new Headers(), returnHeaders: true });
     const token = result.headers.get('set-auth-token');
-    if (!token) return refused();
-    const reply = json({ success: true });
-    reply.headers.set('set-auth-token', token);
-    const marked = await markSecondStep(env.DB, reply);
-    if (!marked.due && typeof result.response?.user?.id === 'string') {
-      ctx.waitUntil(confirmInvitations(env, result.response.user.id));
-    }
-    return atLeast(started, marked.response, codeFloorMs);
+    return token ? atLeast(started, await completeSignIn(env, ctx, signedInReply(token)), codeFloorMs) : refused();
   } catch (error) {
     if (!(error instanceof APIError && error.statusCode === 400)) {
       console.error('SMS sign-in failed', error instanceof Error ? error.name : 'unknown');
@@ -321,8 +315,7 @@ export async function securityPhone(request: Request, url: URL, env: Env, ctx: E
       saved = false;
     }
     if (!saved) return denied('Invalid or expired code', 400);
-    ctx.waitUntil(deliverMail(env, { to: member.email, ...securityNoticeEmail('phone-added', emailLanguage(request.headers.get('X-Login-Language'))) },
-      { label: 'Security notice', alertKind: 'security-notice' }));
+    sendSecurityNotice(request, env, ctx, member.email, 'phone-added');
     return json({ success: true, phone: maskPhone(phone) });
   }
 
