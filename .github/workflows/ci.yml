@@ -5,7 +5,7 @@ on:
   pull_request:
   merge_group:
   workflow_dispatch:
-# Tests only. No secrets and no Cloudflare credential: deploys run from the operator's machine.
+# Build and tests only. No secrets and no Cloudflare credential: deploys run from the operator's machine.
 permissions:
   contents: read
 jobs:
@@ -19,6 +19,9 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
       - name: Cache Bun install cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -27,6 +30,9 @@ jobs:
           restore-keys: |
             bun-${{ runner.os }}-
       - run: bun install --frozen-lockfile
+      # The Editor's script and the sign-in app are built, not tracked: a build that breaks must not merge.
+      - run: bun run copy-editor
+      - run: bun run build:login
       - run: bun run check
       - run: bun test tests
       - run: bun .github/scripts/design-prerelease-guard.mjs --self-test

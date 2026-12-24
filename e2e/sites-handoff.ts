@@ -162,11 +162,10 @@ export async function editorLoading(browser: Browser, origin: string, check: Che
     const context = await browser.newContext({ viewport: { width, height: 844 } });
     await context.addInitScript(lang => { localStorage.setItem('login.language', lang); localStorage.setItem('login.session.example', JSON.stringify({ token: 'synthetic' })); }, lang);
     const page = await context.newPage();
-    await page.route('**/auth/api/get-session', r => r.fulfill({ json: { session: {} } }));
     let releaseSites!: () => void, releaseScript!: () => void;
     const sitesGate = new Promise<void>(resolve => { releaseSites = resolve; });
     const scriptGate = new Promise<void>(resolve => { releaseScript = resolve; });
-    await page.route('**/auth/sites', async r => { await sitesGate; await r.fulfill({ json: [{ slug: 'example', label: 'Example', role: 'employee' }] }); });
+    await page.route('**/auth/session', async r => { await sitesGate; await r.fulfill({ json: { id: 'member', email: 'member@example.test', sites: [{ slug: 'example', label: 'Example', role: 'employee' }] } }); });
     await page.route('**/editor/sveltia-cms.js', async r => { await scriptGate; await r.abort(); });
     await page.goto(origin + '/example/');
     await page.waitForFunction(() => (document.querySelector('[role="status"]')?.textContent?.length ?? 0) > 10);

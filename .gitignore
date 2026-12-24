@@ -2,6 +2,7 @@ node_modules/
 .wrangler/
 .dev.vars*
 *.pem
+public/editor/boot.js
 public/editor/sveltia-cms.*
 public/editor/chunks/
 public/login/tokens.css
