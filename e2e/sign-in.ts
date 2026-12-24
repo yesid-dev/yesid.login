@@ -613,6 +613,15 @@ async function navbarIsWhole(page: Page) {
     && Math.abs(fold.main - fold.shellBottom) < 1 && Math.abs(fold.ground[0] - fold.shellBottom) < 1 && Math.abs(fold.footer - fold.ground[1]) < 1, JSON.stringify(fold));
   // A short laptop screen shows the header, the form, the props and the top of the footer at once.
   check('the footer starts on the first screen at 1366x768', fold.footer < fold.innerHeight, JSON.stringify(fold));
+  // A load slower than 1.5 s shows the loading card, by design, and replacing the card moves the layout. Keep the card
+  // waiting for this one load, so only the page itself can shift, however busy the machine is.
+  const styles = '**/login/build/app.css', wait = '1.5s step-end both startup-wait';
+  let cardWaits = false;
+  await page.route(styles, async route => {
+    const response = await route.fetch(), css = await response.text();
+    cardWaits = css.includes(wait);
+    await route.fulfill({ response, body: css.replace(wait, wait.replace('1.5s', '600s')) });
+  });
   await page.reload(); await page.locator('#email').waitFor();
   const shift = await page.evaluate(() => new Promise<number>(done => {
     let total = 0;
@@ -620,6 +629,8 @@ async function navbarIsWhole(page: Page) {
       .observe({ type: 'layout-shift', buffered: true });
     setTimeout(() => done(total), 500);
   }));
+  await page.unroute(styles);
+  check('the loading card waits 1.5 seconds', cardWaits);
   check('the first load does not shift the layout', shift === 0, String(shift));
   await page.setViewportSize(viewport);
 }
