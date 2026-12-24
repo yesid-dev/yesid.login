@@ -25,34 +25,34 @@
     "release:now:staging": "op run --env-file=deploy.env -- bun run deploy:now:staging"
   },
   "dependencies": {
-    "@better-auth/passkey": "1.7.18",
-    "@simplewebauthn/browser": "13.3.0",
+    "@better-auth/passkey": "1.7.30",
+    "@simplewebauthn/browser": "14.2.0",
     "@sveltia/cms": "0.261.0",
     "@yesid/analytics": "https://github.com/yesid-dev/yesid.design/releases/download/v0.75.1/yesid-analytics-0.75.1.tgz",
     "@yesid/motion": "https://github.com/yesid-dev/yesid.design/releases/download/v0.75.1/yesid-motion-0.75.1.tgz",
     "@yesid/seo-kit": "https://github.com/yesid-dev/yesid.design/releases/download/v0.75.1/yesid-seo-kit-0.75.1.tgz",
     "@yesid/tokens": "https://github.com/yesid-dev/yesid.design/releases/download/v0.75.1/yesid-tokens-0.75.1.tgz",
     "@yesid/ui": "https://github.com/yesid-dev/yesid.design/releases/download/v0.75.1/yesid-ui-0.75.1.tgz",
-    "better-auth": "1.7.18",
+    "better-auth": "1.7.30",
     "graphql": "17.1.0",
     "satori": "0.33.5",
     "svelte": "5.57.2",
-    "uqr": "0.1.2",
+    "uqr": "0.1.3",
     "yaml": "2.9.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261106.1",
+    "@cloudflare/workers-types": "^5.20261210.1",
     "@resvg/resvg-js": "2.6.2",
-    "@sveltejs/vite-plugin-svelte": "7.3.1",
-    "@tailwindcss/vite": "4.3.3",
+    "@sveltejs/vite-plugin-svelte": "7.3.3",
+    "@tailwindcss/vite": "4.3.5",
     "@types/bun": "latest",
     "dependency-cruiser": "18.9.1",
-    "playwright-core": "1.62.0",
-    "svelte-check": "4.7.7",
-    "tailwindcss": "4.3.3",
+    "playwright-core": "1.66.0",
+    "svelte-check": "4.8.0",
+    "tailwindcss": "4.3.5",
     "typescript": "~6.0.3",
-    "vite": "8.3.5",
-    "wrangler": "^4.158.0"
+    "vite": "8.4.2",
+    "wrangler": "^4.173.1"
   }
 }

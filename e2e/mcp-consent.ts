@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { resolve } from 'node:path';
 import type { Browser } from 'playwright-core';
-import type { Check } from './checks.ts';
+import { cancelledTransition, type Check } from './checks.ts';
 import { connectionsCopy, consentCopy } from '../login/oauth/copy.ts';
 
 type Sql = (command: string) => Promise<string>;
@@ -29,8 +29,7 @@ INSERT INTO membership(site_slug,user_id,role) VALUES ('example','mcp-owner','ow
     const query = new URLSearchParams({ response_type: 'code', client_id: registered.client_id, redirect_uri: REDIRECT, code_challenge: challenge, code_challenge_method: 'S256', scope: 'content:read content:write', state: 'e2e', resource });
     const page = await context.newPage();
     page.on('console', message => { if (message.type() === 'error' && /Content Security Policy/i.test(message.text())) problems.push(message.text()); });
-    // The design system's view transitions report this harmlessly when a page navigates during one.
-    page.on('pageerror', error => { if (error.message !== 'Transition was skipped') problems.push(error.message); });
+    page.on('pageerror', error => { if (!cancelledTransition(error)) problems.push(error.message); });
     await page.route('https://app.example.test/**', route => route.fulfill({ status: 200, contentType: 'text/plain', body: 'connected' }));
 
     await page.goto(`${origin}/oauth/authorize?${query}&lang=en`);

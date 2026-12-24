@@ -6,7 +6,7 @@ It changes no server rule. The Worker, Better Auth and the tests in `tests/` sta
 
 ## Fixed server facts
 
-These come from the code at the time of writing (Better Auth 1.7.18). A change to any of them changes this document first.
+These come from the code at the time of writing (Better Auth 1.7.30). A change to any of them changes this document first.
 
 | Fact | Value | Source |
 | --- | --- | --- |

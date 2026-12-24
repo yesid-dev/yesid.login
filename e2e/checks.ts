@@ -2,6 +2,9 @@ import type { Browser, Locator, Page } from 'playwright-core';
 import { copy, type Locale } from '../login/copy.ts';
 
 export type Check = (name: string, passed: boolean, detail?: string) => void;
+/** The design system animates page changes, and Chromium reports a harmless error when the next page does not take part. */
+export const cancelledTransition = (error: Error): boolean =>
+  /^Transition was (?:skipped|aborted because of invalid state\. ViewTransition opt-in disabled)$/.test(error.message);
 const LOCALE_NAMES: Record<Locale, string> = { fr: 'Français', en: 'English', es: 'Español' };
 const NEXT_LOCALE: Record<Locale, Locale> = { fr: 'es', en: 'fr', es: 'en' };
 type OutlineResult = { style: string; width: number; offset: number; color: string; background: number[]; reliable: boolean; ratio: number; fill: string };
