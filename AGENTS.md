@@ -1,14 +1,15 @@
 # Working here
 
-The maintainer's notes live in a private Notion workspace; outside contributors can ignore those links. Notion owns intent, decisions, standing rules and how to work with Yesito. Before agentic coding, read [LLMs](https://app.notion.com/p/4083e863069080df9e63d165128a1522), which routes to the rest, and this project's [Notion home](https://app.notion.com/p/4113e86306908045b350d491a11c2d30). `README.md` describes the service.
+The maintainer's notes live in a private Notion workspace; outside contributors can ignore those links. Notion owns intent, decisions, standing rules and how to work with Yesito. Before agentic coding, read [LLMs](https://app.notion.com/p/4083e863069080df9e63d165128a1522), which routes to the rest, and this project's [Notion home](https://app.notion.com/p/4113e86306908045b350d491a11c2d30). `README.md` describes the service and `GLOSSARY.md` its words. Everything longer lives in the [Architecture wiki](https://app.notion.com/p/4113e863069081b99778facfd68548a6): describe a change there, in the present tense, in the release that ships it. Rule numbers in tests and comments, such as `S-7`, `A-4` or `H-2`, are defined on its [Screen rules](https://app.notion.com/p/4403e863069081569047e9cef9f117a0) page.
 
 Use Bun, and Node 24 for the Vite build. `node` on this machine's PATH may be newer, so put `yesid.static-template/.tools` first on PATH.
 
 - `bun install --frozen-lockfile`
 - `bun run check`
-- `bun test tests`
+- `bun run test`
 - `bun run copy-editor`, then `bun run build:login`
-- `bun run test:e2e` signs in with a real browser against a local Worker. It needs a Playwright Chromium install.
+- `bun run test:e2e` signs in with a real browser against a local Worker, and saves through the real Editor against an in-memory GitHub. It needs a Playwright Chromium install.
+- A Sveltia upgrade changes the pin in `package.json` and `login/editor/sveltia.ts`, then needs `bun test tests/boot.test.ts` and the `editorSave` journey. New features stay off in `src/sites/internal/config.ts` until Yesito wants them.
 - `bun scripts/new-client.ts` prints SQL for adding a client. It changes nothing by itself.
 
 This is a live sign-in service for real clients, at `login.yesid.dev`. The Worker is `yesid-login`. The database keeps its first name, `site-editor-login-proof`, because nothing outside the configuration uses it and renaming it would mean copying production data.

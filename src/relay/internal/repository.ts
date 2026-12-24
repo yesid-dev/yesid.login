@@ -17,7 +17,7 @@ export class Unavailable extends Error {
 /** The guard refused a request Login built itself: a defect, reported and never forwarded. */
 export class Refused extends Error {}
 
-export interface LatestCommit { oid: string; tree: string; headline: string; date: string }
+interface LatestCommit { oid: string; tree: string; headline: string; date: string }
 /** The branch's latest commit and the blob of every Content file in it. */
 export interface Snapshot { readonly head: string; readonly files: ReadonlyMap<string, string> }
 export interface Save { editorId: string; head: string; headline: string; files: { path: string; text: string }[]; source: string }

@@ -7,7 +7,7 @@ import type { Check } from './checks.ts';
 type Sql = (command: string) => Promise<string>;
 type RequestCode = (page: Page, query: string, email: string) => Promise<void>;
 
-// LOG-16 / Account access and A-1: real site-bound sessions, with no role bypass.
+// Account access and A-1: real site-bound sessions, with no role bypass.
 export async function accountNavigation(browser: Browser, sql: Sql, requestCode: RequestCode, code: string, origin: string, shots: string, check: Check) {
   const now = new Date().toISOString();
   for (const role of ['employee', 'it', 'owner']) {

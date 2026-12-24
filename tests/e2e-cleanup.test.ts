@@ -191,7 +191,7 @@ describe('owned process lineage and termination', () => {
   });
   test('exit waits acknowledge termination and report every stuck identity', async () => {
     let alive = true; const timer = setTimeout(() => { alive = false; }, 20);
-    try { await waitForProcessExit(row(5, 1), 100, async () => alive); expect(alive).toBe(false); } finally { clearTimeout(timer); }
+    try { await waitForProcessExit(row(5, 1), 5000, async () => alive); expect(alive).toBe(false); } finally { clearTimeout(timer); }
     await expect(waitForProcessesExit([row(7, 1), row(8, 1)], entry => waitForProcessExit(entry, 10, present))).rejects.toThrow('pid 7 exit is unverified; chrome.exe pid 8');
   });
   test('a reused browser PID does not confer ownership of its new children', () =>

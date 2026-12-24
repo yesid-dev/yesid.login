@@ -18,14 +18,14 @@ export const TURNSTILE_SITEVERIFY_URL = 'https://challenges.cloudflare.com/turns
 const TURNSTILE_TIMEOUT_MS = 3_000;
 const MAX_TOKEN_LENGTH = 2048;
 
-export type TurnstileFetch = (input: string, init?: RequestInit) => Promise<Response>;
+type TurnstileFetch = (input: string, init?: RequestInit) => Promise<Response>;
 
-export interface TurnstileEnv {
+interface TurnstileEnv {
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET_KEY?: string;
 }
 
-export interface VerifyTurnstileInput {
+interface VerifyTurnstileInput {
   secret: string;
   token: string | null | undefined;
   remoteIp?: string | null;

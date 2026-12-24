@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SIZES = [16, 32, 48] as const;
 
-export function buildIco(svg: string): Uint8Array {
+function buildIco(svg: string): Uint8Array {
   const images = SIZES.map(size => new Resvg(svg, { fitTo: { mode: 'width', value: size } }).render().asPng());
   const header = new DataView(new ArrayBuffer(6 + 16 * images.length));
   header.setUint16(0, 0, true); // reserved

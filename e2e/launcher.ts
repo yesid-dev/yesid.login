@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CLEANUP_LIMIT_MS } from './process-ownership.ts';
 
-export const PARENT_CLEANUP_LIMIT_MS = CLEANUP_LIMIT_MS + 2_000;
+const PARENT_CLEANUP_LIMIT_MS = CLEANUP_LIMIT_MS + 2_000;
 /** About 27 seconds in all: a busy Windows machine can hold a closed browser's profile that long. */
 const REMOVE_RETRIES = 10;
 const REMOVE_DELAY_MS = 500;

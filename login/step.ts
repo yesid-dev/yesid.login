@@ -39,7 +39,7 @@ const validDeadline = (value: { sentAt?: unknown; expiresAt?: unknown }, now: nu
   && typeof value.expiresAt === 'number' && value.expiresAt === value.sentAt + CODE_TTL_MS
   && value.expiresAt <= now + CODE_TTL_MS && now <= value.expiresAt + STALE_GRACE_MS;
 
-export type PendingStep = { email: string; sentAt: number; expiresAt: number };
+type PendingStep = { email: string; sentAt: number; expiresAt: number };
 export const clearStep = (storage: Store) => { try { storage.removeItem(KEY); } catch { /* Treated as void. */ } };
 
 export function readStep(storage: Store, now = Date.now()): PendingStep | undefined {
@@ -56,7 +56,7 @@ export function saveStep(storage: Store, email: string, sentAt: number): boolean
 }
 
 export type AccountStage = 'address' | 'current' | 'new';
-export type AccountStep = { userId: string; stage: AccountStage; newEmail: string; sentAt: number; expiresAt: number };
+type AccountStep = { userId: string; stage: AccountStage; newEmail: string; sentAt: number; expiresAt: number };
 const accountKey = (slug: string) => 'login.account.' + slug;
 export const clearAccount = (storage: Store, slug: string) => { try { storage.removeItem(accountKey(slug)); } catch { /* Server outcome stands. */ } };
 

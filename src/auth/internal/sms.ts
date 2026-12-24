@@ -47,7 +47,7 @@ function randomCode(): string {
   return String(value % 1_000_000).padStart(6, '0');
 }
 
-export type SmsPurpose = 'sign-in' | 'enroll';
+type SmsPurpose = 'sign-in' | 'enroll';
 
 /**
  * Pure ASCII single-segment GSM-7 SMS templates (sign-in vs phone linking) with WebOTP autofill line.

@@ -7,7 +7,7 @@ const flatten = (sections: readonly LegalSection[]): LegalSection[] => sections.
 
 for (const [kind, pages] of Object.entries({ privacy, terms })) {
   for (const locale of ['fr', 'en', 'es'] as const) {
-    test(`LOG-8: ${kind} ${locale} has complete, linked and localized HTML`, () => {
+    test(`${kind} ${locale} has complete, linked and localized HTML`, () => {
       const text = pages[locale], sections = flatten(text.sections);
       const html = publicHtml(kind as 'privacy' | 'terms', locale);
       expect(html).toContain(`<html lang="${locale}"`);
@@ -33,7 +33,7 @@ for (const [kind, pages] of Object.entries({ privacy, terms })) {
   }
 }
 
-test('LOG-8: legal renderer escapes every text and attribute boundary', () => {
+test('legal renderer escapes every text and attribute boundary', () => {
   const unsafe = `<img src=x onerror="bad"> & 'quoted'`;
   const html = renderLegal({ title: unsafe, intro: unsafe, updatedLabel: unsafe,
     sections: [{ id: unsafe, heading: unsafe, paragraphs: [unsafe], list: [unsafe], after: [unsafe],
@@ -43,13 +43,13 @@ test('LOG-8: legal renderer escapes every text and attribute boundary', () => {
   expect(html).toContain(`id="${escapeLegal(unsafe)}"`);
 });
 
-test('LOG-8: legal locale defaults to French for absent and invalid queries', () => {
+test('legal locale defaults to French for absent and invalid queries', () => {
   for (const query of [undefined, null, 'de', 'EN', '<script>']) {
     expect(publicHtml('privacy', query)).toContain('<html lang="fr"');
   }
 });
 
-test('LOG-8: legal text is delivered in HTML without JavaScript', () => {
+test('legal text is delivered in HTML without JavaScript', () => {
   const html = publicHtml('privacy');
   expect(html).toContain('data-testid="legal-body"');
   expect(html).toContain('href="mailto:contact@yesid.dev"');

@@ -1,4 +1,4 @@
-// Regressions for the S15 independent security review, through the real handler, Better Auth and migrations.
+// What a session may reach and what a reply may reveal, through the real handler, Better Auth and migrations.
 import type { Database } from 'bun:sqlite';
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { createHandler } from '../src/index.ts';
@@ -61,7 +61,7 @@ const timed = async (run: () => Promise<Response>) => {
   return { ms: performance.now() - started, status: response.status, body: await response.text() };
 };
 
-test('finding 1: known, removed and unknown addresses take the same minimum time and read the same', async () => {
+test('known, removed and unknown addresses take the same minimum time and read the same', async () => {
   const results = await Promise.all(['member@example.test', 'removed@example.test', 'nobody@example.test'].map(async email => ({
     send: await timed(() => timedPost('/auth/api/email-otp/send-verification-otp', { email, type: 'sign-in' })),
     wrong: await timed(() => timedPost('/auth/api/sign-in/email-otp', { email, otp: '000000' }))
@@ -74,7 +74,7 @@ test('finding 1: known, removed and unknown addresses take the same minimum time
   }
 }, 10000);
 
-test('finding 2: sign-in sets no cookie, and a session cookie alone is never a session', async () => {
+test('sign-in sets no cookie, and a session cookie alone is never a session', async () => {
   await requestCode('member@example.test');
   const signed = await signIn('member@example.test', lastCode());
   expect(signed.status).toBe(200);
@@ -92,13 +92,13 @@ test('finding 2: sign-in sets no cookie, and a session cookie alone is never a s
   expect(((await real.json()) as { user?: { id?: string } } | null)?.user?.id).toBe('member');
 });
 
-test('finding 3: an alert still goes out when the database is down', async () => {
+test('an alert still goes out when the database is down', async () => {
   const down = { prepare() { throw Error('D1 unavailable'); } } as unknown as D1Database;
   await alertFailure(env({ DB: down }), 'retention');
   expect(mail.map(item => item.to)).toEqual(['alerts@example.test']);
 });
 
-test('finding 3: a refused alert gives its hour back, so the next failure tries again', async () => {
+test('a refused alert gives its hour back, so the next failure tries again', async () => {
   resendStatus = 500;
   await alertFailure(env(), 'code-email', 401);
   resendStatus = 200;
@@ -108,7 +108,7 @@ test('finding 3: a refused alert gives its hour back, so the next failure tries 
   expect(mail.length).toBe(2);
 });
 
-test('finding 4: one address gets at most five code requests an hour, whoever asks, and the limit stores no address', async () => {
+test('one address gets at most five code requests an hour, whoever asks, and the limit stores no address', async () => {
   for (let i = 0; i < 5; i++) expect((await requestCode('member@example.test')).status).toBe(200);
   expect(mail.length).toBe(5);
   const before = db.query("SELECT value FROM verification WHERE identifier LIKE 'sign-in-otp-%'").all();
@@ -124,7 +124,7 @@ test('finding 4: one address gets at most five code requests an hour, whoever as
   expect(JSON.stringify(db.query('SELECT * FROM code_budget').all())).not.toContain('member');
 });
 
-test('re-check: requests refused by the IP limit never spend an address budget', async () => {
+test('requests refused by the IP limit never spend an address budget', async () => {
   const fromIp = (ip: string, email: string) => post('/auth/api/email-otp/send-verification-otp', { email, type: 'sign-in' }, { 'cf-connecting-ip': ip });
   for (let i = 0; i < 5; i++) expect((await fromIp('192.0.2.1', `other${i}@example.test`)).status).toBe(200);
   for (let i = 0; i < 5; i++) expect((await fromIp('192.0.2.1', 'member@example.test')).status).toBe(429);
@@ -133,7 +133,7 @@ test('re-check: requests refused by the IP limit never spend an address budget',
   expect(mail.map(item => item.to)).toEqual(['member@example.test']);
 });
 
-test('re-check: a burst of simultaneous requests from many IP addresses still gets five codes at most', async () => {
+test('a burst of simultaneous requests from many IP addresses still gets five codes at most', async () => {
   const burst = Array.from({ length: 20 }, (_, i) => post('/auth/api/email-otp/send-verification-otp',
     { email: 'member@example.test', type: 'sign-in' }, { 'cf-connecting-ip': `198.51.100.${i + 1}` }));
   for (const response of await Promise.all(burst)) expect(response.status).toBe(200);
@@ -141,7 +141,7 @@ test('re-check: a burst of simultaneous requests from many IP addresses still ge
   expect(db.query('SELECT count(*) AS n FROM code_budget').get()).toEqual({ n: 5 });
 });
 
-test('finding 5: an auth library error never writes its message to the logs', async () => {
+test('an auth library error never writes its message to the logs', async () => {
   const entries: unknown[][] = [];
   const saved = { error: console.error, warn: console.warn, log: console.log, info: console.info };
   console.error = console.warn = console.log = console.info = (...args: unknown[]) => { entries.push(args); };
@@ -158,12 +158,12 @@ test('finding 5: an auth library error never writes its message to the logs', as
   expect(JSON.stringify(entries.map(args => args.map(arg => arg instanceof Error ? `${arg.name}: ${arg.message}` : arg)))).not.toContain('person@example.test');
 });
 
-test('finding 6: a request does not read the database schema', async () => {
+test('a request does not read the database schema', async () => {
   await requestCode('member@example.test');
   expect(sql.filter(text => /sqlite_master|pragma_table_info|index_list/i.test(text))).toEqual([]);
 });
 
-test('finding 7: the static editor headers allow the same connections as the editor page', async () => {
+test('the static editor headers allow the same connections as the editor page', async () => {
   const headers = await Bun.file('public/_headers').text();
   const connect = (policy: string) => policy.split(';').map(part => part.trim()).find(part => part.startsWith('connect-src '));
   const editorBlock = headers.split(/\r?\n\r?\n/).find(block => block.startsWith('/editor/*')) ?? '';

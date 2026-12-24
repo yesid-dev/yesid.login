@@ -1,7 +1,7 @@
 import { brandLayouts } from './brand-layouts.ts';
 import {
-  cancelledTransition, checkContrast, log10Chrome, log10Focus, log10Motion, log10Preferences,
-  log11Acceptance, log11Chrome, log11Error, log11Links, watchMotion
+  cancelledTransition, checkContrast, checkFooterAndLanguage, checkFocusRing, checkStillness, languageAndTouch,
+  headerAndLinks, checkHeader, checkErrorPage, checkLinks, watchMotion
 } from './checks.ts';
 import { SCENARIO_NAMES, SHARDS, assertShardAssignment, parseShard, type ScenarioName } from './shards.ts';
 import { sitesHandoff, editorLoading } from './sites-handoff.ts';
@@ -98,7 +98,7 @@ async function requestCode(page: Page, query: string, email = OWNER) {
   await setPendingCode(email);
 }
 
-// LOG-3 / S-17: switching remains a server sign-out; translated actions must fit.
+// S-17: switching remains a server sign-out; translated actions must fit.
 async function switchActionsFit(page: Page) {
   const viewport = page.viewportSize()!;
   for (const lang of ['fr', 'en', 'es']) for (const width of [320, 390]) {
@@ -122,13 +122,13 @@ async function switchActionsFit(page: Page) {
         return elements.filter(el => el.clientWidth > 0 && (el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight))
           .map(() => button.textContent?.trim());
       }));
-      check(`LOG-3 S-17 button labels fit ${screen}/${lang}/${width}`, clipped.length === 0, clipped.join(' | '));
+      check(`S-17 button labels fit ${screen}/${lang}/${width}`, clipped.length === 0, clipped.join(' | '));
       if (screen === 'switch') {
         const announcements = (await page.getByRole('status').allTextContents()).filter(text => text.trim());
-        check(`LOG-3 S-17 switch explanation announced once ${lang}/${width}`,
+        check(`S-17 switch explanation announced once ${lang}/${width}`,
           await page.locator('.form-card [role="status"]').count() === 1 && announcements.length === 1);
       }
-      await page.screenshot({ path: resolve(SHOTS, `log-3-${screen}-${lang}-${width}.png`), fullPage: true });
+      await page.screenshot({ path: resolve(SHOTS, `switch-${screen}-${lang}-${width}.png`), fullPage: true });
     }
   }
   await page.setViewportSize(viewport);
@@ -247,7 +247,7 @@ async function keepsItsPlaceWhenLanguageChanges(page: Page) {
   check('changing language keeps step two', lang === 'es');
 }
 
-/** LOG-2, S-1 to S-12: browser-only clock and intercepted replies cannot ship in the app. */
+/** S-1 to S-12: browser-only clock and intercepted replies cannot ship in the app. */
 async function forgivingCodeEntry(browser: Browser) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const page = await context.newPage();
@@ -314,7 +314,7 @@ async function forgivingCodeEntry(browser: Browser) {
   await page.clock.fastForward(300250);
   check('S-10 deadline keeps Code, digits, disabled submit and recovery focus', await codeField(page).inputValue() === '123456' && await page.locator('#sign-in').isDisabled() && await page.getByRole('button', { name: 'Request another code', exact: true }).evaluate(el => el === document.activeElement));
   check('S-10 expiry has one alert and no duplicate status', await page.locator('#code-error').getAttribute('role') === 'alert' && await page.getByRole('alert').count() === 1 && !(await page.locator('.message').innerText()).includes(await page.locator('#code-error').innerText()));
-  await page.screenshot({ path: resolve(SHOTS, 'log-2-expired-390.png') });
+  await page.screenshot({ path: resolve(SHOTS, 'code-expired-390.png') });
   const clearance = await page.evaluate(() => ({ heading: document.querySelector('h1')!.getBoundingClientRect().top, header: document.querySelector('header')!.getBoundingClientRect().bottom, scroll: scrollY }));
   check('S-10 expired heading clears the fixed header at 390 px', clearance.heading >= clearance.header, JSON.stringify(clearance));
   await page.reload(); await codeField(page).waitFor();
@@ -386,18 +386,18 @@ async function pendingStorageRecovery(browser: Browser) {
   }
 }
 
-// LOG-9 is startup only: no S-*, H-* or A-* proof transition is changed.
+// Startup: what shows while the app loads, and when it cannot.
 async function checkStartupState(page: Page, mode: string, path: string, lang: 'fr' | 'en' | 'es', text: readonly string[]) {
   const missing = path === '/missing/';
   if (mode === 'boot-blocked') {
-    check(`LOG-9 boot and app blocked ${path} ${lang}: loading sentence stays visible (no failure report without boot.js)`, await page.getByRole('status').isVisible() && (await page.getByRole('status').innerText()).length > 10);
+    check(`boot and app blocked ${path} ${lang}: loading sentence stays visible (no failure report without boot.js)`, await page.getByRole('status').isVisible() && (await page.getByRole('status').innerText()).length > 10);
   } else if (mode === 'nojs') {
-    check(`LOG-9 nojs ${path} ${lang}: instruction`, missing ? (await page.locator('noscript').innerText()).length > 10 : await page.locator('noscript').innerText() === text[1]);
-    check(`LOG-9 nojs ${path} ${lang}: no loading loop`, !await page.getByRole('status').isVisible());
+    check(`nojs ${path} ${lang}: instruction`, missing ? (await page.locator('noscript').innerText()).length > 10 : await page.locator('noscript').innerText() === text[1]);
+    check(`nojs ${path} ${lang}: no loading loop`, !await page.getByRole('status').isVisible());
   } else {
     const failure = missing ? { fr: 'Impossible de charger cette page. Rechargez la page ou contactez Yesid.', en: 'We could not load this page. Reload the page or contact Yesid.', es: 'No pudimos cargar esta página. Recarga la página o contacta a Yesid.' }[lang] : text[0];
     await page.waitForFunction(text => document.querySelector('[data-startup-failure]')?.textContent === text, failure);
-    check(`LOG-9 ${mode} ${path} ${lang}: failure and reload`, await page.getByRole('status').innerText() === failure
+    check(`${mode} ${path} ${lang}: failure and reload`, await page.getByRole('status').innerText() === failure
       && await page.getByRole('link', { name: text[2], exact: true }).isVisible());
   }
 }
@@ -426,7 +426,7 @@ async function startupRecovery(browser: Browser) {
         });
         for (const path of ['/', '/auth/popup', '/account', '/example/people', '/missing/']) {
           await page.goto(`${ORIGIN}${path}?lang=${lang}`);
-          check(`LOG-9 ${mode} ${path} ${lang}: language`, await page.locator('html').getAttribute('lang') === lang);
+          check(`${mode} ${path} ${lang}: language`, await page.locator('html').getAttribute('lang') === lang);
           await checkStartupState(page, mode, path, lang, copy[lang]);
           await page.screenshot({ path: resolve(SHOTS, `startup-${mode}-${lang}-${path.replaceAll('/', '') || 'home'}.png`), fullPage: true });
         }
@@ -434,7 +434,7 @@ async function startupRecovery(browser: Browser) {
           await page.unroute('**/login/build/app.js');
           await page.goto(`${ORIGIN}/?lang=${lang}`);
           await page.locator('#email').waitFor();
-          check(`LOG-9 ${lang}: fallback removed after mount`, await page.locator('[data-startup-failure]').count() === 0);
+          check(`${lang}: fallback removed after mount`, await page.locator('[data-startup-failure]').count() === 0);
         }
       } finally { await context.close(); }
     }
@@ -461,7 +461,7 @@ async function startupEffectAndIsolation(browser: Browser) {
     });
     await page.goto(ORIGIN + '/');
     await page.waitForFunction(() => document.documentElement.dataset.startup === 'failed');
-    check('LOG-9 initial effect failure restores French fallback and lang', await page.locator('html').getAttribute('lang') === 'fr'
+    check('initial effect failure restores French fallback and lang', await page.locator('html').getAttribute('lang') === 'fr'
       && (await page.getByRole('status').innerText()).startsWith('Impossible de charger') && await page.locator('#email').count() === 0);
   } finally { await context.close(); }
   const clean = await browser.newContext();
@@ -472,7 +472,7 @@ async function startupEffectAndIsolation(browser: Browser) {
         document.querySelector('link[href="/login/fonts.css"]')!.dispatchEvent(new Event('error'));
         window.dispatchEvent(new PromiseRejectionEvent('unhandledrejection', { promise: Promise.resolve(), reason: 'unrelated' }));
       });
-      check('LOG-9 unrelated resource/rejection leaves loading intact', await page.locator('html').getAttribute('data-startup') === 'loading');
+      check('unrelated resource/rejection leaves loading intact', await page.locator('html').getAttribute('data-startup') === 'loading');
       // A normal load paints only the page until the app mounts; the fallback card waits for a slow load.
       check('a loading page shows no startup card at first', !await page.locator('.startup-state').isVisible());
       await page.waitForTimeout(1_700);
@@ -481,11 +481,11 @@ async function startupEffectAndIsolation(browser: Browser) {
     });
     await page.goto(ORIGIN + '/?lang=en'); await page.locator('#email').waitFor();
     await page.evaluate(() => window.dispatchEvent(new Event('login-startup-failed')));
-    check('LOG-9 successful mount stops startup listeners', await page.locator('html').getAttribute('data-startup') === 'mounted'
+    check('successful mount stops startup listeners', await page.locator('html').getAttribute('data-startup') === 'mounted'
       && await page.locator('[data-startup-failure]').count() === 0);
     await page.route('**/editor/boot.js', route => route.abort());
     await page.goto(ORIGIN + '/example/');
-    check('LOG-9 editor receives no startup marker', await page.locator('html').getAttribute('data-startup') === null);
+    check('editor receives no startup marker', await page.locator('html').getAttribute('data-startup') === null);
   } finally { await clean.close(); }
 }
 
@@ -506,7 +506,7 @@ async function legalInitialFragment(page: Page) {
         const top = document.getElementById(id)!.getBoundingClientRect().top;
         return top >= 0 && top < 200;
       }, id);
-      check(`LOG-9 ${kind} ${lang}: initial hash scrolls after mount without duplicate ids`,
+      check(`${kind} ${lang}: initial hash scrolls after mount without duplicate ids`,
         await page.locator(`#${id}`).count() === 1 && await page.locator('html').getAttribute('data-legal-scroll-copies') === '1');
     }
   }
@@ -520,19 +520,19 @@ async function legalWithoutJavaScript(browser: Browser) {
       for (const lang of ['fr', 'en', 'es'] as const) {
         await page.goto(`${ORIGIN}/legal/${kind}?lang=${lang}`);
         const text = pages[lang];
-        check(`LOG-8: ${kind} ${lang} has its language without JS`, await page.locator('html').getAttribute('lang') === lang);
-        check(`LOG-8: ${kind} ${lang} has full text without JS`, (await page.locator('h1').innerText()) === text.title
+        check(`${kind} ${lang} has its language without JS`, await page.locator('html').getAttribute('lang') === lang);
+        check(`${kind} ${lang} has full text without JS`, (await page.locator('h1').innerText()) === text.title
           && (await page.getByTestId('legal-body').innerText()).includes(text.sections.at(-1)!.paragraphs![0]));
-        check(`LOG-8: ${kind} ${lang} date and back link`, await page.locator('time').getAttribute('datetime') === LEGAL_UPDATED
+        check(`${kind} ${lang} date and back link`, await page.locator('time').getAttribute('datetime') === LEGAL_UPDATED
           && await page.locator(`a[href="/?lang=${lang}"]`).count() === 1);
         await page.screenshot({ path: resolve(SHOTS, `legal-nojs-${kind}-${lang}.png`), fullPage: true });
         for (const section of text.sections) {
-          check(`LOG-8: ${kind} ${lang} section ${section.id}`, await page.locator(`#${section.id}`).count() === 1);
+          check(`${kind} ${lang} section ${section.id}`, await page.locator(`#${section.id}`).count() === 1);
         }
         await page.locator('.legal-toc a').last().click();
-        check(`LOG-8: ${kind} ${lang} contents jump`, new URL(page.url()).hash === '#' + text.sections.at(-1)!.id);
+        check(`${kind} ${lang} contents jump`, new URL(page.url()).hash === '#' + text.sections.at(-1)!.id);
         await page.locator(`a[href="/?lang=${lang}"]`).click();
-        check(`LOG-8: ${kind} ${lang} back to sign-in`, new URL(page.url()).pathname === '/');
+        check(`${kind} ${lang} back to sign-in`, new URL(page.url()).pathname === '/');
       }
     }
   } finally { await context.close(); }
@@ -547,10 +547,10 @@ async function legalLanguageHash(page: Page) {
       await page.locator(`.legal-toc a[href="#${id}"]`).click();
       await page.locator(`[data-testid="language-toggle"][href$="#${id}"]`).waitFor();
       const href = await page.locator('[data-testid="language-toggle"]').getAttribute('href');
-      check(`LOG-8: ${kind} ${lang} language link keeps fragment`, !!href && new URL(href, ORIGIN).hash === '#' + id);
+      check(`${kind} ${lang} language link keeps fragment`, !!href && new URL(href, ORIGIN).hash === '#' + id);
       await page.locator('[data-testid="language-toggle"]').click();
       await page.locator('[data-testid="footer"]').waitFor();
-      check(`LOG-8: ${kind} language reload keeps section`, new URL(page.url()).hash === '#' + id
+      check(`${kind} language reload keeps section`, new URL(page.url()).hash === '#' + id
         && await page.locator(`#${id}`).count() === 1);
     }
   }
@@ -573,7 +573,7 @@ async function navbarIsWhole(page: Page) {
   await waitSettled();
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 844 });
-    await log11Chrome(page, String(width), check);
+    await checkHeader(page, String(width), check);
   }
   const header = page.locator('[data-slot="site-header"], header').first();
   await header.screenshot({ path: resolve(SHOTS, 'navbar.png') });
@@ -649,9 +649,9 @@ async function invitationFlow(page: Page) {
   await page.locator('li').filter({ hasText: 'employee@example.test' }).waitFor({ state: 'detached' });
   await employee.context().close();
 }
-// LOG-4 changes People only; existing journeys retain S-1/S-5 and H-1/H-2 coverage.
+// People, with replies made up in the browser.
 async function peopleCorrectness(page: Page) {
-  // LOG-4 owns its context and session; later scenarios retain their original browser state.
+  // owns its context and session; later scenarios retain their original browser state.
   const context = await page.context().browser()!.newContext({ viewport: { width: 390, height: 844 } });
   try {
     const isolated = await context.newPage();
@@ -679,14 +679,14 @@ async function peopleCorrectnessChecks(page: Page) {
     await remove.click();
     const question = first.getByRole('group');
     await question.waitFor();
-    check(`LOG-4 row 1 question visible ${lang}/${width}`, await question.evaluate(el => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }));
-    check(`LOG-4 focus enters question ${lang}/${width}`, await question.evaluate(el => el === document.activeElement));
-    await page.screenshot({ path: resolve(SHOTS, `log-4-${lang}-${width}.png`) });
+    check(`row 1 question visible ${lang}/${width}`, await question.evaluate(el => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }));
+    check(`focus enters question ${lang}/${width}`, await question.evaluate(el => el === document.activeElement));
+    await page.screenshot({ path: resolve(SHOTS, `people-${lang}-${width}.png`) });
     await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await page.keyboard.press('Enter');
-    check(`LOG-4 cancel restores focus ${lang}/${width}`, await remove.evaluate(el => el === document.activeElement));
+    check(`cancel restores focus ${lang}/${width}`, await remove.evaluate(el => el === document.activeElement));
     await remove.click();
     await page.locator('.people-list li').nth(1).getByRole('button').last().click();
-    check(`LOG-4 only one question ${lang}/${width}`, await page.locator('.people-list [role="group"]').count() === 1 && await first.getByRole('group').count() === 0);
+    check(`only one question ${lang}/${width}`, await page.locator('.people-list [role="group"]').count() === 1 && await first.getByRole('group').count() === 0);
     await page.locator('.people-list [role="group"]').getByRole('button').last().click();
     if (width === 390) await lastPeopleQuestion(page, lang);
     const submit = async () => {
@@ -698,21 +698,21 @@ async function peopleCorrectnessChecks(page: Page) {
     };
     await submit();
     await page.getByRole('status').filter({ hasText: text.unchanged }).waitFor();
-    check(`LOG-4 unchanged result ${lang}/${width}`, await page.getByRole('status').innerText() === text.unchanged);
+    check(`unchanged result ${lang}/${width}`, await page.getByRole('status').innerText() === text.unchanged);
     await remove.click();
-    check(`LOG-4 clears old result ${lang}/${width}`, await page.getByRole('status', { includeHidden: true }).textContent() === '');
+    check(`clears old result ${lang}/${width}`, await page.getByRole('status', { includeHidden: true }).textContent() === '');
     await first.getByRole('group').getByRole('button').last().click();
     mode = 'mail'; await submit();
     const link = page.getByRole('status').getByRole('link'); await link.waitFor();
-    check(`LOG-4 shareable link ${lang}/${width}`, await link.getAttribute('href') === ORIGIN + '/example/');
+    check(`shareable link ${lang}/${width}`, await link.getAttribute('href') === ORIGIN + '/example/');
     await peopleOutcomeChecks(page, lang, width, value => { mode = value; }, submit);
     mode = 'update'; await submit();
     const updateFailure = await page.getByRole('status').innerText();
     mode = 'single'; await page.reload(); await page.locator('#email').waitFor();
-    check(`LOG-4 singular count ${lang}/${width}`, (await page.locator('#people-count').textContent())?.trim() === `1 ${text.singular}`);
-    check(`LOG-4 no edit on record ${lang}/${width}`, await page.locator('.person-meta').innerText() === text.never);
+    check(`singular count ${lang}/${width}`, (await page.locator('#people-count').textContent())?.trim() === `1 ${text.singular}`);
+    check(`no edit on record ${lang}/${width}`, await page.locator('.person-meta').innerText() === text.never);
     mode = 'load'; await page.reload(); await page.locator('[data-slot="error-page"]').waitFor();
-    check(`LOG-4 separate load/update failures ${lang}/${width}`, !(await page.locator('[data-slot="error-page"]').innerText()).includes(updateFailure));
+    check(`separate load/update failures ${lang}/${width}`, !(await page.locator('[data-slot="error-page"]').innerText()).includes(updateFailure));
     await page.unroute('**/example/people/members');
   }
   await page.setViewportSize({ width: 390, height: 844 });
@@ -722,25 +722,25 @@ async function lastPeopleQuestion(page: Page, lang: Locale) {
   const remove = row.getByRole('button').last();
   await remove.click();
   const question = row.getByRole('group'); await question.waitFor();
-  check(`LOG-4 row 25 question visible ${lang}/390`, await question.evaluate(el => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }));
-  check(`LOG-4 focus enters row 25 question ${lang}/390`, await question.evaluate(el => el === document.activeElement));
-  await page.screenshot({ path: resolve(SHOTS, `log-4-row25-${lang}-390.png`) });
+  check(`row 25 question visible ${lang}/390`, await question.evaluate(el => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }));
+  check(`focus enters row 25 question ${lang}/390`, await question.evaluate(el => el === document.activeElement));
+  await page.screenshot({ path: resolve(SHOTS, `people-25-${lang}-390.png`) });
   await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await page.keyboard.press('Enter');
-  check(`LOG-4 row 25 cancel restores focus ${lang}/390`, await remove.evaluate(el => el === document.activeElement));
+  check(`row 25 cancel restores focus ${lang}/390`, await remove.evaluate(el => el === document.activeElement));
 }
 async function peopleOutcomeChecks(page: Page, lang: Locale, width: number, setMode: (mode: string) => void, submit: () => Promise<void>) {
   const text = peopleCopy[lang];
   setMode('pending'); await submit();
   await page.getByRole('status').filter({ hasText: text.pendingInvitation }).waitFor();
-  check(`LOG-4 unchanged pending invitation ${lang}/${width}`, await page.getByRole('status').innerText() === text.pendingInvitation);
+  check(`unchanged pending invitation ${lang}/${width}`, await page.getByRole('status').innerText() === text.pendingInvitation);
   setMode('mail-load'); await submit();
   const status = page.getByRole('status'), link = status.getByRole('link'); await link.waitFor();
   await status.getByText(text.loadFailed, { exact: true }).waitFor();
-  check(`LOG-4 refresh failure follows editor link ${lang}/${width}`, await link.evaluate((el, message) => el.parentElement?.nextElementSibling?.textContent === message, text.loadFailed));
+  check(`refresh failure follows editor link ${lang}/${width}`, await link.evaluate((el, message) => el.parentElement?.nextElementSibling?.textContent === message, text.loadFailed));
   setMode('unchanged'); await submit();
-  check(`LOG-4 next action clears refresh failure ${lang}/${width}`, !(await status.innerText()).includes(text.loadFailed) && await status.getByRole('link').count() === 0);
+  check(`next action clears refresh failure ${lang}/${width}`, !(await status.innerText()).includes(text.loadFailed) && await status.getByRole('link').count() === 0);
 }
-// LOG-5: A-1/A-2/A-4/A-5/A-8/A-9 DOM/focus/screenshot checks; unit tests exhaustively verify all 3 locales.
+// A-1/A-2/A-4/A-5/A-8/A-9 DOM/focus/screenshot checks; unit tests exhaustively verify all 3 locales.
 async function accountCorrectness(browser: Browser) {
   for (const lang of ['en'] as const) {
     const text = accountCopy[lang];
@@ -818,7 +818,7 @@ async function accountCorrectness(browser: Browser) {
       await page.getByRole('status').filter({ hasText: stage === 'current' ? text.checkFailed : text.lost }).waitFor();
       lost = false;
       if (stage === 'current') check(`A-2 ${stage} lost response retains code and focus ${lang}`, await codeField(page).inputValue() === '123456' && await codeField(page).evaluate(el => document.activeElement === el));
-      await page.screenshot({ path: resolve(SHOTS, `log-5-${lang}-${stage}-390.png`) });
+      await page.screenshot({ path: resolve(SHOTS, `account-stage-${lang}-${stage}-390.png`) });
       if (stage === 'current') { await submit(); await page.getByRole('status').filter({ hasText: text.sent }).waitFor(); }
     }
     // A-8 expired challenge keeps only the address; another person's record is discarded.
@@ -860,7 +860,7 @@ async function accountStorageBlocked(browser: Browser) {
     && await page.locator('main a[href="/example/"]').count() === 0);
   await context.close();
 }
-// LOG-15: A-6 stage actions, A-7 deadline and A-5 lost change in the browser; unit tests cover all 3 locales.
+// A-6 stage actions, A-7 deadline and A-5 lost change in the browser; unit tests cover all 3 locales.
 async function accountRecovery(browser: Browser) {
   for (const lang of ['en'] as const) {
     const common = copy[lang], text = accountCopy[lang];
@@ -1014,12 +1014,11 @@ async function legalNavigation(page: Page) {
 }
 const captures: string[] = [];
 async function capture(page: Page, name: string) {
-  if (await page.locator('.login-chrome').count()) await log11Chrome(page, name, check);
-  await log11Error(page, name, check);
-  if (await page.locator('.login-chrome').count()) await log11Links(page, name, check);
-  await log10Motion(page, name, check);
+  if (await page.locator('.login-chrome').count()) await checkHeader(page, name, check);
+  await checkErrorPage(page, name, check);
+  if (await page.locator('.login-chrome').count()) await checkLinks(page, name, check);
+  await checkStillness(page, name, check);
   check('no horizontal scroll: ' + name, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  // LOG-1: presentation of S-3/S-4 and A-3/A-4/A-5 fields; their validation and proofs stay unchanged.
   const inputs = await page.locator('main input:visible').evaluateAll(nodes => nodes.map(node => {
     const input = node as HTMLInputElement;
     return { id: input.id, size: parseFloat(getComputedStyle(input).fontSize), name: input.name, autocomplete: input.autocomplete,
@@ -1052,19 +1051,19 @@ async function visualMatrix(page: Page) {
     await view.goto(`${ORIGIN}/?lang=${lang}`); await view.locator('#email').waitFor();
     const form = await view.locator('form').boundingBox(); check('form reachable without scrolling: '+prefix, !!form && form.y+form.height <= (width === 390 ? 844 : 800));
     await view.keyboard.press('Tab');
-    await log10Chrome(view, lang as 'fr' | 'en' | 'es', check);
-    await log10Focus(view, view.locator('form button[type=submit]'), prefix+'-email', check);
+    await checkFooterAndLanguage(view, lang as 'fr' | 'en' | 'es', check);
+    await checkFocusRing(view, view.locator('form button[type=submit]'), prefix+'-email', check);
     await capture(view, prefix+'-signin');
     for (const path of ['legal/privacy', 'legal/terms', 'nope/']) { await view.goto(`${ORIGIN}/${path}?lang=${lang}`); await view.locator('.login-chrome h1').waitFor(); await capture(view,prefix+'-'+path.replace('/','')); }
     await view.goto(`${ORIGIN}/?lang=${lang}`); await view.locator('#email').waitFor();
     await view.locator('#email').fill('pending@example.test'); await view.locator('form button[type="submit"]').click(); await codeField(view).waitFor();
-    await log10Focus(view, view.locator('form button[type=submit]'), prefix+'-code', check);
+    await checkFocusRing(view, view.locator('form button[type=submit]'), prefix+'-code', check);
     await capture(view, prefix+'-code');
     const stored = await page.evaluate(() => localStorage.getItem('login.session.example'));
     await view.evaluate(value => { if(value) localStorage.setItem('login.session.example',value); },stored);
     await view.goto(`${ORIGIN}/?site=example&switch=1&lang=${lang}`); await view.locator('.sites').waitFor(); await capture(view,prefix+'-chooser');
     await view.goto(`${ORIGIN}/example/people?lang=${lang}`); await view.locator('#email:enabled').waitFor();
-    await log10Focus(view, view.locator('form button[type=submit]'), prefix+'-people', check);
+    await checkFocusRing(view, view.locator('form button[type=submit]'), prefix+'-people', check);
     await capture(view,prefix+'-people');
     check('no construction props on People: '+prefix, await view.locator('.construction-ground').count() === 0);
     await view.locator('#email').fill('doublecheck@example.test'); await view.locator('form button[type="submit"]').click();
@@ -1202,8 +1201,8 @@ try {
   page.on('pageerror', (error) => { if (!cancelledTransition(error)) problems.push(error.message); });
   const scenarios = {
     brandLayouts: () => brandLayouts(launched, ORIGIN, SHOTS, check),
-    log11Acceptance: () => log11Acceptance(launched, ORIGIN, check),
-    log10Preferences: () => log10Preferences(launched, ORIGIN, check),
+    headerAndLinks: () => headerAndLinks(launched, ORIGIN, check),
+    languageAndTouch: () => languageAndTouch(launched, ORIGIN, check),
     sitesHandoff: () => sitesHandoff(launched, ORIGIN, check),
     editorLoading: () => editorLoading(launched, ORIGIN, check),
     forgivingCodeEntry: () => forgivingCodeEntry(launched),

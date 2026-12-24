@@ -8,7 +8,7 @@ import type { Field, Format } from './schema.ts';
 
 export type Data = Record<string, unknown>;
 export interface Issue { field: string; reason: string }
-export interface CheckContext { defaultLocale: boolean; media: ReadonlySet<string> }
+interface CheckContext { defaultLocale: boolean; media: ReadonlySet<string> }
 
 const FRONT_MATTER = /^---\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?:\r?\n|$)([\s\S]*)$/;
 /** As the Editor writes YAML, with YAML 1.1 quoting so values such as dates or `yes` stay strings for every reader. */

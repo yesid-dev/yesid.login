@@ -21,7 +21,7 @@ const BLOCKED_AREA_CODES: ReadonlySet<string> = new Set([
 const isServiceCode = (code: string): boolean => code[1] === '1' && code[2] === '1';
 
 /** True when `e164` is an allowed CA/US `+1` destination for outbound SMS codes. */
-export function isAllowedPhone(e164: string): boolean {
+function isAllowedPhone(e164: string): boolean {
   if (!NANP_E164.test(e164)) return false;
   const area = e164.slice(2, 5);
   const exchange = e164.slice(5, 8);

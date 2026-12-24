@@ -1,7 +1,7 @@
 import type { Locale } from '../copy.ts';
 import type { EditorWords } from './copy.ts';
 
-export interface StartScreen {
+interface StartScreen {
   /** Says which Site is opening, once the Worker named it. */
   opening(site: string): void;
   /** Offers another try and a way to reach Yesid. A failure stays until the page reloads. */

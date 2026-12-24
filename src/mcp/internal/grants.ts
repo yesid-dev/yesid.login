@@ -26,7 +26,7 @@ const BEARER = /^Bearer +(\S+) *$/i;
 const LIVE_MEMBER = `EXISTS (SELECT 1 FROM membership m JOIN site s ON s.slug = m.site_slug AND s.retired_at IS NULL
   WHERE m.site_slug = g.site_slug AND m.user_id = g.user_id AND ${eligible})`;
 
-export type OAuthParams = Readonly<Record<string, string | undefined>>;
+type OAuthParams = Readonly<Record<string, string | undefined>>;
 
 /** Request parameters, or null when one repeats (RFC 6749 section 3.1). */
 export function readParams(search: URLSearchParams): OAuthParams | null {
@@ -43,7 +43,7 @@ export interface AuthorizationRequest {
   resource: string; slug: string; label: string;
 }
 type RedirectableError = 'invalid_request' | 'unsupported_response_type' | 'invalid_scope' | 'invalid_target';
-export type AuthorizationCheck =
+type AuthorizationCheck =
   | { ok: true; request: AuthorizationRequest }
   /** The app or its redirect URI is not trusted: show the error, never redirect. */
   | { ok: false; redirect: false }
@@ -114,11 +114,11 @@ export async function issueCode(db: D1Database, secret: string, request: Authori
   return result.meta.changes === 1 ? code : null;
 }
 
-export interface TokenResponse { access_token: string; token_type: 'Bearer'; expires_in: number; refresh_token: string; scope: string }
+interface TokenResponse { access_token: string; token_type: 'Bearer'; expires_in: number; refresh_token: string; scope: string }
 type TokenError = 'invalid_request' | 'invalid_grant' | 'invalid_scope' | 'invalid_target' | 'unsupported_grant_type';
 /** A Connection the code exchange just opened, for its notice to the Member. */
 export interface Granted { id: string; userId: string; slug: string; clientName: string; clientHost: string; write: boolean; language: string }
-export type TokenResult = { ok: true; response: TokenResponse; granted?: Granted } | { ok: false; error: TokenError; description: string };
+type TokenResult = { ok: true; response: TokenResponse; granted?: Granted } | { ok: false; error: TokenError; description: string };
 const tokenError = (error: TokenError, description: string): TokenResult => ({ ok: false, error, description });
 
 /** One token for live grant `?2` whose Member is still eligible; applied only when the statement before it changed a row. */

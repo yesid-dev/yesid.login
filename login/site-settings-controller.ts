@@ -10,7 +10,7 @@ export interface SiteSettingsState {
   message: string;
 }
 
-export interface SiteSettingsPorts extends SessionPorts { slug: string }
+interface SiteSettingsPorts extends SessionPorts { slug: string }
 
 export const createSiteSettingsController = (ports: SiteSettingsPorts, update: (state: SiteSettingsState) => void) =>
   new SiteSettingsController(ports, update);
