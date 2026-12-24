@@ -3,7 +3,8 @@ import { confirmSignOut, denied, json, sameCodeFailure } from '../../responses.t
 import { ACCOUNT_SCOPE, confirmInvitations, hasAnySite, isMember, sessionSite, sitesFor, validSlug } from '../../sites/index.ts';
 import { ACCOUNT_PATHS, account } from './account.ts';
 import { AUTH_BASE_PATH, codeDelivery, createAuth } from './auth.ts';
-import { PASSWORD_BUDGET, atLeast, claimCode } from './code-requests.ts';
+import { claimBudget } from '../../budget/index.ts';
+import { CODE_BUDGET, PASSWORD_BUDGET, atLeast } from './code-requests.ts';
 import { PASSKEY_PATHS, passkeyRoute } from './passkeys.ts';
 import { PASSWORD_MAX } from './password.ts';
 import { markSecondStep, secondStep } from './second-factor.ts';
@@ -84,7 +85,7 @@ async function authApiRoute(
     if (!await verifyRequestTurnstile(request, url, env, TURNSTILE_ACTIONS.emailCode)) {
       return atLeast(started, denied('Verification failed', 403), codeFloorMs);
     }
-    const claim = typeof body.email === 'string' ? await claimCode(env.DB, env.BETTER_AUTH_SECRET, body.email) : undefined;
+    const claim = typeof body.email === 'string' ? await claimBudget(env, CODE_BUDGET, body.email) : undefined;
     if (typeof body.email === 'string' && !claim) return atLeast(started, json({ success: true }), codeFloorMs);
     const response = await getAuth().handler(request);
     // Refusals by the IP limit or validation give the claim back, so they cost the address nothing.
@@ -104,7 +105,7 @@ async function authApiRoute(
       try { body = await request.clone().json() as typeof body; } catch { return refused(); }
       const email = body?.email, password = body?.password;
       if (typeof email !== 'string' || typeof password !== 'string' || !password || password.length > PASSWORD_MAX || email.length > 254) return refused();
-      const claim = await claimCode(env.DB, env.BETTER_AUTH_SECRET, email, PASSWORD_BUDGET);
+      const claim = await claimBudget(env, PASSWORD_BUDGET, email);
       if (!claim) return refused();
       const headers = new Headers(request.headers); headers.delete('Content-Length');
       // Only the two fields: no callback URL or remember-me choice reaches the library.

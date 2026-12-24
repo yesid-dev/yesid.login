@@ -1084,7 +1084,7 @@ async function visualMatrix(page: Page) {
     await capture(view,prefix+'-account3');
     await editorStates(view, prefix, lang);
     await context.close();
-    await sql('DELETE FROM email_change_budget; DELETE FROM rateLimit');
+    await sql('DELETE FROM code_budget; DELETE FROM rateLimit');
   }
 }
 async function peopleStates(view: Page, prefix: string, lang: string) {
@@ -1269,3 +1269,6 @@ try {
     if (process.connected) process.disconnect?.();
   }
 }
+// Every owned process is verified gone. A browser closed by force can still leave Playwright's own handles pending for
+// many seconds, so leave now instead of waiting for them.
+process.stdout.write('', () => process.exit(0));

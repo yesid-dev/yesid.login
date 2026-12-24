@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { keyedDigest } from '../src/auth/index.ts';
+import { keyedDigest } from '../src/digest.ts';
 import { createWorld, sha } from './mcp-fixture.ts';
 
 const originalFetch = globalThis.fetch;

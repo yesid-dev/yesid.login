@@ -1,5 +1,6 @@
 import { symmetricDecrypt, symmetricEncrypt } from 'better-auth/crypto';
-import { claimCodeCheck, keyedDigest } from './code-requests.ts';
+import { keyedDigest } from '../../digest.ts';
+import { claimCodeCheck } from './code-requests.ts';
 import type { Env } from '../../env.ts';
 import { confirmInvitations } from '../../sites/index.ts';
 import { denied, json } from '../../responses.ts';
@@ -124,7 +125,7 @@ export async function secondStep(request: Request, env: Env, ctx: ExecutionConte
   const pending = session && await env.DB.prepare(`SELECT 1 FROM session WHERE id = ? AND second_factor_due = 1 AND site_slug IS NULL
     AND julianday(createdAt) >= julianday('now', '-10 minutes')`).bind(session.session.id).first();
   if (!session || !pending) return denied('Sign in required', 401);
-  if (!await claimCodeCheck(env.DB, env.BETTER_AUTH_SECRET, request)) return denied('Try later', 429);
+  if (!await claimCodeCheck(env, request)) return denied('Try later', 429);
   let code: unknown;
   try { code = (await request.json() as { code?: unknown } | null)?.code; } catch { return denied('Invalid request', 400); }
   if (typeof code !== 'string' || code.length > 32) return denied('Invalid or expired code', 400);

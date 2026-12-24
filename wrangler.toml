@@ -27,7 +27,7 @@ TURNSTILE_SITE_KEY = "0x4AAAAAAGxSc5WrI4DZ34Kt"
 # SMS stays fail-closed off until SMS_SIGN_IN = "on" and secret TELNYX_API_KEY are set after TFV approves.
 TELNYX_FROM = "+18886430321"
 # Managed editor translation stays fail-closed off until secret GEMINI_API_KEY (must be a billing-enabled paid-tier key to match the privacy policy) is set.
-# Optional vars: GEMINI_TRANSLATE_MODEL (default gemini-3.5-flash-lite), TRANSLATE_DAILY_CAP (default 100/day per site; hourly cap is 30/site).
+# Optional vars: GEMINI_TRANSLATE_MODEL (default gemini-3.5-flash-lite), TRANSLATE_DAILY_CAP (default 100/day per site, 0 turns translation off; hourly cap is 30/site).
 
 [observability]
 enabled = true

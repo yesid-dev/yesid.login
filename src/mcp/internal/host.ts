@@ -5,7 +5,8 @@
 export { appJwt, checkGraphql, checkRest, forward, githubToken, isContentPath, watchBudget, withEditor, type GraphqlBody } from '../../relay/index.ts';
 export { connectionNoticeEmail, deliverMail, emailLanguage } from '../../mail/index.ts';
 export { eligible, findSite, siteConfig, validSlug, type ClientSite } from '../../sites/index.ts';
-export { claimCode, keyedDigest } from '../../auth/index.ts';
+export { claimBudget, clientIp, type Budget } from '../../budget/index.ts';
+export { keyedDigest } from '../../digest.ts';
 export { denied, json } from '../../responses.ts';
 export { homeHtml, LOGIN_HEADERS } from '../../pages/index.ts';
 export type { Env } from '../../env.ts';

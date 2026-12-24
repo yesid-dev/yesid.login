@@ -248,9 +248,9 @@ test('Telnyx payload matches v2 messages API with pure ASCII single-segment GSM-
       }
     }
   }
-  // Neither sms_code nor sms_budget holds raw phone numbers or IPs.
+  // Neither sms_code nor code_budget holds raw phone numbers or IPs.
   const codeRows = JSON.stringify(db.query('SELECT * FROM sms_code').all());
-  const budgetRows = JSON.stringify(db.query('SELECT * FROM sms_budget').all());
+  const budgetRows = JSON.stringify(db.query('SELECT * FROM code_budget').all());
   expect(codeRows).not.toContain('5145550123');
   expect(budgetRows).not.toContain('5145550123');
   expect(budgetRows).not.toContain('198.51.100');
@@ -311,7 +311,7 @@ test('SMS sign-in enforces 3 wrong tries, expiry, replacement, single use, repla
     .toBe('400 {"message":"Invalid or expired code"}');
 
   // 3 wrong tries lock out even the right code.
-  db.exec('DELETE FROM sms_budget');
+  db.exec('DELETE FROM code_budget');
   await call('/auth/sms/send', { json: { phone: MEMBER_PHONE }, ip: '198.51.100.3' });
   const lockedCode = lastSmsCode();
   const wrong = lockedCode === '999999' ? '888888' : '999999';
@@ -327,7 +327,7 @@ test('SMS sign-in enforces 3 wrong tries, expiry, replacement, single use, repla
   expect((await call('/auth/sms/sign-in', { json: { phone: MEMBER_PHONE, code: expiringCode }, ip: '198.51.100.4' })).status).toBe(400);
 
   // Per-phone check cap (10/hour) stops rotating IPs from grinding codes.
-  db.exec('DELETE FROM sms_budget');
+  db.exec('DELETE FROM code_budget');
   await call('/auth/sms/send', { json: { phone: MEMBER_PHONE }, ip: '198.51.100.5' });
   const grindCode = lastSmsCode();
   for (let i = 0; i < 10; i++) {

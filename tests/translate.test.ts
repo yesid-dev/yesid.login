@@ -20,6 +20,7 @@ const validPayload = {
 const makeEnv = (overrides: Partial<Env> = {}) => ({
   DB: d1,
   ASSETS: { fetch: () => new Response('asset') },
+  BETTER_AUTH_SECRET: 'fixture-secret',
   GEMINI_API_KEY: 'test-gemini-secret-key',
   ...overrides
 }) as unknown as Env;
@@ -96,7 +97,7 @@ test('fails closed with 503 when GEMINI_API_KEY is unset', async () => {
   expect(calls).toHaveLength(0);
 });
 
-test('forwards validated payload with server key, clamps output tokens, strips extra fields and records only site slug', async () => {
+test('forwards validated payload with server key, clamps output tokens and strips extra fields', async () => {
   const response = await postTranslate('/a/api/translate', {
     ...validPayload,
     tools: [{ googleSearch: {} }],
@@ -113,7 +114,6 @@ test('forwards validated payload with server key, clamps output tokens, strips e
   const forwarded = JSON.parse(String(calls[0]!.init?.body));
   expect(forwarded.tools).toBeUndefined();
   expect(forwarded.generationConfig).toEqual({ temperature: 0.3, maxOutputTokens: 16000, responseMimeType: 'application/json' });
-  expect(db.query('SELECT site_slug FROM translate_budget').all()).toEqual([{ site_slug: 'a' }]);
 
   // Even when generationConfig is omitted, maxOutputTokens is still enforced server-side.
   const minimal = await postTranslate('/a/api/translate', { contents: [{ parts: [{ text: 'Salut' }] }] });
@@ -147,7 +147,7 @@ test('rejects non-JSON, oversized, malformed or non-text payloads before touchin
   });
   expect((await handler(chunked, makeEnv(), ctx)).status).toBe(413);
   expect(calls).toHaveLength(0);
-  expect(db.query('SELECT count(*) AS n FROM translate_budget').get()).toEqual({ n: 0 });
+  expect(db.query('SELECT count(*) AS n FROM code_budget').get()).toEqual({ n: 0 });
 });
 
 test('enforces per-site daily cap atomically and stops upstream calls once reached', async () => {
@@ -157,6 +157,39 @@ test('enforces per-site daily cap atomically and stops upstream calls once reach
   const blocked = await postTranslate('/a/api/translate', validPayload, { env: limitedEnv });
   expect(blocked.status).toBe(429);
   expect(calls).toHaveLength(2);
+});
+
+test('a daily cap of 0 turns translation off for every Site', async () => {
+  expect((await postTranslate('/a/api/translate', validPayload, { env: makeEnv({ TRANSLATE_DAILY_CAP: '0' }) })).status).toBe(429);
+  expect(calls).toHaveLength(0);
+});
+
+test('an outage at Google costs the Site nothing, while refused payloads, its limit and lost replies count', async () => {
+  const limitedEnv = makeEnv({ TRANSLATE_DAILY_CAP: '4' });
+  const post = () => postTranslate('/a/api/translate', validPayload, { env: limitedEnv });
+  const answer = upstreamResponse, originalError = console.error;
+  console.error = () => {};
+  try {
+    for (const status of [503, 500, 502, 503, 400, 429]) { upstreamResponse = () => new Response('', { status }); expect((await post()).ok).toBe(false); }
+    upstreamResponse = () => { throw new Error('network down'); };
+    expect((await post()).status).toBe(502);
+  } finally { console.error = originalError; }
+  upstreamResponse = answer;
+  expect((await post()).status).toBe(200);
+  expect((await post()).status).toBe(429);
+});
+
+test('refunds follow the cap, and every call counts against the ceiling all Sites share', async () => {
+  const originalError = console.error;
+  console.error = () => {};
+  upstreamResponse = () => new Response('', { status: 503 });
+  try {
+    for (let attempt = 0; attempt < 70; attempt += 1) await postTranslate();
+  } finally { console.error = originalError; }
+  // 30 refunded in the hour, then the Site's own 30 an hour.
+  expect(calls).toHaveLength(60);
+  const keys = db.query('SELECT count(*) AS n FROM code_budget GROUP BY key ORDER BY n').all();
+  expect(keys).toEqual([{ n: 30 }, { n: 30 }, { n: 60 }]);
 });
 
 test('maps upstream errors safely without leaking upstream body or key', async () => {

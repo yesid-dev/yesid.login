@@ -1,3 +1,4 @@
+import { claimBudget, dailyCap } from '../../budget/index.ts';
 import type { Env } from '../../env.ts';
 import { PAGE_HEADERS } from '../../pages/index.ts';
 import { denied } from '../../responses.ts';
@@ -46,9 +47,19 @@ function resolveModel(env: Pick<Env, 'GEMINI_TRANSLATE_MODEL'>): string {
   return configured && MODEL_PATTERN.test(configured) ? configured : DEFAULT_TRANSLATE_MODEL;
 }
 
-function resolveDailyCap(env: Pick<Env, 'TRANSLATE_DAILY_CAP'>): number {
-  const raw = env.TRANSLATE_DAILY_CAP?.trim();
-  return raw !== undefined && /^\d+$/.test(raw) && Number(raw) > 0 ? Number(raw) : DEFAULT_SITE_DAILY_CAP;
+type TranslateEnv = Pick<Env, 'DB' | 'BETTER_AUTH_SECRET' | 'GEMINI_API_KEY' | 'GEMINI_TRANSLATE_MODEL' | 'TRANSLATE_DAILY_CAP'>;
+
+/**
+ * One translation from this Site's cap and one from the ceiling every Site shares, or undefined when either is spent.
+ * `refund` gives the Site its use back, as many times as its own cap allows. The shared use always counts, so calls on
+ * the key every Site shares stay bounded whatever fails.
+ */
+async function claimTranslation(env: TranslateEnv, slug: string): Promise<{ refund(): Promise<void> } | undefined> {
+  const day = dailyCap(env.TRANSLATE_DAILY_CAP, DEFAULT_SITE_DAILY_CAP), hour = Math.min(DEFAULT_SITE_HOURLY_CAP, day);
+  const site = await claimBudget(env, { name: 'translate-site', hour, day }, slug);
+  if (!site) return undefined;
+  if (!await claimBudget(env, { name: 'translate-global', day: Math.max(DEFAULT_GLOBAL_DAILY_CAP, day) }, 'everyone')) { await site.release(); return undefined; }
+  return { refund: async () => { if (await claimBudget(env, { name: 'translate-refund', hour, day }, slug)) await site.release(); } };
 }
 
 function parseTextParts(raw: unknown): TextPart[] | undefined {
@@ -140,23 +151,10 @@ async function readBoundedText(request: Request, maxBytes: number): Promise<stri
   return new TextDecoder().decode(merged);
 }
 
-/** One atomic D1 budget claim per site (hourly + daily) plus a global daily safety ceiling. */
-async function claimTranslateBudget(db: D1Database, slug: string, siteDailyCap: number): Promise<boolean> {
-  const siteHourlyCap = Math.min(DEFAULT_SITE_HOURLY_CAP, siteDailyCap);
-  const globalDailyCap = Math.max(DEFAULT_GLOBAL_DAILY_CAP, siteDailyCap);
-  const row = await db.prepare(`INSERT INTO translate_budget (site_slug, started_at)
-    SELECT ?1, unixepoch()
-    WHERE (SELECT count(*) FROM translate_budget WHERE site_slug = ?1 AND started_at > unixepoch() - 3600) < ?2
-      AND (SELECT count(*) FROM translate_budget WHERE site_slug = ?1 AND started_at > unixepoch() - 86400) < ?3
-      AND (SELECT count(*) FROM translate_budget WHERE started_at > unixepoch() - 86400) < ?4
-    RETURNING rowid`).bind(slug, siteHourlyCap, siteDailyCap, globalDailyCap).first<{ rowid: number }>();
-  return Boolean(row);
-}
-
 /** Relays a validated Sveltia editor Gemini translation call using the server-side API key. */
 export async function handleTranslate(
   request: Request,
-  env: Pick<Env, 'DB' | 'GEMINI_API_KEY' | 'GEMINI_TRANSLATE_MODEL' | 'TRANSLATE_DAILY_CAP'>,
+  env: TranslateEnv,
   site: { slug: string }
 ): Promise<Response> {
   if (!translateEnabled(env)) return denied('Translation is not enabled', 503);
@@ -176,8 +174,8 @@ export async function handleTranslate(
   const payload = parseGenerateContentPayload(parsed);
   if (!payload) return denied('Invalid translation request', 400);
 
-  const allowed = await claimTranslateBudget(env.DB, site.slug, resolveDailyCap(env));
-  if (!allowed) return denied('Translation rate limit reached. Try again later.', 429);
+  const claim = await claimTranslation(env, site.slug);
+  if (!claim) return denied('Translation rate limit reached. Try again later.', 429);
 
   const model = resolveModel(env);
   try {
@@ -196,6 +194,8 @@ export async function handleTranslate(
         headers: { ...PAGE_HEADERS, 'Content-Type': 'application/json; charset=utf-8' }
       });
     }
+    // An outage at Google is not the Site's use. A refused payload, Google's own limit and a lost reply all count.
+    if (upstream.status >= 500) await claim.refund();
     if (upstream.status === 429) return denied('Translation rate limit reached. Try again shortly.', 429);
     console.error('Gemini translation refused', upstream.status);
     return denied('Translation service unavailable', 502);
