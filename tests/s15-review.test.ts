@@ -223,6 +223,23 @@ test('a session dies with the membership of its site, even when another site row
   expect((await post('/auth/api/email-otp/send-verification-otp', { type: 'email-verification' }, headers)).status).toBe(401);
 });
 
+test('a database failure after a right code still takes the full floor', async () => {
+  await requestCode('member@example.test');
+  const code = lastCode(), original = console.error;
+  const failing = new Proxy(d1, { get: (target, property) => property !== 'prepare' ? Reflect.get(target, property)
+    : (sql: string) => { if (sql.includes('second_factor_due AS due')) throw Error('member@example.test'); return target.prepare(sql); } });
+  const entries: unknown[][] = []; console.error = (...args) => { entries.push(args); };
+  try {
+    const started = performance.now();
+    const response = await timedCall('/auth/api/sign-in/email-otp', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'member@example.test', otp: code })
+    }, env({ DB: failing }));
+    expect(response.status).toBe(502);
+    expect(performance.now() - started).toBeGreaterThanOrEqual(CODE_FLOOR_MS - 5);
+    expect(JSON.stringify(entries)).not.toContain('member@example.test');
+  } finally { console.error = original; }
+});
+
 test('account-scoped binding unlocks person-wide Account only, refuses every site and MCP route, and dies with the last site', async () => {
   db.exec("INSERT INTO site(slug,owner,repo,branch,label,installation_id) VALUES ('b','owner','b','main','B','fake'); INSERT INTO membership(site_slug,user_id,role) VALUES ('b','member','employee')");
   await requestCode('member@example.test');

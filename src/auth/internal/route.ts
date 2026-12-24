@@ -114,7 +114,12 @@ async function authApiRoute(request: Request, url: URL, env: Env, ctx: Execution
         return refused();
       }
     } else response = sameCodeFailure(await getAuth().handler(request));
-    return atLeast(started, await completeSignIn(env, ctx, response), codeFloorMs);
+    // Held to the floor even when the database fails after the check, so a quick error never tells a right guess.
+    const completed = await completeSignIn(env, ctx, response).catch(error => {
+      console.error('Sign-in completion failed', error instanceof Error ? error.name : 'unknown');
+      return denied('Service temporarily unavailable', 502);
+    });
+    return atLeast(started, completed, codeFloorMs);
   }
   return subPath === '/get-session' ? getAuth().handler(request) : denied('Not allowed', 403);
 }

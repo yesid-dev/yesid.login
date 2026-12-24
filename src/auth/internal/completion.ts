@@ -12,9 +12,9 @@ export function signedInReply(token: string): Response {
   return reply;
 }
 
-/** The session owes nothing more: its person's invitations count as accepted, and their Owners hear of it once. */
-export async function settleSession(env: Env, ctx: ExecutionContext, session: { id: string; userId: string }): Promise<void> {
-  await env.DB.prepare('UPDATE session SET second_factor_due = NULL WHERE id = ? AND second_factor_due IS NOT NULL').bind(session.id).run();
+/** The second step is passed, so the sign-in is complete: Owners hear once of the invitations it accepted. */
+export async function passSecondStep(env: Env, ctx: ExecutionContext, session: { id: string; userId: string }): Promise<void> {
+  await env.DB.prepare('UPDATE session SET second_factor_due = NULL WHERE id = ?').bind(session.id).run();
   ctx.waitUntil(confirmInvitations(env, session.userId));
 }
 
@@ -35,6 +35,7 @@ export async function completeSignIn(env: Env, ctx: ExecutionContext, reply: Res
     copy.headers.set(SECOND_STEP_HEADER, 'required');
     return copy;
   }
-  await settleSession(env, ctx, session);
+  if (session.due) await passSecondStep(env, ctx, session);
+  else ctx.waitUntil(confirmInvitations(env, session.userId));
   return reply;
 }

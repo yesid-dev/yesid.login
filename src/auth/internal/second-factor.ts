@@ -1,7 +1,7 @@
 import { symmetricDecrypt, symmetricEncrypt } from 'better-auth/crypto';
 import { keyedDigest } from '../../digest.ts';
 import { claimCodeCheck } from './code-requests.ts';
-import { settleSession } from './completion.ts';
+import { passSecondStep } from './completion.ts';
 import type { Env } from '../../env.ts';
 import { denied, json } from '../../responses.ts';
 import { matchStep, newRecoveryCodes, newTotpSecret, normalizeRecoveryCode, otpauthUri } from './totp.ts';
@@ -119,6 +119,6 @@ export async function secondStep(request: Request, env: Env, ctx: ExecutionConte
   const result = await checkSecondFactor(env.DB, env.BETTER_AUTH_SECRET, session.user.id, code);
   if (result === 'locked') return denied('Try later', 429);
   if (result !== 'ok') return denied('Invalid or expired code', 400);
-  await settleSession(env, ctx, { id: session.session.id, userId: session.user.id });
+  await passSecondStep(env, ctx, { id: session.session.id, userId: session.user.id });
   return json({ success: true });
 }
