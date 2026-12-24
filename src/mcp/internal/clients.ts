@@ -3,7 +3,7 @@
  * at most) and client ID metadata documents (an `https` client id whose JSON document is fetched, checked and cached for
  * an hour). Every app is a public client (`token_endpoint_auth_method` `none`) bound to PKCE.
  */
-import { readBounded } from './secrets.ts';
+import { readBounded } from './host.ts';
 import { isAllowedRedirectUri, isMetadataDocumentUrl, isOwnHost, isPublicDnsName, safeMetadataDocumentUrl } from './hosts.ts';
 
 const DAY = 24 * 60 * 60;

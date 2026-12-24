@@ -1,3 +1,7 @@
+import type { Env } from '../../env.ts';
+import { alertFailure } from '../../mail/index.ts';
+import type { RelaySite } from './content.ts';
+
 const GITHUB_API = 'https://api.github.com';
 const API_HEADERS = { 'User-Agent': 'yesid-login', 'X-GitHub-Api-Version': '2022-11-28' };
 /** Refresh five minutes before GitHub's one-hour expiry, so a token never dies mid-request. */
@@ -43,27 +47,34 @@ export async function appJwt(appId: string, pem: string, nowSeconds = Math.floor
   return `${header}.${payload}.${base64Url(signature)}`;
 }
 
-export interface GitHubAppConfig { appId: string; installationId: string; privateKey: string; repo: string }
+/** Where a GitHub request runs: the Site it is for, and the Worker's context for work that outlives the reply. */
+export interface SiteRun { env: Env; ctx: ExecutionContext; site: RelaySite }
+type Permissions = Readonly<Record<string, 'read' | 'write'>>;
+/** The Content file token: file contents and metadata, nothing else. */
+const CONTENT_PERMISSIONS: Permissions = { contents: 'write', metadata: 'read' };
+const MAX_CACHED_TOKENS = 200;
 const cache = new Map<string, { token: string; expiresAt: number }>();
 const inFlight = new Map<string, Promise<string>>();
 
-/** Each repository keeps its own token, so one Client's request can never reuse another's. */
-export const tokenCacheKey = ({ installationId, repo }: Pick<GitHubAppConfig, 'installationId' | 'repo'>) => `${installationId}:${repo}`;
+/** Each repository keeps its own token per set of permissions, so one Client's request can never reuse another's. */
+export const tokenCacheKey = ({ installationId, repo }: { installationId: string; repo: string }, permissions: Permissions = CONTENT_PERMISSIONS) =>
+  JSON.stringify([installationId, repo, permissions]);
 
-/** A token limited to one repository, to file contents and metadata, for about an hour. */
-export async function installationToken(config: GitHubAppConfig): Promise<string> {
-  const key = tokenCacheKey(config), cached = cache.get(key);
+/** A token limited to one repository and to exactly these permissions, for about an hour. */
+export async function installationToken({ env, site }: SiteRun, permissions: Permissions = CONTENT_PERMISSIONS): Promise<string> {
+  const key = tokenCacheKey({ installationId: site.installation_id, repo: site.repo }, permissions), cached = cache.get(key);
   if (cached && cached.expiresAt - REFRESH_MARGIN_MS > Date.now()) return cached.token;
   const pending = inFlight.get(key);
   if (pending) return pending;
   const request = (async () => {
-    const response = await fetch(`${GITHUB_API}/app/installations/${config.installationId}/access_tokens`, {
+    const response = await fetch(`${GITHUB_API}/app/installations/${site.installation_id}/access_tokens`, {
       method: 'POST',
-      headers: { ...API_HEADERS, Accept: 'application/vnd.github+json', Authorization: `Bearer ${await appJwt(config.appId, config.privateKey)}` },
-      body: JSON.stringify({ repositories: [config.repo], permissions: { contents: 'write', metadata: 'read' } })
+      headers: { ...API_HEADERS, Accept: 'application/vnd.github+json', Authorization: `Bearer ${await appJwt(env.GITHUB_APP_ID, env.GITHUB_APP_PRIVATE_KEY)}` },
+      body: JSON.stringify({ repositories: [site.repo], permissions })
     });
-    if (!response.ok) throw new Error(`GitHub refused an installation token: ${response.status}`);
+    if (!response.ok) { await response.body?.cancel(); throw new Error(`GitHub refused an installation token: ${response.status}`); }
     const { token, expires_at: expiresAt } = (await response.json()) as { token: string; expires_at: string };
+    if (cache.size >= MAX_CACHED_TOKENS) cache.delete(cache.keys().next().value!);
     cache.set(key, { token, expiresAt: Date.parse(expiresAt) });
     return token;
   })();
@@ -72,12 +83,24 @@ export async function installationToken(config: GitHubAppConfig): Promise<string
   finally { if (inFlight.get(key) === request) inFlight.delete(key); }
 }
 
-/** Sends a checked request to GitHub with the App's token, which the browser never sees. */
-export async function forward(path: string, init: RequestInit, token: string): Promise<Response> {
+/** Every Site shares one App installation, so one hourly budget: warn the Operator before Clients notice. */
+const RATE_FLOOR = 0.1;
+function watchRate(response: Response, { env, ctx }: SiteRun): void {
+  const limit = Number(response.headers.get('x-ratelimit-limit')), remaining = response.headers.get('x-ratelimit-remaining');
+  if (limit > 0 && remaining !== null && Number(remaining) < limit * RATE_FLOOR) ctx.waitUntil(alertFailure(env, 'github-rate'));
+}
+
+/**
+ * Sends a checked request to GitHub with the Site's own token, which the browser never sees, and watches the shared
+ * rate budget. Every GitHub request Login makes for a Site goes through here.
+ */
+export async function send(run: SiteRun, path: string, init: RequestInit, permissions: Permissions = CONTENT_PERMISSIONS): Promise<Response> {
   const headers = new Headers(init.headers);
   for (const [name, value] of Object.entries(API_HEADERS)) headers.set(name, value);
-  headers.set('Authorization', `Bearer ${token}`);
-  return fetch(`${GITHUB_API}${path}`, { ...init, headers });
+  headers.set('Authorization', `Bearer ${await installationToken(run, permissions)}`);
+  const response = await fetch(`${GITHUB_API}${path}`, { ...init, headers });
+  watchRate(response, run);
+  return response;
 }
 
 export const withPushPermission = (repository: Record<string, unknown>): Record<string, unknown> => ({

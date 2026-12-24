@@ -2,12 +2,11 @@
  * The HTTP surface: discovery documents, the OAuth endpoints apps call, the consent and Connections APIs the sign-in
  * app calls with a Member's bearer session, and the MCP endpoint of each Site.
  */
-import { claimBudget, clientIp, connectionNoticeEmail, deliverMail, denied, emailLanguage, findSite, homeHtml, json, keyedDigest, LOGIN_HEADERS, validSlug, type Budget, type Env } from './host.ts';
+import { claimBudget, clientIp, connectionNoticeEmail, deliverMail, denied, emailLanguage, findSite, homeHtml, json, keyedDigest, LOGIN_HEADERS, readBounded, siteRepository, validSlug, type Budget, type Env } from './host.ts';
 import { registerClient } from './clients.ts';
 import { authenticate, checkAuthorization, exchangeCode, issueCode, listConnections, readParams, refresh, responseUrl, revokeConnection, revokeToken, type AuthorizationRequest, type Granted } from './grants.ts';
 import { authorizationServerMetadata, PATHS, protectedResourceMetadata, resourceUri, SCOPE_READ, SCOPE_WRITE, wwwAuthenticate, type Scope } from './metadata.ts';
 import { CORS_HEADERS, notFound, rateLimited, rejectNonPost, serve, unauthorized } from './protocol.ts';
-import { readBounded } from './secrets.ts';
 import { endpoint } from './tools.ts';
 
 export interface SignedIn { id: string; email: string; siteSlug?: string | null }
@@ -144,7 +143,7 @@ async function mcp(request: Request, env: Env, ctx: ExecutionContext, origin: st
   }
   if (!await claimBudget(env, BUDGETS.call, auth.grantId)) return rateLimited();
   const claimWrite = async () => !!await claimBudget(env, BUDGETS.write, auth.grantId);
-  return serve(request, endpoint({ env, ctx, origin, site, userId: auth.userId, clientName: auth.clientName, clientHost: auth.clientHost, claimWrite }, auth.scopes, wwwAuthenticate(origin, slug, 'insufficient_scope')));
+  return serve(request, endpoint({ env, ctx, origin, site, repository: siteRepository(env, ctx, site), userId: auth.userId, clientName: auth.clientName, clientHost: auth.clientHost, claimWrite }, auth.scopes, wwwAuthenticate(origin, slug, 'insufficient_scope')));
 }
 
 export async function route(request: Request, url: URL, env: Env, ctx: ExecutionContext, resolveMember: ResolveMember): Promise<Response | undefined> {
