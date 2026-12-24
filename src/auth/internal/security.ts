@@ -53,7 +53,7 @@ export async function security(request: Request, env: Env, ctx: ExecutionContext
   }
   if (suffix === '/confirm') {
     if (request.method !== 'POST') return denied('Not allowed', 405);
-    if (!await claimCodeCheck(env.DB, env.BETTER_AUTH_SECRET, request)) return denied('Try later', 429);
+    if (!await claimCodeCheck(env, request)) return denied('Try later', 429);
     let code: unknown;
     try { code = (await request.json() as { code?: unknown } | null)?.code; } catch { return denied('Invalid request', 400); }
     if (typeof code !== 'string' || code.length > 32) return denied('Invalid or expired code', 400);

@@ -281,7 +281,6 @@ test('with Turnstile on, missing or failed token refuses all three routes withou
   }
   expect(verifyCalls).toHaveLength(0);
   expect(db.query('SELECT count(*) AS n FROM code_budget').get()).toEqual({ n: 0 });
-  expect(db.query('SELECT count(*) AS n FROM sms_budget').get()).toEqual({ n: 0 });
   expect(mail).toHaveLength(0);
   expect(smsSent).toHaveLength(0);
 
@@ -294,7 +293,6 @@ test('with Turnstile on, missing or failed token refuses all three routes withou
   }
   expect(verifyCalls).toHaveLength(3);
   expect(db.query('SELECT count(*) AS n FROM code_budget').get()).toEqual({ n: 0 });
-  expect(db.query('SELECT count(*) AS n FROM sms_budget').get()).toEqual({ n: 0 });
   expect(mail).toHaveLength(0);
   expect(smsSent).toHaveLength(0);
 
@@ -306,7 +304,6 @@ test('with Turnstile on, missing or failed token refuses all three routes withou
     expect(await res.json()).toEqual({ message: 'Verification failed' });
   }
   expect(db.query('SELECT count(*) AS n FROM code_budget').get()).toEqual({ n: 0 });
-  expect(db.query('SELECT count(*) AS n FROM sms_budget').get()).toEqual({ n: 0 });
 
   // Refusals are still held to the floor.
   const floorMs = 120;
@@ -393,7 +390,7 @@ test('with Turnstile off (or half configured), all three routes behave exactly a
     makeEnv({ TURNSTILE_SITE_KEY: TEST_SITE_KEY }),
     makeEnv({ TURNSTILE_SECRET_KEY: TEST_SECRET_KEY })
   ]) {
-    db.exec('DELETE FROM rateLimit; DELETE FROM code_budget; DELETE FROM sms_budget');
+    db.exec('DELETE FROM rateLimit; DELETE FROM code_budget');
     expect((await call('/auth/api/email-otp/send-verification-otp', { env, json: { email: MEMBER_EMAIL, type: 'sign-in' }, ip: '198.51.100.30' })).status).toBe(200);
     expect((await call('/auth/api/sign-in/email', { env, json: { email: MEMBER_EMAIL, password: MEMBER_PASSWORD }, ip: '198.51.100.30' })).status).toBe(200);
     expect((await call('/auth/sms/send', { env, json: { phone: MEMBER_PHONE }, ip: '198.51.100.30' })).status).toBe(200);

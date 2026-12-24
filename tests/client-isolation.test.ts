@@ -13,7 +13,7 @@ const ALLOWED = /@(?:yesid\.dev|resend\.dev|(?:[a-z0-9-]+\.)*example\.[a-z]{2,}|
     if (bytes.includes(0)) continue;
     let content: string;
     try { content = new TextDecoder('utf-8',{fatal:true}).decode(bytes); } catch { continue; }
-    for (const [address] of content.matchAll(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g)) {
+    for (const [address] of content.matchAll(/(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g)) {
       if (!ALLOWED.test(address)) violations.push(`${path}: ${address.replace(/^[^@]+/, '***')}`);
     }
   }

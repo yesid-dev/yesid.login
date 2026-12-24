@@ -4,7 +4,9 @@ import { setSessionCookie } from 'better-auth/cookies';
 import { symmetricDecrypt, symmetricEncrypt } from 'better-auth/crypto';
 import { z } from 'zod';
 import { alertFailure, deliverMail, emailLanguage, securityNoticeEmail, type EmailLanguage } from '../../mail/index.ts';
-import { atLeast, keyedDigest } from './code-requests.ts';
+import { claimBudget, clientIp, dailyCap, type Budget } from '../../budget/index.ts';
+import { keyedDigest } from '../../digest.ts';
+import { atLeast } from './code-requests.ts';
 import type { Env } from '../../env.ts';
 import { confirmInvitations, eligible } from '../../sites/index.ts';
 import { maskPhone, normalizePhone } from '../../phone.ts';
@@ -20,20 +22,17 @@ const MAX_CODE_ATTEMPTS = 3;
 /** Headroom under the 160-septet single-segment GSM-7 ceiling (aligned with Pauso). */
 const SMS_MAX_CHARS = 155;
 const CODE_TTL_MINUTES = Math.round(CODE_TTL_SECONDS / 60);
-const IP_SEND_BUDGET = { bucket: 'ip-send', hour: 5, day: 20 } as const;
-const PHONE_SEND_BUDGET = { bucket: 'phone-send', hour: 3, day: 5 } as const;
-const PHONE_VERIFY_BUDGET = { bucket: 'phone-verify', hour: 10, day: 30 } as const;
-const IP_VERIFY_BUDGET = { bucket: 'ip-verify', hour: 30, day: 100 } as const;
-const ENROLL_VERIFY_BUDGET = { bucket: 'enroll-verify', hour: 10, day: 30 } as const;
+const IP_SEND_BUDGET: Budget = { name: 'sms-ip-send', hour: 5, day: 20 };
+const PHONE_SEND_BUDGET: Budget = { name: 'sms-phone-send', hour: 3, day: 5 };
+const PHONE_VERIFY_BUDGET: Budget = { name: 'sms-phone-verify', hour: 10, day: 30 };
+const IP_VERIFY_BUDGET: Budget = { name: 'sms-ip-verify', hour: 30, day: 100 };
+const ENROLL_VERIFY_BUDGET: Budget = { name: 'sms-enroll-verify', hour: 10, day: 30 };
+/** Every message Login sends in a day, to anyone: the ceiling on what SMS can cost. */
+const spendBudget = (env: Pick<Env, 'SMS_DAILY_CAP'>): Budget => ({ name: 'sms-global-send', day: dailyCap(env.SMS_DAILY_CAP, DEFAULT_SMS_DAILY_CAP) });
 
 /** Fail-closed: SMS works only when explicitly turned on with both Telnyx settings present. */
 export const smsEnabled = (env: Pick<Env, 'SMS_SIGN_IN' | 'TELNYX_API_KEY' | 'TELNYX_FROM'>): boolean =>
   env.SMS_SIGN_IN === 'on' && Boolean(env.TELNYX_API_KEY?.trim()) && Boolean(env.TELNYX_FROM?.trim());
-
-function smsDailyCap(env: Pick<Env, 'SMS_DAILY_CAP'>): number {
-  const raw = env.SMS_DAILY_CAP?.trim();
-  return raw !== undefined && /^\d+$/.test(raw) ? Number(raw) : DEFAULT_SMS_DAILY_CAP;
-}
 
 /** Uniform 6-digit code from the CSPRNG, keeping leading zeros. */
 function randomCode(): string {
@@ -95,22 +94,6 @@ async function postTelnyx(env: Pick<Env, 'TELNYX_API_KEY' | 'TELNYX_FROM'>, to: 
     return { ok: false };
   }
 }
-
-/** One atomic D1 budget claim, keyed by an HMAC digest so no phone number or IP enters `sms_budget`. */
-async function claimSmsBudget(db: D1Database, secret: string, bucket: string, rawKey: string, limits: { hour?: number; day: number }): Promise<boolean> {
-  const key = await keyedDigest(secret, 'sms-budget:' + bucket, rawKey);
-  const statement = limits.hour === undefined
-    ? db.prepare(`INSERT INTO sms_budget (bucket, key, started_at) SELECT ?1, ?2, unixepoch()
-        WHERE (SELECT count(*) FROM sms_budget WHERE bucket = ?1 AND key = ?2 AND started_at > unixepoch() - 86400) < ?3
-        RETURNING rowid`).bind(bucket, key, limits.day)
-    : db.prepare(`INSERT INTO sms_budget (bucket, key, started_at) SELECT ?1, ?2, unixepoch()
-        WHERE (SELECT count(*) FROM sms_budget WHERE bucket = ?1 AND key = ?2 AND started_at > unixepoch() - 3600) < ?3
-          AND (SELECT count(*) FROM sms_budget WHERE bucket = ?1 AND key = ?2 AND started_at > unixepoch() - 86400) < ?4
-        RETURNING rowid`).bind(bucket, key, limits.hour, limits.day);
-  return !!await statement.first<{ rowid: number }>();
-}
-
-const clientIp = (request: Request): string => request.headers.get('cf-connecting-ip')?.trim() || 'unknown';
 
 async function readJsonObject(request: Request): Promise<Record<string, unknown> | undefined> {
   try {
@@ -205,8 +188,7 @@ async function sendSmsCode(request: Request, url: URL, env: Env, ctx: ExecutionC
   userId: string;
   phone: string;
 }): Promise<void> {
-  const globalClaimed = await claimSmsBudget(env.DB, env.BETTER_AUTH_SECRET, 'global-send', 'global', { day: smsDailyCap(env) });
-  if (!globalClaimed) {
+  if (!await claimBudget(env, spendBudget(env), 'everyone')) {
     ctx.waitUntil(alertFailure(env, 'sms-cap'));
     return;
   }
@@ -243,10 +225,10 @@ export async function smsSignInRoute(
     }
     const phone = normalizePhone(body?.phone);
     if (!phone) return atLeast(started, denied('Invalid phone number', 400), codeFloorMs);
-    if (!await claimSmsBudget(env.DB, env.BETTER_AUTH_SECRET, IP_SEND_BUDGET.bucket, clientIp(request), IP_SEND_BUDGET)) {
+    if (!await claimBudget(env, IP_SEND_BUDGET, clientIp(request))) {
       return atLeast(started, denied('Too many requests', 429), codeFloorMs);
     }
-    if (!await claimSmsBudget(env.DB, env.BETTER_AUTH_SECRET, PHONE_SEND_BUDGET.bucket, phone, PHONE_SEND_BUDGET)) {
+    if (!await claimBudget(env, PHONE_SEND_BUDGET, phone)) {
       return atLeast(started, json({ success: true }), codeFloorMs);
     }
     const person = await env.DB.prepare(`SELECT u.id FROM user u
@@ -262,10 +244,10 @@ export async function smsSignInRoute(
   const phone = normalizePhone(body?.phone);
   const code = typeof body?.code === 'string' ? body.code : '';
   if (!phone || !/^\d{6}$/.test(code)) return refused();
-  if (!await claimSmsBudget(env.DB, env.BETTER_AUTH_SECRET, IP_VERIFY_BUDGET.bucket, clientIp(request), IP_VERIFY_BUDGET)) {
+  if (!await claimBudget(env, IP_VERIFY_BUDGET, clientIp(request))) {
     return atLeast(started, denied('Too many requests', 429), codeFloorMs);
   }
-  if (!await claimSmsBudget(env.DB, env.BETTER_AUTH_SECRET, PHONE_VERIFY_BUDGET.bucket, phone, PHONE_VERIFY_BUDGET)) {
+  if (!await claimBudget(env, PHONE_VERIFY_BUDGET, phone)) {
     return refused();
   }
   try {
@@ -302,10 +284,10 @@ export async function securityPhone(request: Request, url: URL, env: Env, ctx: E
   if (suffix === '/phone') {
     const phone = normalizePhone(body?.phone);
     if (!phone) return denied('Invalid phone number', 400);
-    if (!await claimSmsBudget(env.DB, env.BETTER_AUTH_SECRET, IP_SEND_BUDGET.bucket, clientIp(request), IP_SEND_BUDGET)) {
+    if (!await claimBudget(env, IP_SEND_BUDGET, clientIp(request))) {
       return denied('Too many requests', 429);
     }
-    if (!await claimSmsBudget(env.DB, env.BETTER_AUTH_SECRET, PHONE_SEND_BUDGET.bucket, phone, PHONE_SEND_BUDGET)) {
+    if (!await claimBudget(env, PHONE_SEND_BUDGET, phone)) {
       return json({ success: true });
     }
     // Both outcomes finish in the background, so the reply's timing cannot say whether someone else uses the number.
@@ -322,7 +304,7 @@ export async function securityPhone(request: Request, url: URL, env: Env, ctx: E
   if (suffix === '/phone/confirm') {
     const code = typeof body?.code === 'string' ? body.code : '';
     if (!/^\d{6}$/.test(code)) return denied('Invalid or expired code', 400);
-    if (!await claimSmsBudget(env.DB, env.BETTER_AUTH_SECRET, ENROLL_VERIFY_BUDGET.bucket, member.id, ENROLL_VERIFY_BUDGET)) {
+    if (!await claimBudget(env, ENROLL_VERIFY_BUDGET, member.id)) {
       return denied('Invalid or expired code', 400);
     }
     const phone = await consumeEnrollCode(env.DB, env.BETTER_AUTH_SECRET, member.id, code);

@@ -21,7 +21,7 @@ This is the live sign-in service for [yesid.dev](https://yesid.dev) Client Sites
 | `/<slug>/` | Generated Editor page; `boot.js` checks session and membership before loading Sveltia |
 | `/<slug>/config.yml` | `cms/config.yml` from that Site's repository and branch, for Members only (60 s Worker cache; `boot.js` attaches the bearer) |
 | `/<slug>/api/v3/*`, `/<slug>/api/graphql` | Session and membership required before any GitHub call |
-| `/<slug>/api/translate` | Session and membership required; fail-closed Gemini proxy for Sveltia editor translation (`0016_translate_budget.sql`) |
+| `/<slug>/api/translate` | Session and membership required; fail-closed Gemini proxy for Sveltia editor translation |
 | `/<slug>/settings` | FR/EN/ES Site settings page (copyable Site MCP address and connected AI apps) for every Member role |
 | `/<slug>/people` | FR/EN/ES People page; data and actions gated by the bearer API |
 | `/<slug>/people/members`, `/<slug>/people/members/<id>` | Owner and IT membership management |
@@ -93,7 +93,7 @@ bunx wrangler dev --local --persist-to .wrangler/s13-local --env-file .dev.vars.
 
 `scripts/seed-local.ts` writes fake local data and an exclusive-create gitignored `.dev.vars.s13` with an invalid App key so local fixtures never send email or call GitHub. `.wrangler/s13-fixture/browser.json` holds the fake signed session entry for `login.session.example` on localhost. Generated Sveltia and font files are ignored and copied from exact installed packages.
 
-Runtime bindings: `ASSETS`, `DB`. Variables: `GITHUB_APP_ID`, `EMAIL_FROM`, `ALERT_EMAIL` (optional for SMS: `TELNYX_FROM` is pre-wired in production `wrangler.toml`; `SMS_SIGN_IN` and optional `SMS_DAILY_CAP`, default `50`, stay omitted so SMS stays fail-closed off until turned on; `TURNSTILE_SITE_KEY`, the public key of each environment's Turnstile widget, is in `wrangler.toml` and does nothing without its secret; optional for managed editor translation: `GEMINI_TRANSLATE_MODEL`, default `gemini-3.5-flash-lite`, and `TRANSLATE_DAILY_CAP`, default `100` per site per day with a fixed `30`/hour per-site cap and `500`/day global safety cap). Secrets (supplied by the Operator): `BETTER_AUTH_SECRET`, `GITHUB_APP_PRIVATE_KEY`, `RESEND_API_KEY` (optional for SMS: `TELNYX_API_KEY`; optional for Turnstile: `TURNSTILE_SECRET_KEY`; optional for managed editor translation: `GEMINI_API_KEY`, which must be a billing-enabled paid-tier key to match the privacy policy). Site owner, repository, branch, and installation ID live in D1.
+Runtime bindings: `ASSETS`, `DB`. Variables: `GITHUB_APP_ID`, `EMAIL_FROM`, `ALERT_EMAIL` (optional for SMS: `TELNYX_FROM` is pre-wired in production `wrangler.toml`; `SMS_SIGN_IN` and optional `SMS_DAILY_CAP`, default `50`, stay omitted so SMS stays fail-closed off until turned on; `TURNSTILE_SITE_KEY`, the public key of each environment's Turnstile widget, is in `wrangler.toml` and does nothing without its secret; optional for managed editor translation: `GEMINI_TRANSLATE_MODEL`, default `gemini-3.5-flash-lite`, and `TRANSLATE_DAILY_CAP`, default `100` per site per day (`0` turns translation off) with a fixed `30`/hour per-site cap and `500`/day global safety cap). Secrets (supplied by the Operator): `BETTER_AUTH_SECRET`, `GITHUB_APP_PRIVATE_KEY`, `RESEND_API_KEY` (optional for SMS: `TELNYX_API_KEY`; optional for Turnstile: `TURNSTILE_SECRET_KEY`; optional for managed editor translation: `GEMINI_API_KEY`, which must be a billing-enabled paid-tier key to match the privacy policy). Site owner, repository, branch, and installation ID live in D1.
 
 ```powershell
 bun run check
@@ -135,7 +135,7 @@ Per-Site bearer tokens live under `login.session.<slug>` (removing legacy `svelt
 - **Daily retention (`src/retention.ts`, `17 8 * * *`, 08:17 UTC)**: Runs one atomic D1 batch to:
   - Delete `edit_log` and `people_log` rows strictly older than 12 calendar months.
   - Delete expired `session` and `verification` rows (normalizing SQLite and ISO timestamps).
-  - Delete `email_change_budget`, `code_budget`, `sms_budget`, and `translate_budget` rows older than 1 day, and expired `sms_code` rows.
+  - Delete rate and spend budget rows (`src/budget/`) older than 1 day, and expired `sms_code` rows.
   - Delete `rateLimit` rows older than 23 hours.
   - Delete expired MCP codes, MCP tokens and grants revoked or expired (including Connections past 180 days) more than 7 days ago, and expired apps no grant names.
   - Delete retired `site` rows with no remaining `edit_log` or `people_log` references (trigger records the Retired slug).

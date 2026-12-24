@@ -1,4 +1,5 @@
 import { alertFailure } from './mail/index.ts';
+import { budgetRetentionStatements } from './budget/index.ts';
 import type { Env } from './env.ts';
 import { mcpRetentionStatements } from './mcp/index.ts';
 
@@ -18,11 +19,8 @@ function retentionStatements(db: D1Database, now: string) {
     db.prepare("DELETE FROM people_log WHERE julianday(created_at) < julianday(?, '-12 months')").bind(now),
     db.prepare('DELETE FROM session WHERE julianday(expiresAt) <= julianday(?)').bind(now),
     db.prepare('DELETE FROM verification WHERE julianday(expiresAt) <= julianday(?)').bind(now),
-    db.prepare("DELETE FROM email_change_budget WHERE started_at < unixepoch(?, '-1 day')").bind(now),
-    db.prepare("DELETE FROM code_budget WHERE started_at < unixepoch(?, '-1 day')").bind(now),
     db.prepare('DELETE FROM sms_code WHERE expires_at <= unixepoch(?)').bind(now),
-    db.prepare("DELETE FROM sms_budget WHERE started_at < unixepoch(?, '-1 day')").bind(now),
-    db.prepare("DELETE FROM translate_budget WHERE started_at < unixepoch(?, '-1 day')").bind(now),
+    ...budgetRetentionStatements(db, now),
     ipStatement(db, now),
     ...mcpRetentionStatements(db, now),
     // A retired site's row goes once no log refers to it; deleting it records the slug as retired for good.

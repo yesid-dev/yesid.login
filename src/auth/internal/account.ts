@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { claimBudget, type Budget } from '../../budget/index.ts';
 import { deliverMail, emailChangedEmail, emailLanguage } from '../../mail/index.ts';
 import type { createAuth } from './auth.ts';
 import type { Env } from '../../env.ts';
@@ -6,6 +7,8 @@ import { denied, json, sameCodeFailure } from '../../responses.ts';
 import { sessionSite } from '../../sites/index.ts';
 
 export const ACCOUNT_PATHS = ['/email-otp/request-email-change', '/email-otp/change-email'];
+/** Codes a signed-in person may ask for on Account, across both addresses. */
+const EMAIL_CHANGE_BUDGET: Budget = { name: 'email-change', hour: 5 };
 export interface VerifiedAccountMember { id: string; email: string; siteSlug: string }
 
 /** Better Auth owns verification and binds the code to the signed-in Member and destination. */
@@ -23,12 +26,7 @@ export async function account(request: Request, env: Env, ctx: ExecutionContext,
   try { body = await request.clone().json(); } catch { return denied('Invalid email', 400); }
   const pathname = new URL(request.url).pathname, current = pathname.endsWith('/send-verification-otp');
   if (!current && !z.object({ newEmail: z.email() }).safeParse(body).success) return denied('Invalid email', 400);
-  if (current || pathname.endsWith('/request-email-change')) {
-    const budget = await env.DB.prepare(`INSERT INTO email_change_budget (user_id,started_at)
-      SELECT ?,unixepoch() WHERE (SELECT count(*) FROM email_change_budget WHERE user_id = ? AND started_at > unixepoch()-3600) < 5 RETURNING id`)
-      .bind(member.id, member.id).first();
-    if (!budget) return denied('Try later', 429);
-  }
+  if ((current || pathname.endsWith('/request-email-change')) && !await claimBudget(env, EMAIL_CHANGE_BUDGET, member.id)) return denied('Try later', 429);
   if (current) request = new Request(request.url, { method: 'POST', headers: new Headers(request.headers), body: JSON.stringify({ email: member.email, type: 'email-verification' }) });
   const response = await auth.handler(request);
   if (current || pathname.endsWith('/request-email-change')) return response.ok ? json({ success: true }) : sameCodeFailure(response);

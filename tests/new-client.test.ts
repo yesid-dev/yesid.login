@@ -22,12 +22,14 @@ test('missing person fails explicitly; existing person needs no internal ID', as
   expect(db.query('SELECT user_id FROM membership').get()).toEqual({user_id:'existing'});
   db.close();
 });
-test('CLI rejects malformed and hostile input without SQL output', () => {
-  for (const [key,value] of [['slug','admin'],['owner',"x';--"],['repo','x/y'],['branch','a..b'],['branch','a.lock'],['installation','0'],['installation','1;DROP'],['person','a@b'],['person','x\n@example.test'],['role','employee'],['label','x\n-- SQL'],['repo','yesid.login'],['repo','yesid.dev'],['repo','Yesid.Design'],['repo','transit'],['repo','yesid-portfolio']]) {
+test('CLI rejects malformed and hostile input without SQL output', async () => {
+  // Started together: one after another, these processes alone can pass the test's time limit on a busy machine.
+  await Promise.all([['slug','admin'],['owner',"x';--"],['repo','x/y'],['branch','a..b'],['branch','a.lock'],['installation','0'],['installation','1;DROP'],['person','a@b'],['person','x\n@example.test'],['role','employee'],['label','x\n-- SQL'],['repo','yesid.login'],['repo','yesid.dev'],['repo','Yesid.Design'],['repo','transit'],['repo','yesid-portfolio']].map(async ([key,value]) => {
     const input = [...args]; input[input.indexOf(`--${key}`)+1] = value!;
-    const result = Bun.spawnSync([process.execPath,'scripts/new-client.ts',...input]);
-    expect(result.exitCode).not.toBe(0); expect(result.stdout.toString()).toBe(''); expect(result.stderr.toString()).toContain('new-client:');
-  }
+    const child = Bun.spawn([process.execPath,'scripts/new-client.ts',...input], { stdout: 'pipe', stderr: 'pipe' });
+    const [exitCode, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
+    expect(exitCode).not.toBe(0); expect(stdout).toBe(''); expect(stderr).toContain('new-client:');
+  }));
   expect(() => newClientSql(args.slice(2))).toThrow('Missing');
   expect(() => newClientSql([...args,'--role','it'])).toThrow();
   expect(() => newClientSql([...args,'--unknown','x'])).toThrow();

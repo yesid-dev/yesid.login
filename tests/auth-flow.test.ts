@@ -12,6 +12,7 @@ import { createTestDb } from './d1.ts';
 
 const site = { slug: 'a', owner: 'owner', repo: 'a', branch: 'main', label: 'Site A', installation_id: '1', contentFiles: [] } as ClientSite;
 
+const SECRET = 'fixture-only-secret-with-at-least-32-characters';
 let db: Database;
 let d1: D1Database;
 let env: Env;
@@ -23,7 +24,7 @@ const originalFetch = globalThis.fetch;
 const auth = () => createAuth({
   database: db,
   origin: 'https://login.test',
-  secret: 'fixture-only-secret-with-at-least-32-characters',
+  secret: SECRET,
   sendCode: (email, value, type) => { code = value; recipient = email; codeType = type; }
 });
 const post = async (path: string, body: unknown) => sameCodeFailure(await auth().handler(new Request(`https://login.test/auth/api${path}`, {
@@ -37,7 +38,7 @@ const manage = (method: string, suffix: string, body?: unknown) => people(new Re
 
 beforeEach(() => {
   ({ db, d1 } = createTestDb());
-  env = { DB: d1, EMAIL_FROM: 'test@example.test', RESEND_API_KEY: 'fixture-only' } as Env;
+  env = { DB: d1, BETTER_AUTH_SECRET: SECRET, EMAIL_FROM: 'test@example.test', RESEND_API_KEY: 'fixture-only' } as Env;
   db.exec(`INSERT INTO site (slug,owner,repo,branch,label,installation_id) VALUES ('a','owner','a','main','Site A','1')`);
   globalThis.fetch = (async () => Response.json({ id: 'sent' })) as unknown as typeof fetch;
   db.exec(exampleSiteSql);
@@ -55,7 +56,7 @@ test('wrong codes read the same for real and unknown addresses, however many are
     expect((await requestCode(email)).status).toBe(200);
     replies[email] = [];
     for (let attempt = 0; attempt < 5; attempt += 1) {
-      db.exec('DELETE FROM rateLimit; DELETE FROM email_change_budget');
+      db.exec('DELETE FROM rateLimit; DELETE FROM code_budget');
       const response = await signIn(email, '000000');
       replies[email].push(`${response.status} ${await response.text()}`);
     }
@@ -69,7 +70,7 @@ test('the attempt limit still holds behind the identical reply', async () => {
   await requestCode('real@example.test');
   const right = code;
   for (let attempt = 0; attempt < 3; attempt += 1) await signIn('real@example.test', right === '000000' ? '111111' : '000000');
-  db.exec('DELETE FROM rateLimit; DELETE FROM email_change_budget');
+  db.exec('DELETE FROM rateLimit; DELETE FROM code_budget');
   expect((await signIn('real@example.test', right)).status).toBe(400);
 });
 
@@ -119,7 +120,7 @@ test('every address the People page accepts can receive a sign-in code', async (
   }
   for (const email of ['plain@example.test', 'first.last+tag@sub.example.test']) {
     expect((await manage('POST', '/people/members', { email })).status).toBe(200);
-    db.exec('DELETE FROM rateLimit; DELETE FROM email_change_budget');
+    db.exec('DELETE FROM rateLimit; DELETE FROM code_budget');
     expect((await requestCode(email)).status).toBe(200);
   }
 });
@@ -171,14 +172,14 @@ test('real Better Auth account replies hide occupied addresses and invalid code 
   await manage('POST', '/people/members', { email: 'occupied@example.test' });
   const replies = [];
   for (const email of ['available@example.test', 'occupied@example.test']) {
-    db.exec('DELETE FROM rateLimit; DELETE FROM email_change_budget');
+    db.exec('DELETE FROM rateLimit; DELETE FROM code_budget');
     replies.push(await (await accountPost(token, 'request-email-change', email)).text());
   }
   expect(replies[0]).toBe(replies[1]);
   const failures = [];
   for (const email of ['available@example.test', 'occupied@example.test']) {
     const attempts = [];
-    for (let i = 0; i < 5; i++) { db.exec('DELETE FROM rateLimit; DELETE FROM email_change_budget'); const response = await accountPost(token, 'change-email', email, 'wrong'); attempts.push([response.status, await response.text()]); }
+    for (let i = 0; i < 5; i++) { db.exec('DELETE FROM rateLimit; DELETE FROM code_budget'); const response = await accountPost(token, 'change-email', email, 'wrong'); attempts.push([response.status, await response.text()]); }
     failures.push(attempts);
   }
   expect(failures[0]).toEqual(failures[1]);
@@ -192,7 +193,7 @@ test('email change codes expire and cannot be used after three wrong attempts', 
   const valid = code;
   for (let attempt = 0; attempt < 3; attempt++) expect((await accountPost(token, 'change-email', 'limited@example.test', 'wrong')).status).toBe(400);
   expect((await accountPost(token, 'change-email', 'limited@example.test', valid)).status).toBe(400);
-  db.exec('DELETE FROM rateLimit; DELETE FROM email_change_budget');
+  db.exec('DELETE FROM rateLimit; DELETE FROM code_budget');
   await accountPost(token, 'request-email-change', 'expired@example.test');
   const expired = code;
   db.exec("UPDATE verification SET expiresAt = '2000-01-01T00:00:00.000Z' WHERE identifier LIKE 'change-email%'");
@@ -250,7 +251,7 @@ test('current-address proof is mandatory and per-account budget survives changin
   }
   db.exec('DELETE FROM rateLimit');
   expect((await rawAccountPost(token, 'send-verification-otp', 'other@example.test')).status).toBe(429);
-  db.exec('UPDATE email_change_budget SET started_at=unixepoch()-3601');
+  db.exec('UPDATE code_budget SET started_at=unixepoch()-3601');
   expect((await rawAccountPost(token, 'send-verification-otp', 'other@example.test')).status).toBe(200);
 });
 

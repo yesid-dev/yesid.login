@@ -2,7 +2,7 @@
  * The HTTP surface: discovery documents, the OAuth endpoints apps call, the consent and Connections APIs the sign-in
  * app calls with a Member's bearer session, and the MCP endpoint of each Site.
  */
-import { claimCode, connectionNoticeEmail, deliverMail, denied, emailLanguage, findSite, homeHtml, json, keyedDigest, LOGIN_HEADERS, validSlug, type Env } from './host.ts';
+import { claimBudget, clientIp, connectionNoticeEmail, deliverMail, denied, emailLanguage, findSite, homeHtml, json, keyedDigest, LOGIN_HEADERS, validSlug, type Budget, type Env } from './host.ts';
 import { registerClient } from './clients.ts';
 import { authenticate, checkAuthorization, exchangeCode, issueCode, listConnections, readParams, refresh, responseUrl, revokeConnection, revokeToken, type AuthorizationRequest, type Granted } from './grants.ts';
 import { authorizationServerMetadata, PATHS, protectedResourceMetadata, resourceUri, SCOPE_READ, SCOPE_WRITE, wwwAuthenticate, type Scope } from './metadata.ts';
@@ -15,19 +15,18 @@ export type ResolveMember = () => Promise<SignedIn | undefined>;
 
 /** Per IP: app registrations, token and revocation requests, failed bearer checks. Per grant: tool calls and saves. Per Member: consent checks. */
 const BUDGETS = {
-  register: { domain: 'mcp-register', hour: 10, day: 30 },
-  token: { domain: 'mcp-token', hour: 120, day: 1000 },
-  authFail: { domain: 'mcp-auth-fail', hour: 60, day: 300 },
-  call: { domain: 'mcp-call', hour: 600, day: 3000 },
-  write: { domain: 'mcp-write', hour: 60, day: 200 },
-  consent: { domain: 'mcp-consent', hour: 60, day: 200 }
-} as const;
+  register: { name: 'mcp-register', hour: 10, day: 30 },
+  token: { name: 'mcp-token', hour: 120, day: 1000 },
+  authFail: { name: 'mcp-auth-fail', hour: 60, day: 300 },
+  call: { name: 'mcp-call', hour: 600, day: 3000 },
+  write: { name: 'mcp-write', hour: 60, day: 200 },
+  consent: { name: 'mcp-consent', hour: 60, day: 200 }
+} as const satisfies Record<string, Budget>;
 const MAX_FORM_BYTES = 16 * 1024;
 const CONSENT_PATHS = ['/oauth/authorize/request', '/oauth/authorize/decision'];
 const CONNECTION = /^\/auth\/connections\/([0-9a-f-]{36})$/;
 
 const epoch = () => Math.floor(Date.now() / 1000);
-const clientIp = (request: Request) => request.headers.get('cf-connecting-ip') ?? 'unknown';
 const oauthJson = (body: unknown, status = 200, extra: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', Pragma: 'no-cache', ...CORS_HEADERS, ...extra } });
 const oauthError = (error: string, description: string, status = 400) => oauthJson({ error, error_description: description }, status);
@@ -49,7 +48,7 @@ async function noticeConnection(env: Env, ctx: ExecutionContext, granted: Grante
 }
 
 async function tokenEndpoint(request: Request, env: Env, ctx: ExecutionContext, origin: string): Promise<Response> {
-  if (!await claimCode(env.DB, env.BETTER_AUTH_SECRET, clientIp(request), BUDGETS.token)) return oauthError('temporarily_unavailable', 'rate limit exceeded', 429);
+  if (!await claimBudget(env, BUDGETS.token, clientIp(request))) return oauthError('temporarily_unavailable', 'rate limit exceeded', 429);
   const params = await readForm(request);
   if (params === 'too-large') return oauthError('invalid_request', 'request body too large', 413);
   if (!params) return oauthError('invalid_request', 'duplicate parameters are not allowed');
@@ -62,7 +61,7 @@ async function tokenEndpoint(request: Request, env: Env, ctx: ExecutionContext, 
 }
 
 async function registerEndpoint(request: Request, env: Env): Promise<Response> {
-  if (!await claimCode(env.DB, env.BETTER_AUTH_SECRET, clientIp(request), BUDGETS.register)) return oauthError('temporarily_unavailable', 'rate limit exceeded', 429);
+  if (!await claimBudget(env, BUDGETS.register, clientIp(request))) return oauthError('temporarily_unavailable', 'rate limit exceeded', 429);
   const raw = await readBounded(request, MAX_FORM_BYTES);
   if (raw === null) return oauthError('invalid_client_metadata', 'request body too large', 413);
   let metadata: unknown;
@@ -72,7 +71,7 @@ async function registerEndpoint(request: Request, env: Env): Promise<Response> {
 }
 
 async function revokeEndpoint(request: Request, env: Env): Promise<Response> {
-  if (!await claimCode(env.DB, env.BETTER_AUTH_SECRET, clientIp(request), BUDGETS.token)) return oauthError('temporarily_unavailable', 'rate limit exceeded', 429);
+  if (!await claimBudget(env, BUDGETS.token, clientIp(request))) return oauthError('temporarily_unavailable', 'rate limit exceeded', 429);
   const params = await readForm(request);
   if (params === 'too-large') return oauthError('invalid_request', 'request body too large', 413);
   if (!params || !await revokeToken(env.DB, env.BETTER_AUTH_SECRET, params, epoch())) return oauthError('invalid_request', 'token is required');
@@ -95,7 +94,7 @@ async function consent(request: Request, env: Env, origin: string, path: string,
   const member = await resolveMember();
   if (!member) return denied('Sign in required', 401);
   if (!member.siteSlug || !validSlug(member.siteSlug)) return denied('Not allowed', 403);
-  if (!await claimCode(env.DB, env.BETTER_AUTH_SECRET, member.id, BUDGETS.consent)) return denied('Try later', 429);
+  if (!await claimBudget(env, BUDGETS.consent, member.id)) return denied('Try later', 429);
   const raw = await readBounded(request, MAX_FORM_BYTES);
   let body: { query?: unknown; decision?: unknown; write?: unknown; review?: unknown } | null = null;
   try { body = raw === null ? null : JSON.parse(raw); } catch { /* refused below */ }
@@ -140,11 +139,11 @@ async function mcp(request: Request, env: Env, ctx: ExecutionContext, origin: st
   const auth = await authenticate(env.DB, env.BETTER_AUTH_SECRET, request.headers.get('Authorization'), resourceUri(origin, slug), epoch());
   if (typeof auth === 'string') {
     // Only failures spend this budget, so a flood of bad tokens never slows a valid one.
-    if (!await claimCode(env.DB, env.BETTER_AUTH_SECRET, clientIp(request), BUDGETS.authFail)) return rateLimited();
+    if (!await claimBudget(env, BUDGETS.authFail, clientIp(request))) return rateLimited();
     return unauthorized(wwwAuthenticate(origin, slug, auth === 'invalid' ? 'invalid_token' : undefined));
   }
-  if (!await claimCode(env.DB, env.BETTER_AUTH_SECRET, auth.grantId, BUDGETS.call)) return rateLimited();
-  const claimWrite = async () => !!await claimCode(env.DB, env.BETTER_AUTH_SECRET, auth.grantId, BUDGETS.write);
+  if (!await claimBudget(env, BUDGETS.call, auth.grantId)) return rateLimited();
+  const claimWrite = async () => !!await claimBudget(env, BUDGETS.write, auth.grantId);
   return serve(request, endpoint({ env, ctx, origin, site, userId: auth.userId, clientName: auth.clientName, clientHost: auth.clientHost, claimWrite }, auth.scopes, wwwAuthenticate(origin, slug, 'insufficient_scope')));
 }
 
