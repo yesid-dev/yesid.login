@@ -134,6 +134,24 @@ test('no Site configuration can turn a closed option on, however it is written',
     expect(branded.collections).toEqual([{ name: 'assistant', editor: { preview: false }, media_libraries: {}, fields: [{ name: 'seo', widget: 'seo', title: { length: [1, 60] } }, { name: 'team', widget: 'object', default: { assistant: 'Ana', use_ai: 'yes' } }] }]);
     expect(branded.fieldsets).toEqual({ assistant: [{ name: 'a' }] });
   }
+  // Anchors and merge keys are followed first, as Sveltia does, so none of them hides an option.
+  const hidden = parse(brandSiteConfig(`x-ed: &ed { assistant: true, preview: false }
+x-root: &root { service_worker: sw.js, ai_providers: [] }
+<<: *root
+media_library: { name: image_creation }
+collections:
+  - name: a
+    editor: *ed
+    media_libraries: { <<: { image_creation: true } }
+    fields: [{ name: t, default: &ai { use_ai: true }, title: *ai }]
+  - name: b
+    editor: { <<: *ed }
+`), { merge: true });
+  expect(Object.keys(hidden)).not.toContain('service_worker'); expect(Object.keys(hidden)).not.toContain('ai_providers'); expect(Object.keys(hidden)).not.toContain('media_library');
+  expect(hidden.collections).toEqual([{ name: 'a', editor: { preview: false }, media_libraries: {}, fields: [{ name: 't', default: {}, title: {} }] }, { name: 'b', editor: { preview: false } }]);
+  // What is not a configuration goes through untouched; one that cannot be closed is not served at all.
+  for (const raw of ['- a list', 'a: [unclosed', '']) expect(brandSiteConfig(raw)).toBe(raw);
+  expect(() => brandSiteConfig('a: &a [*a]')).toThrow();
 });
 test('GitHub config failures produce a clear 502', async () => {
   db.exec("INSERT INTO membership (site_slug,user_id,role) VALUES ('b','a-user','it')");

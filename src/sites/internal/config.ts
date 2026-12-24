@@ -1,4 +1,4 @@
-import { isMap, isPair, isScalar, parseDocument, visit, type Document } from 'yaml';
+import { parse, stringify } from 'yaml';
 import type { Env } from '../../env.ts';
 import type { ClientSite } from './sites.ts';
 import { siteRepository, Unavailable } from '../../relay/index.ts';
@@ -7,40 +7,40 @@ import { denied } from '../../responses.ts';
 const BRAND_TITLE = 'yesid.dev';
 const BRAND_LOGO = { src: '/login/favicon-dark.svg', show_in_header: true } as const;
 
-const keyOf = (node: unknown): string => isPair(node) && isScalar(node.key) ? String(node.key.value) : '';
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
 /**
- * Turns off what no Site can turn on. The AI options would send content to a provider for more than the translation the
- * privacy policy describes, and a service worker would keep signed-in pages. A collection or a field can repeat some of
- * them, so every place Sveltia reads them is closed; a field's own default values are content and stay as written.
+ * Turns off what no Site can turn on, wherever a collection or a field repeats it. The AI options would send content to
+ * a provider for more than the translation the privacy policy describes. A field's own default values are content, and
+ * stay as written.
  */
-function closeOptions(doc: Document.Parsed): void {
-  for (const option of ['ai_providers', 'service_worker']) doc.delete(option);
-  visit(doc, { Pair(_, pair, path) {
-    const key = keyOf(pair), owner = keyOf(path.at(-2));
-    if (key === 'default') return visit.SKIP;
-    return key === 'use_ai' || (key === 'assistant' && owner === 'editor') || (key === 'image_creation' && owner === 'media_libraries') ? visit.REMOVE : undefined;
-  } });
-  // These two are on unless a configuration says otherwise.
-  for (const [section, option] of [['editor', 'assistant'], ['media_libraries', 'image_creation']] as const) {
-    if (!isMap(doc.get(section, true))) doc.delete(section);
-    doc.setIn([section, option], false);
+function closeOptions(value: unknown, owner = ''): void {
+  if (Array.isArray(value)) { for (const item of value) closeOptions(item); return; }
+  if (!isRecord(value)) return;
+  for (const [key, child] of Object.entries(value)) {
+    const closed = key === 'use_ai' || (key === 'assistant' && owner === 'editor') || (key === 'image_creation' && owner === 'media_libraries')
+      || (key === 'media_library' && isRecord(child) && child.name === 'image_creation');
+    if (closed) delete value[key]; else if (key !== 'default') closeOptions(child, key);
   }
 }
 
-/** What every Site's Editor shares: yesid.dev's name and logo, and only the features Login stands behind. */
+/**
+ * What every Site's Editor shares: yesid.dev's name and logo, and only the features Login stands behind. It works on the
+ * configuration as Sveltia resolves it, with its anchors and merges followed. One that is not a configuration at all
+ * goes through as it is, for Sveltia to explain.
+ */
 export function brandSiteConfig(raw: string, siteLabel?: string): string {
-  try {
-    const doc = parseDocument(raw);
-    if (doc.errors.length || !isMap(doc.contents)) return raw;
-    const label = siteLabel?.trim();
-    doc.set('app_title', label ? `${label} | ${BRAND_TITLE}` : BRAND_TITLE);
-    doc.set('logo', BRAND_LOGO);
-    doc.delete('logo_url');
-    closeOptions(doc);
-    return String(doc);
-  } catch {
-    return raw;
-  }
+  let config: unknown;
+  try { config = parse(raw, { merge: true, maxAliasCount: -1 }); } catch { return raw; }
+  if (!isRecord(config)) return raw;
+  closeOptions(config);
+  // A service worker would keep signed-in pages in the browser. The last two are on unless a configuration says otherwise.
+  const { ai_providers: _providers, service_worker: _worker, logo_url: _logo, editor, media_libraries: media, ...rest } = config, label = siteLabel?.trim();
+  return stringify({
+    ...rest, app_title: label ? `${label} | ${BRAND_TITLE}` : BRAND_TITLE, logo: BRAND_LOGO,
+    editor: { ...(isRecord(editor) ? editor : {}), assistant: false },
+    media_libraries: { ...(isRecord(media) ? media : {}), image_creation: false }
+  }, { lineWidth: 0 });
 }
 
 /** The shared copy stays inside this Worker. What leaves it is for one signed-in member only. */
