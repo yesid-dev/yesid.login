@@ -124,6 +124,16 @@ test('config injects yesid.dev branding while keeping site settings intact', asy
   expect(parsed.backend).toEqual({ name: 'github', repo: 'owner/a' });
   expect(parsed.collections).toEqual([{ name: 'pages' }]);
 });
+test('no Site configuration can turn a closed option on, however it is written', async () => {
+  const { parse } = await import('yaml');
+  const { brandSiteConfig } = await import('../src/sites/internal/config.ts');
+  for (const written of ['', 'editor:', 'editor: false', 'editor: []', 'editor: { assistant: { instructions: x } }', 'media_libraries: false', 'media_libraries: { default: { config: { max_file_size: 5 } }, image_creation: true }']) {
+    const branded = parse(brandSiteConfig(`backend: { name: github }\nai_providers: [{ name: x }]\nservice_worker: sw.js\n${written}\ncollections:\n  - name: assistant\n    editor: { assistant: true, preview: false }\n    fields: [{ name: seo, widget: seo, title: { use_ai: true, length: [1, 60] } }]\n`, 'Site A'));
+    expect([written, branded.app_title, branded.editor.assistant, branded.media_libraries.image_creation, branded.ai_providers, branded.service_worker]).toEqual([written, 'Site A | yesid.dev', false, false, undefined, undefined]);
+    // Everything else a Site says stays.
+    expect(branded.collections).toEqual([{ name: 'assistant', editor: { preview: false }, fields: [{ name: 'seo', widget: 'seo', title: { length: [1, 60] } }] }]);
+  }
+});
 test('GitHub config failures produce a clear 502', async () => {
   db.exec("INSERT INTO membership (site_slug,user_id,role) VALUES ('b','a-user','it')");
   await request('/a/config.yml');

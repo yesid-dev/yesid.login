@@ -2,7 +2,7 @@ import { signInAddress } from '../session.ts';
 import type { Locale } from '../copy.ts';
 import type { Store } from '../step.ts';
 import type { EditorWords } from './copy.ts';
-import { chooseTheme, ENTRY_HASH, keepInTab, nameSveltia, themeChosen, updateSettings } from './sveltia.ts';
+import { chooseTheme, closeRevisions, ENTRY_HASH, keepInTab, nameSveltia, themeChosen, updateSettings } from './sveltia.ts';
 
 type Theme = 'dark' | 'light';
 const isTheme = (value: unknown): value is Theme => value === 'dark' || value === 'light';
@@ -102,7 +102,7 @@ export function createDock({ slug, lang, words, siteLabel, managesPeople, storag
   new MutationObserver(records => {
     if (scheduled || !records.some(record => [...record.addedNodes].some(node => node.nodeType === 1))) return;
     scheduled = true;
-    requestAnimationFrame(() => { scheduled = false; rebrand(); });
+    requestAnimationFrame(() => { scheduled = false; rebrand(); closeRevisions(); });
   }).observe(document.body, { childList: true, subtree: true });
 
   return { show() { ready = true; place(); } };

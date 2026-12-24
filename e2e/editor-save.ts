@@ -21,6 +21,7 @@ INSERT INTO user(id,name,email,emailVerified,createdAt,updatedAt) VALUES ('saves
 INSERT INTO membership(site_slug,user_id,role) VALUES ('saves','saves-owner','owner'); DELETE FROM rateLimit;`);
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'en-US' });
   const problems: string[] = [], refused: string[] = [];
+  const until = async (done: () => Promise<boolean>) => { for (let tries = 0; tries < 100 && !await done(); tries += 1) await new Promise(resolve => setTimeout(resolve, 100)); };
   try {
     const page = await context.newPage();
     page.on('console', message => { if (message.type() === 'error' && /Content Security Policy/i.test(message.text())) problems.push(message.text()); });
@@ -45,14 +46,16 @@ INSERT INTO membership(site_slug,user_id,role) VALUES ('saves','saves-owner','ow
     check('Editor: the AI Assistant stays off', await page.getByRole('radio', { name: 'AI Assistant' }).count() === 0 && await page.getByRole('radio', { name: 'History' }).count() === 1);
 
     await page.getByRole('button', { name: /^Translate from/ }).last().click();
-    await page.waitForFunction(input => (input as HTMLInputElement).value === 'Hello (translated)', await title.elementHandle());
-    check('Editor: Translate goes through this Worker', true);
+    await until(async () => await title.inputValue() === 'Hello (translated)');
+    check('Editor: Translate goes through this Worker', await title.inputValue() === 'Hello (translated)');
 
     const saved = page.waitForResponse(response => response.url() === `${origin}/saves/api/graphql` && (response.request().postData() ?? '').includes('createCommitOnBranch'));
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     const reply = await (await saved).json() as { data?: { createCommitOnBranch?: { commit?: { oid?: string } } } };
     const oid = reply.data?.createCommitOnBranch?.commit?.oid ?? 'none';
-    const log = await sql("SELECT editor_id, paths, commit_oid FROM edit_log WHERE site_slug='saves'");
+    // The Worker answers first and writes its log after.
+    let log = '';
+    await until(async () => (log = await sql("SELECT editor_id, paths, commit_oid FROM edit_log WHERE site_slug='saves'")).includes(oid));
     check('Editor: a save is one commit, logged to its Member', log.includes(oid) && log.includes('saves-owner') && log.includes('home.fr.json') && log.split('commit_oid').length === 2, log);
     // The Editor goes back to the list by itself once a save is done.
     await page.waitForURL(url => url.hash === '#/collections/pages');
@@ -62,6 +65,8 @@ INSERT INTO membership(site_slug,user_id,role) VALUES ('saves','saves-owner','ow
     const entries = page.locator('.commits [role="listitem"]');
     await entries.nth(1).waitFor();
     check('Editor: History lists the save and what came before', await entries.count() === 2);
+    await until(async () => await page.locator('.commits [aria-haspopup]').count() === 0);
+    check('Editor: a History entry is text, not a button to a closed version', await entries.getByRole('button').count() === 0 && await entries.getByRole('group').count() === 2);
     await page.screenshot({ path: resolve(shots, 'editor-save-1280.png') });
     check('Editor: no service worker keeps signed-in pages', await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length) === 0);
     check('Editor: the relay refused nothing the Editor asked', refused.length === 0, refused.join(' | '));
@@ -71,6 +76,6 @@ INSERT INTO membership(site_slug,user_id,role) VALUES ('saves','saves-owner','ow
     throw refused.length ? new Error(`The relay refused ${refused.join(' | ')}`, { cause: error }) : error;
   } finally {
     await context.close();
-    await sql("DELETE FROM session WHERE userId='saves-owner'; DELETE FROM membership WHERE user_id='saves-owner'; DELETE FROM edit_log WHERE site_slug='saves'; DELETE FROM user WHERE id='saves-owner'; DELETE FROM site WHERE slug='saves';");
+    await sql("DELETE FROM session WHERE userId='saves-owner'; DELETE FROM membership WHERE user_id='saves-owner'; DELETE FROM edit_log WHERE site_slug='saves'; DELETE FROM code_budget; DELETE FROM user WHERE id='saves-owner'; DELETE FROM site WHERE slug='saves';");
   }
 }

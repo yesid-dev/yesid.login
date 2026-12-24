@@ -94,9 +94,24 @@ export const keepInTab = (link: HTMLAnchorElement): void => link.addEventListene
 
 /** History also asks for each commit's body and co-authors, which the relay keeps closed: ask for the rest, and show an empty body. */
 const HISTORY_EXTRAS = / messageBody(?= author )| authors\(first: \d+\) \{ nodes \{ email avatarUrl user \{ login \} \} \}/g;
+function allowedHistory(body: unknown): string | undefined {
+  if (typeof body !== 'string' || !body.includes('messageBody')) return undefined;
+  const request = JSON.parse(body) as { query: string }, query = request.query.replace(HISTORY_EXTRAS, '');
+  return query === request.query ? undefined : JSON.stringify({ ...request, query });
+}
 const withEmptyBodies = async (response: Response): Promise<Response> => new Response(
-  (await response.text()).replaceAll('"messageHeadline":', '"messageBody":"","messageHeadline":'), { status: response.status, headers: { 'Content-Type': 'application/json' } }
+  (await response.text()).replaceAll('"messageHeadline":', '"messageBody":"","messageHeadline":'), { status: response.status, headers: response.headers }
 );
+/**
+ * A History entry opens an older version of the file, which the relay keeps closed too. It still shows who saved and
+ * when, but stops being a button, for a pointer, a keyboard and a screen reader alike.
+ */
+export function closeRevisions(): void {
+  for (const entry of document.querySelectorAll<HTMLElement>('.commits button[aria-haspopup="dialog"]')) {
+    entry.removeAttribute('aria-haspopup'); entry.setAttribute('role', 'group');
+    entry.tabIndex = -1; entry.style.pointerEvents = 'none';
+  }
+}
 
 interface Answers { slug: string; authorization: string; managedTranslation: boolean; send: typeof fetch; onEnded: () => void }
 /**
@@ -129,11 +144,11 @@ export function answerRequests({ slug, authorization, managedTranslation, send, 
       headers.set('Authorization', authorization);
       options = { ...init, headers };
     }
-    const asked = own && url.pathname === `${siteApi}graphql` && typeof options?.body === 'string' ? options.body : '', allowed = asked.replace(HISTORY_EXTRAS, '');
-    if (allowed !== asked) options = { ...options, body: allowed };
+    const history = own && url.pathname === `${siteApi}graphql` ? allowedHistory(options?.body) : undefined;
+    if (history) options = { ...options, body: history };
     const response = await send(input, options);
     if (own && (url.pathname === config || url.pathname.startsWith(siteApi)) && response.status === 401) onEnded();
-    return allowed !== asked && response.ok ? withEmptyBodies(response) : response;
+    return history && response.ok ? withEmptyBodies(response) : response;
   }) as typeof fetch;
 }
 

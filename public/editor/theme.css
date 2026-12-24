@@ -93,9 +93,6 @@ body:not(:has(#editor-start))::before {
   :root, * { scrollbar-color: auto; }
 }
 
-/* History shows who saved and when. Opening an entry would read an older version of the file, which the relay keeps closed. */
-.commits button[aria-haspopup='dialog'] { pointer-events: none; }
-
 /* Keep the yesid.dev mark crisp and proportionate on Sveltia's entrance and error screens. */
 img.logo.logo.logo:has(+ h1),
 img.logo.logo[data-yesid-entrance-logo='true'] {

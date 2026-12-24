@@ -206,8 +206,8 @@ test('History asks only for what the relay answers, and reads an empty commit bo
   const reply = await state.sandbox.window.fetch('/a/api/graphql', { method: 'POST', body: JSON.stringify({ query, variables: {} }) });
   expect(JSON.parse(String(state.calls.at(-1)?.init?.body)).query).toBe('query { history(first: 100) { nodes { oid messageHeadline author { name email avatarUrl user { login } } committedDate } } }');
   expect(await reply.text()).toContain('[{"oid":"1","messageBody":"","messageHeadline":"Update…"}]');
-  // Every other request keeps its body and its reply.
-  const body = JSON.stringify({ query: 'query { defaultBranchRef { name } }' });
+  // Every other request keeps its body and its reply, whatever a person writes in it.
+  const body = JSON.stringify({ query: 'mutation($input: X!) { save(input: $input) }', variables: { input: { message: 'Fix messageBody author names' } } });
   const other = await state.sandbox.window.fetch('/a/api/graphql', { method: 'POST', body });
   expect(state.calls.at(-1)?.init?.body).toBe(body);
   expect(await other.text()).toContain('[{"oid":"1","messageHeadline":"Update…"}]');

@@ -1,4 +1,4 @@
-import { isMap, parseDocument } from 'yaml';
+import { isMap, isScalar, parseDocument, visit } from 'yaml';
 import type { Env } from '../../env.ts';
 import type { ClientSite } from './sites.ts';
 import { siteRepository, Unavailable } from '../../relay/index.ts';
@@ -8,10 +8,12 @@ const BRAND_TITLE = 'yesid.dev';
 const BRAND_LOGO = { src: '/login/favicon-dark.svg', show_in_header: true } as const;
 
 /**
- * What every Site's Editor shares: yesid.dev's name and logo, and only the features Login stands behind. The AI
- * Assistant and AI images would send content to a provider the privacy policy does not name, and a service worker
- * would keep signed-in pages in the browser.
+ * Options no Site can turn on, wherever its configuration writes them. The AI ones would send content to a provider
+ * for more than the translation the privacy policy describes, and a service worker would keep signed-in pages.
  */
+const CLOSED_OPTIONS = new Set(['ai_providers', 'assistant', 'image_creation', 'service_worker', 'use_ai']);
+
+/** What every Site's Editor shares: yesid.dev's name and logo, and only the features Login stands behind. */
 export function brandSiteConfig(raw: string, siteLabel?: string): string {
   try {
     const doc = parseDocument(raw);
@@ -20,9 +22,12 @@ export function brandSiteConfig(raw: string, siteLabel?: string): string {
     doc.set('app_title', label ? `${label} | ${BRAND_TITLE}` : BRAND_TITLE);
     doc.set('logo', BRAND_LOGO);
     doc.delete('logo_url');
-    doc.setIn(['editor', 'assistant'], false);
-    doc.setIn(['media_libraries', 'image_creation'], false);
-    doc.delete('service_worker');
+    visit(doc, { Pair: (_, { key }) => isScalar(key) && CLOSED_OPTIONS.has(String(key.value)) ? visit.REMOVE : undefined });
+    // These two are on unless a configuration says otherwise.
+    for (const [section, option] of [['editor', 'assistant'], ['media_libraries', 'image_creation']] as const) {
+      if (!isMap(doc.get(section, true))) doc.delete(section);
+      doc.setIn([section, option], false);
+    }
     return String(doc);
   } catch {
     return raw;
