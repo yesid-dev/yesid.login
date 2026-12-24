@@ -171,10 +171,10 @@ export async function routeAuth(
     if (request.method !== 'GET') return denied('Not allowed', 405);
     const member = await resolveMember();
     if (!member) return denied('Sign in required', 401);
-    const sites = (await sitesFor(env.DB, member.id)).filter(site => !member.siteSlug || member.siteSlug === ACCOUNT_SCOPE || site.slug === member.siteSlug);
-    if (path === '/auth/sites') return json(sites);
     // What a signed-in page needs to open, for a session already bound to a Site or to Account.
-    return member.siteSlug ? json({ id: member.id, email: member.email, sites }) : denied('Not allowed', 403);
+    if (path === '/auth/session' && !member.siteSlug) return denied('Not allowed', 403);
+    const sites = (await sitesFor(env.DB, member.id)).filter(site => !member.siteSlug || member.siteSlug === ACCOUNT_SCOPE || site.slug === member.siteSlug);
+    return json(path === '/auth/sites' ? sites : { id: member.id, email: member.email, sites });
   }
   return undefined;
 }
