@@ -1,6 +1,6 @@
 import { brandLayouts } from './brand-layouts.ts';
 import {
-  checkContrast, log10Chrome, log10Focus, log10Motion, log10Preferences,
+  cancelledTransition, checkContrast, log10Chrome, log10Focus, log10Motion, log10Preferences,
   log11Acceptance, log11Chrome, log11Error, log11Links, watchMotion
 } from './checks.ts';
 import { SCENARIO_NAMES, SHARDS, assertShardAssignment, parseShard, type ScenarioName } from './shards.ts';
@@ -1205,8 +1205,7 @@ try {
   const page = await (await launched.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' })).newPage();
   const problems: string[] = [];
   page.on('console', (message) => { if (message.type() === 'error' && /Content Security Policy/i.test(message.text())) problems.push(message.text()); });
-  // The design system's view transitions report this harmlessly when a page navigates during one.
-  page.on('pageerror', (error) => { if (error.message !== 'Transition was skipped') problems.push(error.message); });
+  page.on('pageerror', (error) => { if (!cancelledTransition(error)) problems.push(error.message); });
   const scenarios = {
     brandLayouts: () => brandLayouts(launched, ORIGIN, SHOTS, check),
     log11Acceptance: () => log11Acceptance(launched, ORIGIN, check),
