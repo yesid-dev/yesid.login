@@ -1,4 +1,4 @@
-import { claimBudget, dailyCap, type Budget, type Claim } from '../../budget/index.ts';
+import { claimBudget, dailyCap } from '../../budget/index.ts';
 import type { Env } from '../../env.ts';
 import { PAGE_HEADERS } from '../../pages/index.ts';
 import { denied } from '../../responses.ts';
@@ -47,21 +47,19 @@ function resolveModel(env: Pick<Env, 'GEMINI_TRANSLATE_MODEL'>): string {
   return configured && MODEL_PATTERN.test(configured) ? configured : DEFAULT_TRANSLATE_MODEL;
 }
 
-/** How often Google's own failures may cost a Site nothing. Beyond it they count, so retries stay bounded for every Site on the shared key. */
-const REFUND_BUDGET: Budget = { name: 'translate-refund', hour: 30, day: 100 };
-
 type TranslateEnv = Pick<Env, 'DB' | 'BETTER_AUTH_SECRET' | 'GEMINI_API_KEY' | 'GEMINI_TRANSLATE_MODEL' | 'TRANSLATE_DAILY_CAP'>;
 
-/** One translation from this Site's cap and one from the ceiling every Site shares, or undefined when either is spent. */
-async function claimTranslation(env: TranslateEnv, slug: string): Promise<Claim | undefined> {
-  const day = dailyCap(env.TRANSLATE_DAILY_CAP, DEFAULT_SITE_DAILY_CAP);
-  const perSite: Budget = { name: 'translate-site', hour: Math.min(DEFAULT_SITE_HOURLY_CAP, day), day };
-  const everySite: Budget = { name: 'translate-global', day: Math.max(DEFAULT_GLOBAL_DAILY_CAP, day) };
-  const site = await claimBudget(env, perSite, slug);
+/**
+ * One translation from this Site's cap and one from the ceiling every Site shares, or undefined when either is spent.
+ * `refund` gives the Site its use back, as many times as its own cap allows. The shared use always counts, so calls on
+ * the key every Site shares stay bounded whatever fails.
+ */
+async function claimTranslation(env: TranslateEnv, slug: string): Promise<{ refund(): Promise<void> } | undefined> {
+  const day = dailyCap(env.TRANSLATE_DAILY_CAP, DEFAULT_SITE_DAILY_CAP), hour = Math.min(DEFAULT_SITE_HOURLY_CAP, day);
+  const site = await claimBudget(env, { name: 'translate-site', hour, day }, slug);
   if (!site) return undefined;
-  const shared = await claimBudget(env, everySite, 'everyone');
-  if (!shared) { await site.release(); return undefined; }
-  return { release: async () => { await Promise.all([site.release(), shared.release()]); } };
+  if (!await claimBudget(env, { name: 'translate-global', day: Math.max(DEFAULT_GLOBAL_DAILY_CAP, day) }, 'everyone')) { await site.release(); return undefined; }
+  return { refund: async () => { if (await claimBudget(env, { name: 'translate-refund', hour, day }, slug)) await site.release(); } };
 }
 
 function parseTextParts(raw: unknown): TextPart[] | undefined {
@@ -197,7 +195,7 @@ export async function handleTranslate(
       });
     }
     // An outage at Google is not the Site's use. A refused payload, Google's own limit and a lost reply all count.
-    if (upstream.status >= 500 && await claimBudget(env, REFUND_BUDGET, site.slug)) await claim.release();
+    if (upstream.status >= 500) await claim.refund();
     if (upstream.status === 429) return denied('Translation rate limit reached. Try again shortly.', 429);
     console.error('Gemini translation refused', upstream.status);
     return denied('Translation service unavailable', 502);

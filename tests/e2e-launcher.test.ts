@@ -26,16 +26,23 @@ test('concurrent invocations of the same shard get separate storage roots', () =
 });
 
 for (const code of [0, 7]) {
-  test(`successful folder cleanup preserves child exit ${code} and uses bounded filesystem retries`, () => {
+  test(`successful folder cleanup preserves child exit ${code} and uses bounded filesystem retries`, async () => {
     let options: unknown;
-    expect(removeShardTempDirectory('fixture-temp', code, (_, value) => { options = value; })).toBe(code);
-    expect(options).toEqual({ recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    expect(await removeShardTempDirectory('fixture-temp', code, (_, value) => { options = value; })).toBe(code);
+    expect(options).toEqual({ recursive: true, force: true });
   });
-  for (const errorCode of ['EBUSY', 'EPERM']) test(`persistent ${errorCode} cleanup failure reports child status ${code}`, () => {
+  test(`a directory released after a moment keeps child status ${code}`, async () => {
+    let attempts = 0; const pauses: number[] = [], reports: string[] = [];
+    const remove = () => { if (++attempts < 4) throw Object.assign(new Error('handle is busy'), { code: 'EBUSY' }); };
+    expect(await removeShardTempDirectory('fixture-temp', code, remove, message => { reports.push(message); }, async ms => { pauses.push(ms); })).toBe(code);
+    expect(pauses).toEqual([200, 400, 600]); expect(reports).toEqual([]);
+  });
+  for (const errorCode of ['EBUSY', 'EPERM']) test(`persistent ${errorCode} cleanup failure reports child status ${code}`, async () => {
     const reports: string[] = [];
-    const result = removeShardTempDirectory('fixture-temp', code,
-      () => { throw Object.assign(new Error('handle is busy'), { code: errorCode }); }, message => { reports.push(message); });
-    expect(result).toBe(code || 1);
+    let pauses = 0;
+    const result = await removeShardTempDirectory('fixture-temp', code,
+      () => { throw Object.assign(new Error('handle is busy'), { code: errorCode }); }, message => { reports.push(message); }, async () => { pauses++; });
+    expect(result).toBe(code || 1); expect(pauses).toBe(5);
     expect(reports[0]).toContain('cleanup failure'); expect(reports[0]).toContain('fixture-temp'); expect(reports[0]).toContain(`child exit code ${code}`);
   });
 }

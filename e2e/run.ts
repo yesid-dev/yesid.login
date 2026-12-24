@@ -71,7 +71,7 @@ async function runShard(shard: number): Promise<number> {
       exitCode ||= 1;
     }
     const removalStart = performance.now();
-    exitCode = removeShardTempDirectory(temp, exitCode);
+    exitCode = await removeShardTempDirectory(temp, exitCode);
     console.info(`timing - shard ${shard} temp removal: ${Math.round(performance.now() - removalStart)} ms`);
     if (!exitCode) console.info(`cleanup - shard ${shard}: verified temp root removed: ${temp}`);
     console.info(`timing - shard ${shard}/${SHARDS.length}: ${Math.round(performance.now() - start)} ms (including cleanup)`);

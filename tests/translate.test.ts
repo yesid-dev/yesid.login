@@ -170,7 +170,7 @@ test('an outage at Google costs the Site nothing, while refused payloads, its li
   const answer = upstreamResponse, originalError = console.error;
   console.error = () => {};
   try {
-    for (const status of [503, 500, 502, 503, 500, 400, 429]) { upstreamResponse = () => new Response('', { status }); expect((await post()).ok).toBe(false); }
+    for (const status of [503, 500, 502, 503, 400, 429]) { upstreamResponse = () => new Response('', { status }); expect((await post()).ok).toBe(false); }
     upstreamResponse = () => { throw new Error('network down'); };
     expect((await post()).status).toBe(502);
   } finally { console.error = originalError; }
@@ -179,7 +179,7 @@ test('an outage at Google costs the Site nothing, while refused payloads, its li
   expect((await post()).status).toBe(429);
 });
 
-test('refunds are bounded, so failing calls never reach Google without limit', async () => {
+test('refunds follow the cap, and every call counts against the ceiling all Sites share', async () => {
   const originalError = console.error;
   console.error = () => {};
   upstreamResponse = () => new Response('', { status: 503 });
@@ -188,6 +188,8 @@ test('refunds are bounded, so failing calls never reach Google without limit', a
   } finally { console.error = originalError; }
   // 30 refunded in the hour, then the Site's own 30 an hour.
   expect(calls).toHaveLength(60);
+  const keys = db.query('SELECT count(*) AS n FROM code_budget GROUP BY key ORDER BY n').all();
+  expect(keys).toEqual([{ n: 30 }, { n: 30 }, { n: 60 }]);
 });
 
 test('maps upstream errors safely without leaking upstream body or key', async () => {

@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { CLEANUP_LIMIT_MS } from './process-ownership.ts';
 
 export const PARENT_CLEANUP_LIMIT_MS = CLEANUP_LIMIT_MS + 2_000;
+const REMOVE_RETRIES = 5;
+const REMOVE_DELAY_MS = 200;
 type Report = (message: string, error?: unknown) => void;
 
 /** Ephemeral D1 still opens SQLite files. Keep their names independent of checkout depth. */
@@ -12,15 +14,19 @@ export function createShardTempDirectory(shard: number): string {
 }
 
 /** Retry filesystem handle release only; never rerun a scenario or lose a child failure. */
-export function removeShardTempDirectory(
+export async function removeShardTempDirectory(
   path: string,
   childExitCode: number,
   remove: (path: string, options: RmOptions) => void = rmSync,
-  report: Report = console.error
-): number {
+  report: Report = console.error,
+  pause: (ms: number) => Promise<void> = Bun.sleep
+): Promise<number> {
   try {
-    remove(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-    return childExitCode;
+    // Bun's rmSync ignores `maxRetries`, and Windows can hold a closed browser's files for a moment.
+    for (let attempt = 1; ; attempt++) {
+      try { remove(path, { recursive: true, force: true }); return childExitCode; }
+      catch (error) { if (attempt > REMOVE_RETRIES) throw error; await pause(attempt * REMOVE_DELAY_MS); }
+    }
   } catch (error) {
     report(`E2E cleanup failure: could not remove ${path} (child exit code ${childExitCode})`, error);
     return childExitCode || 1;
