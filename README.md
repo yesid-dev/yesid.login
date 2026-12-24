@@ -120,9 +120,9 @@ Handler tests inject SQLite-backed D1 fakes, fetch stubs, and a session resolver
 
 ### Pinned Sveltia 0.261.0 contract
 
-`copy-editor` copies `fr`, `es-CO`, and `en-CA` locales to `/editor/locales/`; `boot.js` rewrites those exact locale requests and answers update checks locally with the installed version. The Editor startup screen loads local token CSS and fonts without the Login app. `sveltia-cms.prefs` (`UE.get/set` in `localStorage`) merges only `locale` (`fr`, `en-CA`, `es-CO`) and `theme`.
+`copy-editor` copies `fr`, `es-CO`, and `en-CA` locales to `/editor/locales/`; the Editor's own script (`login/editor/`, built to `/editor/boot.js`) rewrites those exact locale requests and answers update checks locally with the installed version. The Editor startup screen loads local token CSS and fonts without the Login app. `sveltia-cms.prefs` (`UE.get/set` in `localStorage`) merges only `locale` (`fr`, `en-CA`, `es-CO`) and `theme`.
 
-Per-Site bearer tokens live under `login.session.<slug>` (removing legacy `sveltia-cms.user`). Before loading Sveltia, `boot.js` remaps `UE`'s `sveltia-cms.user` reads, writes, and cross-tab events (`{ backendName: "github", token }`, replaced after `/user`), intercepts same-Site relay 401 responses back to `/?site=<slug>`, and posts Better Auth sign-out when Sveltia clears the entry. `iRe` appends `/api/v3` and `aRe` appends `/api/graphql` to the configured Site roots. Recheck these undocumented hooks (`UE`, `G9e`, `X9e`, `V9e`, `iRe`, `aRe`) whenever upgrading Sveltia.
+Per-Site bearer tokens live under `login.session.<slug>` (removing legacy `sveltia-cms.user`). Before loading Sveltia, `boot.js` remaps `UE`'s `sveltia-cms.user` reads, writes, and cross-tab events (`{ backendName: "github", token }`, replaced after `/user`), intercepts same-Site relay 401 responses back to `/?site=<slug>`, and posts Better Auth sign-out when Sveltia clears the entry. `iRe` appends `/api/v3` and `aRe` appends `/api/graphql` to the configured Site roots. Every one of these undocumented hooks lives in `login/editor/sveltia.ts`: recheck that file whenever upgrading Sveltia.
 
 ## Security, retention and alerts
 

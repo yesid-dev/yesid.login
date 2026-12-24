@@ -1,7 +1,10 @@
 import { test, expect } from 'bun:test';
 import { runInNewContext } from 'node:vm';
+import { SVELTIA_VERSION } from '../login/editor/sveltia.ts';
 
-const source = await Bun.file('public/editor/boot.js').text();
+// The same single script the build serves, run in a page that holds only what it touches.
+const built = await Bun.build({ entrypoints: ['login/editor/boot.ts'], format: 'iife', target: 'browser' });
+const source = await built.outputs[0]!.text();
 type MockNode = {
   tagName: string;
   id?: string;
@@ -23,6 +26,7 @@ type MockNode = {
   addEventListener(name: string, callback: (event?: any) => void): void;
   contains(target: unknown): boolean;
   focus(): void;
+  remove(): void;
 };
 function createNode(tagName: string): MockNode {
   const node: MockNode = {
@@ -34,7 +38,8 @@ function createNode(tagName: string): MockNode {
     setAttribute(name: string, value: string) { this.attributes[name] = value; },
     addEventListener(name: string, callback: (event?: any) => void) { (this.listeners[name] ??= []).push(callback); },
     contains(target: unknown): boolean { return target === this || this.children.some(child => child.contains(target)); },
-    focus() { this.focused = true; }
+    focus() { this.focused = true; },
+    remove() { this.hidden = true; }
   };
   return node;
 }
@@ -54,7 +59,7 @@ async function boot(options: { token?: string; member?: boolean; expired?: boole
   const navigations: string[] = [], scripts: MockNode[] = [], calls: { path: string; init?: RequestInit }[] = [];
   const panels: MockNode[] = [];
   let frame = () => {};
-  let timer: () => Promise<void> = async () => {};
+  let timer: () => void = () => {};
   const listeners: Record<string, ((event?: any) => void)[]> = {};
   const docListeners: Record<string, ((event?: any) => void)[]> = {};
   const entries = new Map<string, string>();
@@ -63,7 +68,8 @@ async function boot(options: { token?: string; member?: boolean; expired?: boole
   entries.set('sveltia-cms.user', JSON.stringify({ token: 'legacy' }));
   if (options.theme) entries.set('theme', options.theme);
   if (options.initialPrefs) entries.set('sveltia-cms.prefs', JSON.stringify(options.initialPrefs));
-  const icons = [{ href: '/login/favicon-dark.svg' }, { href: '/login/favicon-dark.svg' }];
+  const icon = () => ({ href: '/login/favicon-dark.svg', getAttribute(this: { href: string }) { return this.href; } });
+  const icons = [icon(), icon()];
   const logos: MockNode[] = [];
   const headings: MockNode[] = [];
   const observers: { target: unknown; callback: (records: { addedNodes?: unknown[] }[]) => void }[] = [];
@@ -76,6 +82,7 @@ async function boot(options: { token?: string; member?: boolean; expired?: boole
   const head = {};
   const body = { textContent: '', append: (element: MockNode) => { if (element.id !== 'editor-start') scripts.push(element); else panels.push(element); } };
   const sandbox = {
+    URLSearchParams, matchMedia: () => ({ matches: false }),
     MutationObserver: MockMutationObserver,
     requestAnimationFrame: (callback: () => void) => { frame = callback; if (!options.holdFrame) callback(); },
     JSON, URL, Request, Response, Headers, Date, encodeURIComponent,
@@ -92,11 +99,11 @@ async function boot(options: { token?: string; member?: boolean; expired?: boole
       body,
       createElement: createNode
     },
-    setInterval: (callback: () => Promise<void>) => { timer = callback; },
+    setInterval: (callback: () => void) => { timer = callback; },
     window: { addEventListener: (name: string, callback: (event?: any) => void) => { (listeners[name] ??= []).push(callback); }, fetch: async (path: string, init?: RequestInit) => {
       calls.push({ path, init });
-      if (path === '/auth/api/get-session') return Response.json(options.expired ? null : { session: {} });
-      if (path === '/auth/sites') return Response.json(options.member === false ? [] : [{ slug: 'a', role: options.role, ...(options.label ? { label: options.label } : {}) }]);
+      if (path === '/auth/session') return options.expired ? Response.json({}, { status: 401 })
+        : Response.json({ id: 'member', email: 'member@example.test', sites: options.member === false ? [] : [{ slug: 'a', role: options.role, ...(options.label ? { label: options.label } : {}) }] });
       if (path === '/auth/api/sign-out') return Response.json({ success: true });
       if (path === '/a/api/translate') return Response.json({ candidates: [{ content: { parts: [{ text: '["Hello"]' }] } }] }, { status: options.translateStatus ?? 200 });
       return Response.json({ message: 'Sign in required' }, { status: 401 });
@@ -112,12 +119,12 @@ async function boot(options: { token?: string; member?: boolean; expired?: boole
     fireDoc: (name: string, event?: any) => docListeners[name]?.forEach(callback => callback(event)),
     mutate: (target: unknown, records: { addedNodes?: unknown[] }[] = [{ addedNodes: [{}] }]) => observers.filter(entry => entry.target === target).forEach(entry => entry.callback(records)),
     remove: () => { entries.delete('login.session.a'); },
-    timer: () => timer()
+    timer: async () => { timer(); await new Promise(resolve => setTimeout(resolve, 0)); }
   };
 }
 test('boot only loads Sveltia after session and membership checks', async () => {
   const state = await boot();
-  expect(state.calls.map(call => call.path)).toEqual(['/auth/api/get-session', '/auth/sites']);
+  expect(state.calls.map(call => call.path)).toEqual(['/auth/session']);
   expect(state.scripts.map(node => node.tagName)).toEqual(['div', 'script']);
   expect(state.navigations).toEqual([]);
 });
@@ -179,6 +186,11 @@ test('People and Switch links default invalid language to French and share the d
     expect(switchLink.href).toBe(`/?site=a&switch=1&lang=${expectedLang}`);
     expect(textOf(switchLink)).toBe(switchLabel);
   }
+});
+
+test('the Sveltia contract names the version package.json pins', async () => {
+  const { dependencies } = await Bun.file('package.json').json() as { dependencies: Record<string, string> };
+  expect(SVELTIA_VERSION).toBe(dependencies['@sveltia/cms']!);
 });
 
 test('only pinned supported locale requests are rewritten without credentials', async () => {
