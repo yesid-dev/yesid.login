@@ -10,7 +10,6 @@ test('the content contract repeats the reserved names exactly', () => {
 });
 
 test('the content contract repeats the slug and Content file patterns exactly', () => {
-  const { file, entry, upload } = LOGIN_RULES.paths;
   expect(String(LOGIN_RULES.slug)).toBe(String(SLUG));
-  expect([file, entry, upload].map(String)).toEqual(CONTENT_FILES.map(String));
+  expect(Object.values(LOGIN_RULES.paths).map(String)).toEqual(CONTENT_FILES.map(String));
 });
