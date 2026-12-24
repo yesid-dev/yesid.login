@@ -47,6 +47,7 @@
     "@sveltejs/vite-plugin-svelte": "7.3.3",
     "@tailwindcss/vite": "4.3.5",
     "@types/bun": "latest",
+    "@yesid/content-contract": "https://github.com/yesid-dev/yesid.content-contract/releases/download/v0.7.0/yesid-content-contract-0.7.0.tgz",
     "dependency-cruiser": "18.9.1",
     "playwright-core": "1.66.0",
     "svelte-check": "4.8.0",
