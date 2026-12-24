@@ -59,6 +59,8 @@ test('only Content files appear, can be read or can be saved', async () => {
   // A path outside Content files, and a Content path paired with another file's blob.
   await expect(repository.readText(snapshot, 'src/hooks.server.ts')).rejects.toBeInstanceOf(Refused);
   await expect(repository.readText({ head: snapshot.head, files: new Map([[CONTENT, oid('d')]]) }, CONTENT)).rejects.toBeInstanceOf(Refused);
+  (snapshot.files as Map<string, string>).set('src/lib/content/other.json', oid('d'));
+  await expect(repository.readText(snapshot, 'src/lib/content/other.json')).rejects.toBeInstanceOf(Refused);
   await expect(repository.save({ editorId: 'member', head: oid('a'), headline: 'x', files: [{ path: '.github/workflows/ci.yml', text: '' }], source: 'mcp' })).rejects.toBeInstanceOf(Refused);
   await flush();
   expect(sent).toEqual([]);

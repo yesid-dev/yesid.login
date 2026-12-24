@@ -51,8 +51,8 @@ async function refuseFailure(response: Response): Promise<Response> {
  */
 export function siteRepository(env: Env, ctx: ExecutionContext, site: RelaySite) {
   const run: SiteRun = { env, ctx, site }, root = `/repos/${site.owner}/${site.repo}`;
-  /** Snapshots read here. A blob ID carries no path, so only these can vouch that one belongs to a Content file. */
-  const taken = new WeakSet<Snapshot>();
+  /** What each snapshot listed. A blob ID carries no path, so only this can vouch that one belongs to a Content file. */
+  const listed = new WeakMap<Snapshot, ReadonlyMap<string, string>>();
 
   async function read(path: string, query = '', accept = 'application/vnd.github+json'): Promise<Response> {
     if (checkRest('GET', root + path, site).kind !== 'forward') throw new Refused('read');
@@ -78,13 +78,13 @@ export function siteRepository(env: Env, ctx: ExecutionContext, site: RelaySite)
       const files = new Map<string, string>();
       for (const entry of listing.tree) if (entry.type === 'blob' && isContentPath(entry.path, site)) files.set(entry.path, entry.sha);
       const snapshot: Snapshot = { head, files };
-      taken.add(snapshot);
+      listed.set(snapshot, new Map(files));
       return snapshot;
     },
 
     /** One Content file's text, by the blob the snapshot listed for its path. */
     async readText(snapshot: Snapshot, path: string): Promise<string> {
-      const sha = taken.has(snapshot) ? snapshot.files.get(path) : undefined;
+      const sha = listed.get(snapshot)?.get(path);
       if (!sha || !isContentPath(path, site) || !OID.test(sha)) throw new Refused('blob');
       const text = await readBounded(await read(`/git/blobs/${sha}`, '', 'application/vnd.github.raw+json'), MAX_FILE_BYTES);
       if (text === null) throw new Unavailable('File too large');
