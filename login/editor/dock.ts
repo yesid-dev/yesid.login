@@ -2,7 +2,7 @@ import { signInAddress } from '../session.ts';
 import type { Locale } from '../copy.ts';
 import type { Store } from '../step.ts';
 import type { EditorWords } from './copy.ts';
-import { chooseTheme, ENTRY_HASH, keepInTab, nameSveltia, themeChosen, updateSettings } from './sveltia.ts';
+import { chooseTheme, closeRevisions, ENTRY_HASH, keepInTab, nameSveltia, themeChosen, updateSettings } from './sveltia.ts';
 
 type Theme = 'dark' | 'light';
 const isTheme = (value: unknown): value is Theme => value === 'dark' || value === 'light';
@@ -98,11 +98,12 @@ export function createDock({ slug, lang, words, siteLabel, managesPeople, storag
   // Sveltia adds its own icon and title after it mounts, and redraws its entrance and error screens at will.
   const rebrand = () => brand(activeTheme(storage), siteLabel);
   new MutationObserver(rebrand).observe(document.head, { childList: true, subtree: true, characterData: true });
+  const disableRevisions = closeRevisions();
   let scheduled = false;
   new MutationObserver(records => {
     if (scheduled || !records.some(record => [...record.addedNodes].some(node => node.nodeType === 1))) return;
     scheduled = true;
-    requestAnimationFrame(() => { scheduled = false; rebrand(); });
+    requestAnimationFrame(() => { scheduled = false; rebrand(); disableRevisions(); });
   }).observe(document.body, { childList: true, subtree: true });
 
   return { show() { ready = true; place(); } };

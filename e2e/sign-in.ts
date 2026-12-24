@@ -9,6 +9,7 @@ import { accountNavigation } from './account-navigation.ts';
 import { passkeyJourney } from './passkeys.ts';
 import { twoStepJourney } from './two-step.ts';
 import { mcpConsentJourney } from './mcp-consent.ts';
+import { editorSave } from './editor-save.ts';
 import { privacy, terms, LEGAL_UPDATED } from '../login/legal/copy.ts';
 import { accountCopy, copy, peopleCopy, throttleMessage, type Locale } from '../login/copy.ts';
 import { legalDate } from '../login/legal/render.ts';
@@ -1232,6 +1233,7 @@ try {
     passkeyJourney: () => passkeyJourney(launched, sql, requestCode, setPendingCode, CODE, ORIGIN, SHOTS, check),
     twoStepJourney: () => twoStepJourney(launched, sql, requestCode, setPendingCode, CODE, ORIGIN, SHOTS, check),
     mcpConsentJourney: () => mcpConsentJourney(launched, sql, setPendingCode, CODE, ORIGIN, SHOTS, check),
+    editorSave: () => editorSave(launched, sql, setPendingCode, CODE, ORIGIN, SHOTS, check),
   } satisfies Record<ScenarioName, () => Promise<void>>;
   assertShardAssignment(Object.keys(scenarios), SHARDS);
   for (const name of SHARDS[shard - 1]) {

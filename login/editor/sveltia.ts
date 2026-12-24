@@ -7,7 +7,7 @@ import type { Store } from '../step.ts';
  * page. When the pinned version changes, recheck this file and the custom properties in `public/editor/theme.css`
  * (`tests/boot.test.ts` holds the version to package.json).
  */
-export const SVELTIA_VERSION = '0.261.0';
+export const SVELTIA_VERSION = '5.15.0';
 const USER = 'sveltia-cms.user';
 const SETTINGS = 'sveltia-cms.prefs';
 const PACKAGE = 'https://unpkg.com/@sveltia/cms';
@@ -92,6 +92,35 @@ export function nameSveltia(title: string, logo: string): void {
 /** Sveltia opens links outside its own address in a new tab, from a mousedown handler on the body. */
 export const keepInTab = (link: HTMLAnchorElement): void => link.addEventListener('mousedown', event => { event.stopPropagation(); });
 
+/** History also asks for each commit's body and co-authors, which the relay keeps closed: ask for the rest, and show an empty body. */
+const HISTORY_EXTRAS = / messageBody(?= author )| authors\(first: \d+\) \{ nodes \{ email avatarUrl user \{ login \} \} \}/g;
+function allowedHistory(body: unknown): string | undefined {
+  if (typeof body !== 'string' || !body.includes('messageBody')) return undefined;
+  try {
+    const request = JSON.parse(body) as { query: string }, query = request.query.replace(HISTORY_EXTRAS, '');
+    return query === request.query ? undefined : JSON.stringify({ ...request, query });
+  } catch { return undefined; }
+}
+async function withEmptyBodies(response: Response): Promise<Response> {
+  const text = (await response.text()).replaceAll('"messageHeadline":', '"messageBody":"","messageHeadline":'), headers = new Headers(response.headers);
+  // These describe the reply as it was sent.
+  for (const name of ['content-encoding', 'content-length', 'etag']) headers.delete(name);
+  return new Response(text, { status: response.status, headers });
+}
+/**
+ * A History entry opens an older version of the file, which the relay keeps closed too. It still shows who saved and
+ * when, as a disabled button: no click reaches Sveltia, from a pointer, a keyboard or a screen reader. Call once, then
+ * call the result whenever Sveltia redraws.
+ */
+export function closeRevisions(): () => void {
+  document.addEventListener('click', event => { if ((event.target as Element | null)?.closest?.('.commits button')) event.stopImmediatePropagation(); }, true);
+  return () => {
+    for (const entry of document.querySelectorAll<HTMLElement>('.commits button[aria-haspopup="dialog"]')) {
+      entry.removeAttribute('aria-haspopup'); entry.setAttribute('aria-disabled', 'true'); entry.tabIndex = -1;
+    }
+  };
+}
+
 interface Answers { slug: string; authorization: string; managedTranslation: boolean; send: typeof fetch; onEnded: () => void }
 /**
  * Answers Sveltia's requests: its locale files and version from this Worker, so nothing asks a third party; its
@@ -123,9 +152,11 @@ export function answerRequests({ slug, authorization, managedTranslation, send, 
       headers.set('Authorization', authorization);
       options = { ...init, headers };
     }
+    const history = own && url.pathname === `${siteApi}graphql` ? allowedHistory(options?.body) : undefined;
+    if (history) options = { ...options, body: history };
     const response = await send(input, options);
     if (own && (url.pathname === config || url.pathname.startsWith(siteApi)) && response.status === 401) onEnded();
-    return response;
+    return history && response.ok ? withEmptyBodies(response) : response;
   }) as typeof fetch;
 }
 

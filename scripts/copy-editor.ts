@@ -5,7 +5,8 @@ import { resolve } from 'node:path';
 mkdirSync(resolve('public/editor'), { recursive: true });
 cpSync('node_modules/@sveltia/cms/dist', 'public/editor', {
   recursive: true,
-  filter: (source) => !source.endsWith('.map')
+  // Its service worker would keep signed-in pages in the browser: no Site may turn it on.
+  filter: (source) => !source.endsWith('.map') && !source.endsWith('sveltia-cms-sw.js')
 });
 
 mkdirSync(resolve('public/login'), { recursive: true });

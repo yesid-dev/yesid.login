@@ -32,13 +32,14 @@ export const SCENARIO_NAMES = [
   'passkeyJourney',
   'twoStepJourney',
   'mcpConsentJourney',
+  'editorSave',
 ] as const;
 export type ScenarioName = typeof SCENARIO_NAMES[number];
 
 /** Keep stateful journeys together and in their original order. Rebalance from printed timings. */
 export const SHARDS: readonly (readonly ScenarioName[])[] = [
   ['brandLayouts', 'sitesHandoff', 'editorLoading', 'passkeyJourney', 'mcpConsentJourney'],
-  ['log10Preferences', 'forgivingCodeEntry', 'pendingStorageRecovery', 'accountCorrectness', 'accountStorageBlocked', 'accountRecovery', 'accountNavigation', 'twoStepJourney'],
+  ['log10Preferences', 'forgivingCodeEntry', 'pendingStorageRecovery', 'accountCorrectness', 'accountStorageBlocked', 'accountRecovery', 'accountNavigation', 'twoStepJourney', 'editorSave'],
   ['log11Acceptance', 'startupRecovery', 'startupEffectAndIsolation', 'legalInitialFragment', 'legalWithoutJavaScript',
     'legalLanguageHash', 'analyticsCounting', 'themeAtSendTime', 'legalNavigation', 'signsInWithARealCode', 'peopleCorrectness', 'refusesAWrongCode',
     'keepsItsPlaceWhenLanguageChanges', 'navbarIsWhole', 'emailSamples'],

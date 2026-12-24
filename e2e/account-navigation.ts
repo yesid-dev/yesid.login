@@ -30,21 +30,19 @@ INSERT INTO membership(site_slug,user_id,role) VALUES ('example','account-${role
         const link = page.getByRole('link', { name: label, exact: true });
         await link.waitFor({ timeout: 15000 });
         await page.locator('#editor-start').waitFor({ state: 'detached' });
-        const brandHeading = page.locator('img.logo ~ h1');
-        if (await brandHeading.count()) {
-          await page.waitForFunction(() => document.querySelector('img.logo ~ h1')?.textContent?.includes('yesid.dev'));
-          const entranceBrand = await page.evaluate(() => ({
-            logo: document.querySelector('img.logo')?.getAttribute('src'),
-            heading: document.querySelector('img.logo ~ h1')?.textContent?.trim(),
-            title: document.title
-          }));
-          check(`${role}/${lang}: editor error screen uses yesid.dev branding instead of Sveltia CMS`,
-            !!entranceBrand.logo?.startsWith('/login/favicon-')
-            && entranceBrand.heading === 'Example | yesid.dev'
-            && !entranceBrand.title.includes('Sveltia CMS')
-            && entranceBrand.title.includes('yesid.dev'),
-            JSON.stringify(entranceBrand));
-        }
+        // This Site's configuration cannot be read here, so Sveltia always ends on its error screen.
+        await page.waitForFunction(() => document.querySelector('img.logo ~ h1')?.textContent?.includes('yesid.dev'));
+        const entranceBrand = await page.evaluate(() => ({
+          logo: document.querySelector('img.logo')?.getAttribute('src'),
+          heading: document.querySelector('img.logo ~ h1')?.textContent?.trim(),
+          title: document.title
+        }));
+        check(`${role}/${lang}: editor error screen uses yesid.dev branding instead of Sveltia CMS`,
+          !!entranceBrand.logo?.startsWith('/login/favicon-')
+          && entranceBrand.heading === 'Example | yesid.dev'
+          && !entranceBrand.title.includes('Sveltia CMS')
+          && entranceBrand.title.includes('yesid.dev'),
+          JSON.stringify(entranceBrand));
         check(`${role}/${lang}: Account link carries site and language`, await link.getAttribute('href') === `/account?site=example&lang=${lang}`);
         check(`${role}/${lang}: Site settings link carries language for every role`, await page.locator('a.login-settings').getAttribute('href') === `/example/settings?lang=${lang}`);
         check(`${role}/${lang}: Switch link carries site and language`, await page.locator('a.login-switch').getAttribute('href') === `/?site=example&switch=1&lang=${lang}`);

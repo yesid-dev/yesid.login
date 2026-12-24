@@ -112,15 +112,48 @@ test('config injects yesid.dev branding while keeping site settings intact', asy
   const stub = globalThis.fetch;
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
     String(input).includes('/contents/')
-      ? new Response('backend:\n  name: github\n  repo: owner/a\nlogo_url: /old.svg\ncollections:\n  - name: pages\n')
+      ? new Response('backend:\n  name: github\n  repo: owner/a\nlogo_url: /old.svg\nservice_worker: sw.js\neditor:\n  preview: false\ncollections:\n  - name: pages\n')
       : stub(input, init)) as unknown as typeof fetch;
   const response = await request('/a/config.yml');
   const parsed = parse(await response.text()) as Record<string, unknown>;
   expect(parsed.app_title).toBe('Site A | yesid.dev');
   expect(parsed.logo).toEqual({ src: '/login/favicon-dark.svg', show_in_header: true });
   expect(parsed.logo_url).toBeUndefined();
+  // Off for every Site, whatever its configuration says.
+  expect([parsed.editor, parsed.media_libraries, parsed.service_worker]).toEqual([{ preview: false, assistant: false }, { image_creation: false }, undefined]);
   expect(parsed.backend).toEqual({ name: 'github', repo: 'owner/a' });
   expect(parsed.collections).toEqual([{ name: 'pages' }]);
+});
+test('no Site configuration can turn a closed option on, however it is written', async () => {
+  const { parse } = await import('yaml');
+  const { brandSiteConfig } = await import('../src/sites/internal/config.ts');
+  for (const written of ['', 'editor:', 'editor: false', 'editor: []', 'editor: { assistant: { instructions: x } }', 'media_libraries: false', 'media_libraries: { default: { config: { max_file_size: 5 } }, image_creation: true }']) {
+    const branded = parse(brandSiteConfig(`backend: { name: github }\nai_providers: [{ name: x }]\nservice_worker: sw.js\n${written}\ncollections:\n  - name: assistant\n    editor: { assistant: true, preview: false }\n    media_libraries: { image_creation: true }\n    fields: [{ name: seo, widget: seo, title: { use_ai: true, length: [1, 60] } }, { name: team, widget: object, default: { assistant: Ana, use_ai: yes } }]\nfieldsets: { assistant: [{ name: a }], default: [{ name: seo, title: { use_ai: true }, media_libraries: { image_creation: {} } }] }\n`, 'Site A'));
+    expect([written, branded.app_title, branded.editor.assistant, branded.media_libraries.image_creation, branded.ai_providers, branded.service_worker]).toEqual([written, 'Site A | yesid.dev', false, false, undefined, undefined]);
+    // Everything else a Site says stays, even where its own words match an option.
+    expect(branded.collections).toEqual([{ name: 'assistant', editor: { preview: false }, media_libraries: {}, fields: [{ name: 'seo', widget: 'seo', title: { length: [1, 60] } }, { name: 'team', widget: 'object', default: { assistant: 'Ana', use_ai: 'yes' } }] }]);
+    expect(branded.fieldsets).toEqual({ assistant: [{ name: 'a' }], default: [{ name: 'seo', title: {}, media_libraries: {} }] });
+  }
+  // Anchors and merge keys are followed first, as Sveltia does, so none of them hides an option.
+  const hidden = parse(brandSiteConfig(`x-ed: &ed { assistant: true, preview: false }
+x-root: &root { service_worker: sw.js, ai_providers: [] }
+<<: *root
+media_library: { name: image_creation }
+collections:
+  - name: a
+    editor: *ed
+    media_libraries: { <<: { image_creation: true } }
+    fields: [{ name: t, default: &ai { use_ai: true }, title: *ai }]
+  - name: b
+    editor: { <<: *ed }
+`), { merge: true });
+  expect(Object.keys(hidden)).not.toContain('service_worker'); expect(Object.keys(hidden)).not.toContain('ai_providers'); expect(Object.keys(hidden)).not.toContain('media_library');
+  expect(hidden.collections).toEqual([{ name: 'a', editor: { preview: false }, media_libraries: {}, fields: [{ name: 't', default: {}, title: {} }] }, { name: 'b', editor: { preview: false } }]);
+  // What is not a configuration goes through untouched; one that cannot be closed is not served at all.
+  for (const raw of ['- a list', 'a: [unclosed', '']) expect(brandSiteConfig(raw)).toBe(raw);
+  for (const raw of ['a: &a [*a]', 'default: &a [*a]']) expect(() => brandSiteConfig(raw)).toThrow();
+  // The connected-app gateway accepts few aliases, so a configuration that repeats itself leaves without any.
+  expect(brandSiteConfig('x: &x { a: 1 }\ncollections: [{ y: *x }, { z: *x }]')).not.toMatch(/[&*]a?\d/);
 });
 test('GitHub config failures produce a clear 502', async () => {
   db.exec("INSERT INTO membership (site_slug,user_id,role) VALUES ('b','a-user','it')");

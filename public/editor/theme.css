@@ -7,81 +7,68 @@
 @import url('/login/fonts.css');
 
 :root:root {
-  --sui-base-hue: 32;
-  --sui-font-family-default: 'Inter Variable', Inter, system-ui, -apple-system, sans-serif;
+  --sui-font-family-body: 'Inter Variable', Inter, system-ui, -apple-system, sans-serif;
   --sui-font-family-monospace: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, monospace;
-  --sui-heading-font-family: var(--sui-font-family-default);
   --sui-heading-font-weight: 700;
-  --sui-control-small-border-radius: 6px;
-  --sui-control-medium-border-radius: 8px;
-  --sui-control-large-border-radius: 8px;
-  --sui-button-small-border-radius: 6px;
-  --sui-button-medium-border-radius: 8px;
-  --sui-button-large-border-radius: 8px;
+  --sui-border-radius-sm: 6px;
+  --sui-border-radius-md: 8px;
+  --sui-border-radius-lg: 8px;
   --sui-dialog-content-border-radius: 12px;
   --sui-menu-border-radius: 10px;
-  --sui-tab-border-radius: 8px;
   --sui-modal-border-width: 1px;
-  --sui-focus-ring-width: 2px;
   --sui-focus-ring-offset: 2px;
 }
 
-/* The tokens' light-mode primary. Sveltia keeps white text on buttons, and this keeps it readable. */
-:root:root:root:root[data-theme='light'],
-:root:root:root:root[data-theme='dark'] {
-  --sui-primary-accent-color: #985000;
-  --sui-primary-accent-color-light: #b35f00;
-  --sui-primary-accent-color-dark: #7d4000;
-  --sui-primary-accent-color-translucent: rgb(224 120 0 / 55%);
-  --sui-primary-accent-color-translucent-light: rgb(224 120 0 / 28%);
-  --sui-error-color-hue: 3;
-  --sui-warning-color-hue: 40;
-  --sui-info-color-hue: 204;
-  --sui-success-color-hue: 136;
+/* The tokens' light-mode primary, in both themes, so Sveltia's white button text stays readable. */
+:root:root:root:root[data-theme] {
+  --sui-color-accent: #985000;
+  --sui-color-accent-hover: #b35f00;
+  --sui-color-accent-active: #7d4000;
+  --sui-color-on-accent: #ffffff;
+  --sui-color-accent-translucent: rgb(224 120 0 / 55%);
+  --sui-color-accent-translucent-light: rgb(224 120 0 / 28%);
 }
 
 /* Light surfaces aligned with yesid.design blueprint paper (#F3F6FB / #F9FAFD / #E4E9F3) and ink (#131923). */
 :root:root:root:root[data-theme='light'] {
-  --sui-primary-accent-color-text: #985000;
-  --sui-focus-ring-color: #985000;
-  --sui-background-color-1-hsl: 225 50% 98.4%;
-  --sui-background-color-2-hsl: 218 50% 97%;
-  --sui-background-color-3-hsl: 220 38% 92.4%;
-  --sui-background-color-4-hsl: 218 30% 89.4%;
-  --sui-background-color-5-hsl: 218 24% 83%;
-  --sui-border-color-1-hsl: 218 18% 60%;
-  --sui-border-color-2-hsl: 218 20% 76%;
-  --sui-border-color-3-hsl: 215 21% 81%;
-  --sui-foreground-color-1-hsl: 218 30% 10.6%;
+  --sui-color-accent-text: #985000;
+  --sui-color-accent-border: #985000;
+  --sui-color-background-content: hsl(225 50% 98.4%);
+  --sui-color-background: hsl(218 50% 97%);
+  --sui-color-background-secondary: hsl(220 38% 92.4%);
+  --sui-color-background-tertiary: hsl(218 30% 89.4%);
+  --sui-color-background-active: hsl(218 24% 83%);
+  --sui-color-border-strong: hsl(218 18% 60%);
+  --sui-color-border: hsl(218 20% 76%);
+  --sui-color-border-secondary: hsl(215 21% 81%);
+  --sui-color-text-strong: hsl(218 30% 10.6%);
   --sui-textbox-background-color: #ffffff;
-  --sui-dialog-content-border-color: #b5becd;
 }
 :root:root:root:root[data-theme='light']:not([data-contrast='more']) {
-  --sui-foreground-color-2-hsl: 220 20% 24%;
-  --sui-foreground-color-3-hsl: 222 16% 39%;
-  --sui-foreground-color-4-hsl: 220 14% 46%;
+  --sui-color-text: hsl(220 20% 24%);
+  --sui-color-text-secondary: hsl(222 16% 39%);
+  --sui-color-text-tertiary: hsl(220 14% 46%);
 }
 
 /* Dark surfaces aligned with yesid.design charcoal (#141414 / #1A1A1A / #1E1E1E / #2A2A2A) and off-white ink (#F5F5F0). */
 :root:root:root:root[data-theme='dark'] {
-  --sui-primary-accent-color-text: #e07800;
-  --sui-focus-ring-color: #e07800;
-  --sui-background-color-1-hsl: 0 0% 8%;
-  --sui-background-color-2-hsl: 0 0% 10.2%;
-  --sui-background-color-3-hsl: 0 0% 11.8%;
-  --sui-background-color-4-hsl: 0 0% 16.5%;
-  --sui-background-color-5-hsl: 0 0% 22.7%;
-  --sui-border-color-1-hsl: 0 0% 29%;
-  --sui-border-color-2-hsl: 0 0% 22.7%;
-  --sui-border-color-3-hsl: 0 0% 18.4%;
-  --sui-foreground-color-1-hsl: 60 20% 95%;
+  --sui-color-accent-text: #e07800;
+  --sui-color-accent-border: #e07800;
+  --sui-color-background-content: hsl(0 0% 8%);
+  --sui-color-background: hsl(0 0% 10.2%);
+  --sui-color-background-secondary: hsl(0 0% 11.8%);
+  --sui-color-background-tertiary: hsl(0 0% 16.5%);
+  --sui-color-background-active: hsl(0 0% 22.7%);
+  --sui-color-border-strong: hsl(0 0% 29%);
+  --sui-color-border: hsl(0 0% 22.7%);
+  --sui-color-border-secondary: hsl(0 0% 18.4%);
+  --sui-color-text-strong: hsl(60 20% 95%);
   --sui-textbox-background-color: #141414;
-  --sui-dialog-content-border-color: #3a3a3a;
 }
 :root:root:root:root[data-theme='dark']:not([data-contrast='more']) {
-  --sui-foreground-color-2-hsl: 60 8% 82%;
-  --sui-foreground-color-3-hsl: 0 0% 60%;
-  --sui-foreground-color-4-hsl: 0 0% 54%;
+  --sui-color-text: hsl(60 8% 82%);
+  --sui-color-text-secondary: hsl(0 0% 60%);
+  --sui-color-text-tertiary: hsl(0 0% 54%);
 }
 
 /* Shared yesid.design text selection, subtle top rule, and thin orange scrollbars. */
@@ -96,15 +83,18 @@ body:not(:has(#editor-start))::before {
   height: 2px;
   z-index: 10001;
   pointer-events: none;
-  background: var(--sui-primary-accent-color-text, #e07800);
+  background: var(--sui-color-accent-text, #e07800);
 }
 :root, * {
   scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--sui-primary-accent-color-text, #e07800) 70%, transparent) transparent;
+  scrollbar-color: color-mix(in srgb, var(--sui-color-accent-text, #e07800) 70%, transparent) transparent;
 }
 @media (forced-colors: active) {
   :root, * { scrollbar-color: auto; }
 }
+
+/* History entries open nothing here (see closeRevisions in login/editor/sveltia.ts). */
+.commits button { pointer-events: none; }
 
 /* Keep the yesid.dev mark crisp and proportionate on Sveltia's entrance and error screens. */
 img.logo.logo.logo:has(+ h1),
@@ -131,8 +121,8 @@ body > .login-dock[hidden] { display: none; }
   margin: 0;
   display: inline-flex; align-items: center; gap: 8px;
   width: 100%; min-height: 44px; padding: 0 12px; border-radius: 8px;
-  background: var(--sui-primary-background-color, var(--card, #ffffff));
-  color: var(--sui-primary-foreground-color, var(--foreground, #1f1f23));
+  background: var(--sui-color-background, var(--card, #ffffff));
+  color: var(--sui-color-text, var(--foreground, #1f1f23));
   border: 1px solid var(--sui-control-border-color, var(--border, #d4d4d8));
   text-decoration: none !important;
   text-align: left;
@@ -140,19 +130,19 @@ body > .login-dock[hidden] { display: none; }
   cursor: pointer;
   -webkit-appearance: none;
   appearance: none;
-  font: 500 13px/1 var(--sui-font-family-default);
+  font: 500 13px/1 var(--sui-font-family-body);
   transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
 }
 .login-dock-items > a:hover,
 .login-dock-items > button:hover {
-  border-color: var(--sui-primary-accent-color-text, #985000);
-  color: var(--sui-primary-accent-color-text, #985000);
+  border-color: var(--sui-color-accent-text, #985000);
+  color: var(--sui-color-accent-text, #985000);
   text-decoration: none !important;
 }
 .login-dock-items > a:focus-visible,
 .login-dock-items > button:focus-visible,
 .login-fab-toggle:focus-visible {
-  outline: 3px solid var(--sui-primary-accent-color-text, #e07800); outline-offset: 2px;
+  outline: 3px solid var(--sui-color-accent-text, #e07800); outline-offset: 2px;
 }
 
 .login-dock-icon {
@@ -223,7 +213,7 @@ body > .login-dock[hidden] { display: none; }
     width: 44px; height: 44px; flex: 0 0 44px;
     margin-inline-end: 2px;
     border-radius: 50%;
-    background: var(--sui-primary-background-color, var(--card, #ffffff));
+    background: var(--sui-color-background, var(--card, #ffffff));
     border: 1px solid var(--sui-control-border-color, var(--border, #d4d4d8));
     box-shadow: 0 2px 10px rgb(0 0 0 / 20%);
     transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
@@ -236,7 +226,7 @@ body > .login-dock[hidden] { display: none; }
     display: inline-flex; align-items: center;
     padding: 8px 12px;
     border-radius: 8px;
-    background: var(--sui-primary-background-color, var(--card, #ffffff));
+    background: var(--sui-color-background, var(--card, #ffffff));
     border: 1px solid var(--sui-control-border-color, var(--border, #d4d4d8));
     box-shadow: 0 2px 10px rgb(0 0 0 / 16%);
     font-size: 13px; font-weight: 500; line-height: 1.2;
@@ -246,7 +236,7 @@ body > .login-dock[hidden] { display: none; }
   .login-dock-items > button:hover .login-dock-icon,
   .login-dock-items > a:hover .login-dock-label,
   .login-dock-items > button:hover .login-dock-label {
-    border-color: var(--sui-primary-accent-color-text, #985000);
+    border-color: var(--sui-color-accent-text, #985000);
   }
   .login-dock-items > a:focus-visible,
   .login-dock-items > button:focus-visible {
@@ -259,8 +249,8 @@ body > .login-dock[hidden] { display: none; }
     display: inline-flex; align-items: center; justify-content: center;
     width: 48px; height: 48px;
     border-radius: 50%;
-    border: 1px solid var(--sui-primary-accent-color-dark, #7d4000);
-    background: var(--sui-primary-accent-color, #985000);
+    border: 1px solid var(--sui-color-accent-active, #7d4000);
+    background: var(--sui-color-accent, #985000);
     color: #ffffff;
     box-shadow: 0 4px 14px rgb(0 0 0 / 28%);
     cursor: pointer;
@@ -269,7 +259,7 @@ body > .login-dock[hidden] { display: none; }
     transition: background-color 140ms ease, border-color 140ms ease;
   }
   .login-fab-toggle:hover {
-    background: var(--sui-primary-accent-color-light, #b35f00);
+    background: var(--sui-color-accent-hover, #b35f00);
   }
   .login-fab-toggle::before {
     content: ''; width: 22px; height: 22px;

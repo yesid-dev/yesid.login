@@ -1,4 +1,5 @@
 import type { ChildProcess } from 'node:child_process';
+import { generateKeyPairSync } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { chromium, type Browser } from 'playwright-core';
 import { unstable_splitSqlQuery, unstable_startWorker } from 'wrangler';
@@ -15,7 +16,8 @@ export async function startLocalWorker(port: number, startupLimitMs: number) {
     config: 'wrangler.toml', entrypoint: 'e2e/worker.ts', envFiles: ['e2e/empty.env'],
     bindings: {
       BETTER_AUTH_SECRET: { type: 'secret_text', value: 'e2e-local-only-fake-secret-at-least-32-characters' },
-      GITHUB_APP_PRIVATE_KEY: { type: 'secret_text', value: 'fake-not-a-private-key' },
+      // A real key made for this run, so the Worker signs as it does in production. Only `e2e/github.ts` ever answers it.
+      GITHUB_APP_PRIVATE_KEY: { type: 'secret_text', value: generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs1', format: 'pem' }).toString() },
       RESEND_API_KEY: { type: 'secret_text', value: 'fake-local-only' }
     },
     // Standalone fixture with no cross-Worker service bindings: an empty registry disables global discovery, file watcher and retries.
