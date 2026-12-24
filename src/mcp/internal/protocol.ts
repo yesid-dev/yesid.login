@@ -3,7 +3,7 @@
  * stream, no session). Negotiates the protocol version, bounds the body, refuses batches (removed in `2025-06-18`),
  * answers notifications and client responses with 202, and dispatches `initialize`, `ping` and `tools/*`.
  */
-import { readBounded } from './secrets.ts';
+import { readBounded } from './host.ts';
 
 export const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26'] as const;
 const MAX_BODY_BYTES = 512 * 1024;

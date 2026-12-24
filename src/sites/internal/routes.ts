@@ -50,7 +50,7 @@ export async function siteRoute(
   if (!member) return denied('Sign in required', 401);
   if (member.siteSlug !== slug) return denied('Not allowed', 403);
   if (!await isMember(env.DB, slug, member.id)) return denied('Not a member', 403);
-  if (suffix === '/config.yml') return request.method === 'GET' ? siteConfig(request, env, site, await caches.open('site-config')) : denied('Not allowed', 405);
+  if (suffix === '/config.yml') return request.method === 'GET' ? siteConfig(url.origin, env, ctx, site) : denied('Not allowed', 405);
   if (suffix === '/api/translate') return request.method === 'POST' ? handleTranslate(request, env, site) : denied('Not allowed', 405);
   if (suffix === '/api/graphql') return handleGraphql(request, env, ctx, member, site);
   const scoped = new URL(url); scoped.pathname = suffix;

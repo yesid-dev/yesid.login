@@ -1,3 +1,4 @@
+import { readBounded } from '../../bounded.ts';
 import { claimBudget, dailyCap } from '../../budget/index.ts';
 import type { Env } from '../../env.ts';
 import { PAGE_HEADERS } from '../../pages/index.ts';
@@ -122,35 +123,6 @@ function parseGenerateContentPayload(raw: unknown): GenerateContentPayload | und
   return sanitized;
 }
 
-/** Reads a request body as UTF-8 text while bounding memory even on chunked transfers without Content-Length. */
-async function readBoundedText(request: Request, maxBytes: number): Promise<string | undefined> {
-  if (!request.body) return '';
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > maxBytes) {
-        await reader.cancel();
-        return undefined;
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  const merged = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    merged.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return new TextDecoder().decode(merged);
-}
-
 /** Relays a validated Sveltia editor Gemini translation call using the server-side API key. */
 export async function handleTranslate(
   request: Request,
@@ -162,11 +134,8 @@ export async function handleTranslate(
   const contentType = request.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase();
   if (contentType !== 'application/json') return denied('JSON body required', 415);
 
-  const declaredLength = Number(request.headers.get('Content-Length') ?? '0');
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) return denied('Payload too large', 413);
-
-  const rawText = await readBoundedText(request, MAX_BODY_BYTES);
-  if (rawText === undefined) return denied('Payload too large', 413);
+  const rawText = await readBounded(request, MAX_BODY_BYTES);
+  if (rawText === null) return denied('Payload too large', 413);
 
   let parsed: unknown;
   try { parsed = JSON.parse(rawText); } catch { return denied('Invalid JSON', 400); }
