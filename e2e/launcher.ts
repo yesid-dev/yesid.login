@@ -4,8 +4,9 @@ import { join } from 'node:path';
 import { CLEANUP_LIMIT_MS } from './process-ownership.ts';
 
 export const PARENT_CLEANUP_LIMIT_MS = CLEANUP_LIMIT_MS + 2_000;
-const REMOVE_RETRIES = 5;
-const REMOVE_DELAY_MS = 200;
+/** About 27 seconds in all: a busy Windows machine can hold a closed browser's profile that long. */
+const REMOVE_RETRIES = 10;
+const REMOVE_DELAY_MS = 500;
 type Report = (message: string, error?: unknown) => void;
 
 /** Ephemeral D1 still opens SQLite files. Keep their names independent of checkout depth. */
@@ -22,7 +23,7 @@ export async function removeShardTempDirectory(
   pause: (ms: number) => Promise<void> = Bun.sleep
 ): Promise<number> {
   try {
-    // Bun's rmSync ignores `maxRetries`, and Windows can hold a closed browser's files for a moment.
+    // Bun's rmSync ignores `maxRetries`.
     for (let attempt = 1; ; attempt++) {
       try { remove(path, { recursive: true, force: true }); return childExitCode; }
       catch (error) { if (attempt > REMOVE_RETRIES) throw error; await pause(attempt * REMOVE_DELAY_MS); }

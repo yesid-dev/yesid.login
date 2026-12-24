@@ -30,14 +30,7 @@ export async function siteRoute(
     const managedTranslate = translateEnabled(env);
     return page(editorHtml(slug, managedTranslate), 'text/html; charset=utf-8', editorHeaders(managedTranslate));
   }
-  if (suffix === '/settings') {
-    if (!request.headers.has('Authorization')) return page(homeHtml(url.searchParams.get('lang')), 'text/html; charset=utf-8', LOGIN_HEADERS);
-    const member = await resolveMember();
-    if (!member) return denied('Sign in required', 401);
-    if (member.siteSlug !== slug || !await isMember(env.DB, slug, member.id)) return denied('Not allowed', 403);
-    return page(homeHtml(url.searchParams.get('lang')), 'text/html; charset=utf-8', LOGIN_HEADERS);
-  }
-  if (suffix === '/people') return page(homeHtml(url.searchParams.get('lang')), 'text/html; charset=utf-8', LOGIN_HEADERS);
+  if (suffix === '/settings' || suffix === '/people') return page(homeHtml(url.searchParams.get('lang')), 'text/html; charset=utf-8', LOGIN_HEADERS);
   if (suffix.startsWith('/people/')) {
     const member = await resolveMember();
     if (!member) return denied('Sign in required', 401);

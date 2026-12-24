@@ -1,6 +1,8 @@
 import { test, expect, jest } from 'bun:test';
-import { ACCOUNT_KEY, createController, popupHandover, USER_KEY, validTarget, type Ports, type State } from '../login/controller.ts';
+import { createController, popupHandover, USER_KEY, validTarget, type Ports, type State } from '../login/controller.ts';
 import { RESERVED } from '../src/sites/index.ts';
+/** The browser's own copy of this key outlives a release, so it is written out here. */
+const ACCOUNT_KEY = 'login.session.account';
 function fixture(search = '', responses: Response[] = []) {
   const navigations: string[] = [], calls: { url: string; init?: RequestInit }[] = [];
   const storage = new Map<string, string>();
@@ -380,8 +382,8 @@ test('openAccount from multi-site chooser binds to account scope without binding
   expect(f.navigations).toEqual(['/account?lang=en']);
 });
 
-test('?to=settings and ?to=people return directly after site bind, ignoring arbitrary values', async () => {
-  for (const [to, expected] of [['settings', '/a/settings?lang=es'], ['people', '/a/people?lang=es'], ['evil', '/a/'], ['//evil.test', '/a/']] as const) {
+test('?to= returns to settings, People or Account after signing in, ignoring arbitrary values', async () => {
+  for (const [to, expected] of [['settings', '/a/settings?lang=es'], ['people', '/a/people?lang=es'], ['account', '/account?site=a&lang=es'], ['editor', '/a/'], ['evil', '/a/'], ['//evil.test', '/a/']] as const) {
     const f = fixture(`?site=a&to=${encodeURIComponent(to)}&lang=es`, [
       new Response(null, { headers: { 'set-auth-token': 'tok' } }),
       Response.json([{ slug: 'a', label: 'A' }]),

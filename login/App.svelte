@@ -8,7 +8,7 @@
   import { maskPhone } from '../src/phone.ts';
   import Chrome from './Chrome.svelte';
   import { copy, peopleCopy, siteSettingsCopy, throttleMessage } from './copy.ts';
-  import { ACCOUNT_KEY, createController, popupHandover, siteKey, validTarget, type State } from './controller.ts';
+  import { createController, popupHandover, validTarget, type State } from './controller.ts';
   import { initialLocale } from './preferences.ts';
   import { browserStorage } from './step.ts';
   import { browserSupportsWebAuthnAutofill } from '@simplewebauthn/browser';
@@ -47,12 +47,7 @@
   const passkeys = passkeysAvailable();
   const sms = typeof document !== 'undefined' && document.documentElement.dataset.sms === 'on';
   /** A stored session for the requested Site or Account resumes straight to the Site list, so the email form never flashes first. */
-  const resuming = (() => {
-    if (popup || controller.state.step !== 'ask') return false;
-    const key = validTarget(controller.requested) ? siteKey(controller.requested) : controller.accountTarget ? ACCOUNT_KEY : '';
-    if (!key) return false;
-    try { const stored = JSON.parse(localStore.getItem(key) || 'null'); return typeof stored?.token === 'string' && Boolean(stored.token); } catch { return false; }
-  })();
+  const resuming = controller.state.step === 'ask' && controller.resumable;
   let restoring = $state(resuming);
   const switchRequest = new URLSearchParams(location.search).has('switch');
   let autofill = false;

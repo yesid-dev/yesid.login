@@ -747,13 +747,10 @@ async function accountCorrectness(browser: Browser) {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
     await context.addInitScript(() => localStorage.setItem('login.session.example', JSON.stringify({ token: 'account-test' })));
     const page = await context.newPage();
-    let restoreStatus = 503, accessStatus = 200, status = 500, waitHeader = true, calls = 0, lastOtp = '', malformed = false, lost = false;
-    await page.route('**/auth/api/get-session', route => route.fulfill({ status: restoreStatus, json: { session: {}, user: { id: 'account-user', email: 'current@example.test' } } }));
-    await page.route('**/account', route => route.request().headers().authorization
-      ? route.fulfill({ status: accessStatus, json: {} }) : route.continue());
+    let restoreStatus = 503, status = 500, waitHeader = true, calls = 0, lastOtp = '', malformed = false, lost = false;
+    await page.route('**/auth/session', route => route.fulfill({ status: restoreStatus, json: { id: 'account-user', email: 'current@example.test', sites: [{ slug: 'example', label: 'Example' }] } }));
     await page.route('**/auth/security', route => route.fulfill({ json: { email: 'current@example.test', confirmedFor: 0, passkeys: [] } }));
     await page.route('**/auth/connections', route => route.fulfill({ json: [] }));
-    await page.route('**/auth/sites', route => route.fulfill({ json: [{ slug: 'example' }] }));
     await page.route('**/auth/api/email-otp/*', route => {
       calls++; lastOtp = route.request().postDataJSON().otp || '';
       if (lost) return route.abort();
@@ -831,10 +828,10 @@ async function accountCorrectness(browser: Browser) {
     await page.reload(); await page.locator('#email:enabled').waitFor();
     check(`A-8 wrong user cleared ${lang}`, await page.locator('#email').inputValue() === '' && await page.evaluate(() => sessionStorage.getItem('login.account.example')) === null);
     await page.locator('#email').fill('new@example.test'); status = 401; await submit();
-    await page.waitForURL(`${ORIGIN}/?site=example`);
+    await page.waitForURL(`${ORIGIN}/?site=example&to=account&lang=${lang}`);
     check(`A-9 401 clears account context ${lang}`, await page.evaluate(() => sessionStorage.getItem('login.account.example')) === null);
-    accessStatus = 403;
-    await page.goto(`${ORIGIN}/account?site=example&lang=${lang}`); await page.waitForURL(`${ORIGIN}/?site=example`);
+    restoreStatus = 403;
+    await page.goto(`${ORIGIN}/account?site=example&lang=${lang}`); await page.waitForURL(`${ORIGIN}/?site=example&to=account&lang=${lang}`);
     check(`A-1 forbidden Account access returns to sign-in ${lang}`, await retry.count() === 0);
     await context.close();
   }
@@ -846,11 +843,9 @@ async function accountStorageBlocked(browser: Browser) {
     Object.defineProperty(window, 'sessionStorage', { get() { throw new DOMException('Blocked', 'SecurityError'); } });
   });
   const page = await context.newPage();
-  await page.route('**/auth/api/get-session', route => route.fulfill({ json: { session: {}, user: { id: 'account-user', email: 'current@example.test' } } }));
-  await page.route('**/account', route => route.fulfill({ json: {} }));
+  await page.route('**/auth/session', route => route.fulfill({ json: { id: 'account-user', email: 'current@example.test', sites: [{ slug: 'example', label: 'Example' }] } }));
   await page.route('**/auth/security', route => route.fulfill({ json: { email: 'current@example.test', confirmedFor: 0, passkeys: [] } }));
   await page.route('**/auth/connections', route => route.fulfill({ json: [] }));
-  await page.route('**/auth/sites', route => route.fulfill({ json: [{ slug: 'example' }] }));
   await page.route('**/auth/api/email-otp/*', route => route.fulfill({ json: { success: true } }));
   await page.goto(`${ORIGIN}/account?site=example&lang=en`); await page.locator('#email:enabled').waitFor();
   await page.locator('#email').fill('new@example.test'); await page.locator('form button').click(); await codeField(page).waitFor();
@@ -878,11 +873,9 @@ async function accountRecovery(browser: Browser) {
     await page.clock.install();
     const requests: string[] = [];
     let status = 200, lost = false, hold: Promise<void> | undefined;
-    await page.route('**/auth/api/get-session', route => route.fulfill({ json: { session: {}, user: { id: 'account-user', email: 'current@example.test' } } }));
-    await page.route('**/account', route => route.request().headers().authorization ? route.fulfill({ json: {} }) : route.continue());
+    await page.route('**/auth/session', route => route.fulfill({ json: { id: 'account-user', email: 'current@example.test', sites: [{ slug: 'example', label: 'Example' }] } }));
     await page.route('**/auth/security', route => route.fulfill({ json: { email: 'current@example.test', confirmedFor: 0, passkeys: [] } }));
     await page.route('**/auth/connections', route => route.fulfill({ json: [] }));
-    await page.route('**/auth/sites', route => route.fulfill({ json: [{ slug: 'example' }] }));
     await page.route('**/auth/api/email-otp/*', async route => {
       requests.push(route.request().url().split('/').pop()!);
       await hold;
@@ -946,7 +939,7 @@ async function accountRecovery(browser: Browser) {
     check(`A-5 lost change offers both sign-ins ${lang}`, await focused(signInNew) && await page.getByRole('button', { name: text.signInCurrent, exact: true }).count() === 1 && await page.locator('form').count() === 0);
     await page.clock.fastForward(300250);
     check(`A-5 the deadline keeps the lost-reply message ${lang}`, (await page.locator('.message').innerText()) === text.lost && await page.locator('#code-error').count() === 0);
-    lost = false; await signInNew.click(); await page.waitForURL(`${ORIGIN}/?site=example`);
+    lost = false; await signInNew.click(); await page.waitForURL(`${ORIGIN}/?site=example&to=account&lang=${lang}`);
     check(`A-5 sign-in clears the Account record and the old session ${lang}`, await record() === '' && await page.evaluate(() => localStorage.getItem('login.session.example')) === null);
     await context.close();
   }

@@ -225,10 +225,7 @@ export async function log11Acceptance(browser: Browser, origin: string, check: C
         await page.goto(`${origin}${path}?lang=${lang}`, { waitUntil: 'domcontentloaded' }); await page.getByTestId('footer').waitFor(); await audit(page, name + path);
       }
       await page.evaluate(() => localStorage.setItem('login.session.example', JSON.stringify({ token: 'release-test' })));
-      await page.route('**/auth/api/get-session', route => route.fulfill({ json: { session: {}, user: { id: 'release-user', email: 'current@example.test' } } }));
-      await page.route('**/auth/sites', route => route.fulfill({ json: [{ slug: 'example' }] }));
-      await page.route('**/account', route => route.request().headers().authorization ? route.fulfill({ json: {} }) : route.continue());
-      await page.route('**/example/settings', route => route.request().headers().authorization ? route.fulfill({ json: {} }) : route.continue());
+      await page.route('**/auth/session', route => route.fulfill({ json: { id: 'release-user', email: 'current@example.test', sites: [{ slug: 'example', label: 'Example' }] } }));
       await page.route('**/auth/security', route => route.fulfill({ json: { email: 'current@example.test', confirmedFor: 0, passkeys: [] } }));
       await page.route('**/auth/connections', route => route.fulfill({ json: [] }));
       for (const status of [200, 403, 502]) {

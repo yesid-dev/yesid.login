@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test';
 import { throttleMessage, type Locale } from '../login/copy.ts';
-import { retryMinutes } from '../login/controller.ts';
+import { retryMinutes } from '../login/session.ts';
 const messages: Record<Locale, string[]> = {
   en: ['Too many requests. Try again later.', 'Too many requests. Try again in 1 minute.', 'Too many requests. Try again in 2 minutes.'],
   fr: ['Trop de demandes. Réessayez plus tard.', 'Trop de demandes. Réessayez dans 1 minute.', 'Trop de demandes. Réessayez dans 2 minutes.'],

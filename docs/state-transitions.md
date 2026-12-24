@@ -186,7 +186,7 @@ Account lives at `/account` (standalone, using an `@account`-bound session store
 
 | Stage | Shown | Request on submit | Consumes | Retained |
 | --- | --- | --- | --- | --- |
-| **A0 Restoring** | the page, with the form disabled | session, `/account`, sites | | |
+| **A0 Restoring** | the page, with the form disabled | `/auth/session` | | |
 | **A1 New address** | the current address, named; the new-address field | `send-verification-otp` with `type: 'email-verification'`: a code to the **current** address | an Account budget slot | `login.account.<slug>` with `newEmail` |
 | **A2 Current code** | both addresses, named; the code field | `request-email-change` with `newEmail` and the current code: the server checks it and sends a code to the **new** address | the current-address code; a budget slot | `newEmail`, deadline |
 | **A3 New code** | both addresses, named; the code field | `change-email` with `newEmail` and the new code | the new-address code | `newEmail`, deadline |
@@ -195,7 +195,7 @@ Account lives at `/account` (standalone, using an `@account`-bound session store
 ### Rules
 
 **A-1. Restore.**
-- If a non-empty `site` query is not a valid target, go to `/`. Without a valid token (`login.session.<slug>` or `login.session.account`), if the session is gone (401 or no session), Account is not allowed for this session (403), or no matching site is listed: go to `/?site=<slug>` (with a valid site) or `/?account=1` (standalone).
+- If a non-empty `site` query is not a valid target, go to `/`. Without a valid token (`login.session.<slug>` or `login.session.account`), if the session is gone (401 or no session), Account is not allowed for this session (403), or no matching site is listed: go to `/?site=<slug>&to=account` (with a valid site) or `/?account=1` (standalone), with the language. Signing in again comes back to Account.
 - On any other failure (a network failure, a 429, a 5xx, another status or a malformed reply): keep the form disabled, say which step failed ("We could not load your account. Try again."), and offer Retry, which repeats A-1.
 - The form is never enabled until A-1 succeeds.
 
@@ -231,7 +231,7 @@ Account lives at `/account` (standalone, using an `@account`-bound session store
 - Anything else, no record, or unreadable storage: A1, empty.
 - A4 is never restored. The token is already gone, so A-1 sends the person to sign in.
 
-**A-9. 401 at any stage.** The session ended. Remove `login.account.<slug|account>` (a failure is ignored, and the `userId` check covers a stale record) and go to `/?site=<slug>` (from a site) or `/?account=1&lang=<locale>` (standalone).
+**A-9. 401 at any stage.** The session ended. Remove `login.account.<slug|account>` (a failure is ignored, and the `userId` check covers a stale record) and go to `/?site=<slug>&to=account&lang=<locale>` (from a site) or `/?account=1&lang=<locale>` (standalone).
 
 ## Passkeys
 

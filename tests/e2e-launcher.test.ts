@@ -35,14 +35,14 @@ for (const code of [0, 7]) {
     let attempts = 0; const pauses: number[] = [], reports: string[] = [];
     const remove = () => { if (++attempts < 4) throw Object.assign(new Error('handle is busy'), { code: 'EBUSY' }); };
     expect(await removeShardTempDirectory('fixture-temp', code, remove, message => { reports.push(message); }, async ms => { pauses.push(ms); })).toBe(code);
-    expect(pauses).toEqual([200, 400, 600]); expect(reports).toEqual([]);
+    expect(pauses).toEqual([500, 1000, 1500]); expect(reports).toEqual([]);
   });
   for (const errorCode of ['EBUSY', 'EPERM']) test(`persistent ${errorCode} cleanup failure reports child status ${code}`, async () => {
     const reports: string[] = [];
     let pauses = 0;
     const result = await removeShardTempDirectory('fixture-temp', code,
       () => { throw Object.assign(new Error('handle is busy'), { code: errorCode }); }, message => { reports.push(message); }, async () => { pauses++; });
-    expect(result).toBe(code || 1); expect(pauses).toBe(5);
+    expect(result).toBe(code || 1); expect(pauses).toBe(10);
     expect(reports[0]).toContain('cleanup failure'); expect(reports[0]).toContain('fixture-temp'); expect(reports[0]).toContain(`child exit code ${code}`);
   });
 }

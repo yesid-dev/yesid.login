@@ -167,10 +167,14 @@ export async function routeAuth(
     if (!member.siteSlug || !member.sessionId) return denied('Not allowed', 403);
     return security(request, env, ctx, getAuth(), { id: member.id, email: member.email, sessionId: member.sessionId, siteSlug: member.siteSlug }, suffix);
   }
-  if (path === '/auth/sites') {
+  if (path === '/auth/sites' || path === '/auth/session') {
     if (request.method !== 'GET') return denied('Not allowed', 405);
     const member = await resolveMember();
-    return member ? json((await sitesFor(env.DB, member.id)).filter(site => !member.siteSlug || member.siteSlug === ACCOUNT_SCOPE || site.slug === member.siteSlug)) : denied('Sign in required', 401);
+    if (!member) return denied('Sign in required', 401);
+    // What a signed-in page needs to open, for a session already bound to a Site or to Account.
+    if (path === '/auth/session' && !member.siteSlug) return denied('Not allowed', 403);
+    const sites = (await sitesFor(env.DB, member.id)).filter(site => !member.siteSlug || member.siteSlug === ACCOUNT_SCOPE || site.slug === member.siteSlug);
+    return json(path === '/auth/sites' ? sites : { id: member.id, email: member.email, sites });
   }
   return undefined;
 }

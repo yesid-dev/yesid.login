@@ -1,5 +1,6 @@
 import { validSlug } from '../../src/shared.ts';
-import type { FetchLike, Store } from '../step.ts';
+import { MemberSession, signInAddress, type SessionPorts } from '../session.ts';
+import type { Store } from '../step.ts';
 
 /**
  * The consent screen behind `/oauth/authorize`. It needs the Member's session for the Site the request names, which the
@@ -8,7 +9,6 @@ import type { FetchLike, Store } from '../step.ts';
  */
 const RETURN_KEY = 'login.oauth';
 const RETURN_MS = 15 * 60 * 1000;
-const sessionKey = (slug: string) => 'login.session.' + slug;
 interface Pending { slug: string; query: string; savedAt: number; returned: boolean }
 
 function readPending(store: Store, now: number): Pending | undefined {
@@ -45,27 +45,24 @@ export type ConsentState =
   | { stage: 'leaving'; app: string }
   | { stage: 'stopped'; reason: 'invalid' | 'failed' | 'rate' | 'noAccess' | 'sessionEnded' };
 
-export interface ConsentPorts {
-  search: string; origin: string; locale: string; fetch: FetchLike; localStorage: Store; sessionStorage: Store;
-  assign: (url: string) => void; replace: (url: string) => void; now?: () => number;
-}
+export interface ConsentPorts extends SessionPorts { search: string; origin: string; sessionStorage: Store; assign: (url: string) => void; now?: () => number }
 
 export const createConsentController = (ports: ConsentPorts, update: (state: ConsentState) => void) => new ConsentController(ports, update);
 
 class ConsentController {
   state: ConsentState = { stage: 'loading' };
-  private query: string; private slug?: string; private token = ''; private now: () => number;
+  private query: string; private slug?: string; private session: MemberSession; private now: () => number;
 
   constructor(private ports: ConsentPorts, private update: (state: ConsentState) => void) {
     this.query = ports.search.replace(/^\?/, '');
     this.slug = resourceSlug(new URLSearchParams(this.query).get('resource'), ports.origin);
     this.now = ports.now ?? (() => Date.now());
+    this.session = new MemberSession(ports, this.slug ? { site: this.slug } : undefined);
   }
 
   private emit(state: ConsentState) { this.state = state; this.update(state); }
   private post(path: string, body: Record<string, unknown>) {
-    const headers = { Authorization: 'Bearer ' + this.token, 'Content-Type': 'application/json', 'X-Login-Language': this.ports.locale };
-    return this.ports.fetch(path, { method: 'POST', headers, body: JSON.stringify({ query: this.query, ...body }) });
+    return this.session.request(path, { method: 'POST', body: { query: this.query, ...body } });
   }
 
   /** Sends the person through sign-in once; after a round trip that still ends signed out, they choose to try again. */
@@ -74,7 +71,7 @@ class ConsentController {
     if (!force && pending && pending.slug === this.slug && pending.query === this.query && pending.returned) { this.emit({ stage: 'stopped', reason: 'sessionEnded' }); return; }
     try { this.ports.sessionStorage.setItem(RETURN_KEY, JSON.stringify({ slug: this.slug, query: this.query, savedAt: this.now(), returned: false })); }
     catch { /* Sign-in still works; the person returns to the app by hand. */ }
-    this.ports.replace('/?site=' + encodeURIComponent(this.slug!));
+    this.ports.replace(signInAddress(this.session.scope));
   }
 
   private async answer(response: Response): Promise<boolean> {
@@ -92,8 +89,7 @@ class ConsentController {
 
   async load(changed = false): Promise<void> {
     if (!this.slug) { this.emit({ stage: 'stopped', reason: 'invalid' }); return; }
-    try { this.token = JSON.parse(this.ports.localStorage.getItem(sessionKey(this.slug)) || 'null')?.token || ''; } catch { this.token = ''; }
-    if (!this.token) { this.signIn(); return; }
+    if (!this.session.open()) { this.signIn(); return; }
     this.emit({ stage: 'loading' });
     try {
       const response = await this.post('/oauth/authorize/request', {});
