@@ -129,9 +129,7 @@ async function people({ page, origin, shots, lang, theme, width, name, check }: 
 }
 
 async function reading({ page, origin, shots, lang, theme, width, name, check }: Fixture) {
-  await page.route('**/auth/api/get-session', route => route.fulfill({ json: { session: {}, user: { id: 'layout-user', email: 'person@example.test' } } }));
-  await page.route('**/account', route => route.request().headers().authorization ? route.fulfill({ json: {} }) : route.continue());
-  await page.route('**/example/settings', route => route.request().headers().authorization ? route.fulfill({ json: {} }) : route.continue());
+  await page.route('**/auth/session', route => route.fulfill({ json: { id: 'layout-user', email: 'person@example.test', sites: [{ slug: 'example', label: 'Example', role: 'owner' }] } }));
   await page.route('**/auth/security', route => route.fulfill({ json: { email: 'person@example.test', confirmedFor: 0, passkeys: [] } }));
   await page.route('**/auth/connections', route => route.fulfill({ json: [] }));
   await page.goto(`${origin}/account?site=example&lang=${lang}`); await page.locator('#email:enabled').waitFor();

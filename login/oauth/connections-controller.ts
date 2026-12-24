@@ -1,11 +1,11 @@
 import { validSlug } from '../../src/shared.ts';
-import type { FetchLike, Store } from '../step.ts';
+import { MemberSession, scopeOf, type SessionPorts } from '../session.ts';
 import { connectionsCopy } from './copy.ts';
 import type { Locale } from '../copy.ts';
 
 export interface ConnectionRow { id: string; clientName: string; clientHost: string; scopes: string[]; createdAt: number; lastUsedAt: number | null }
 export interface ConnectionsState { loaded: boolean; failed: boolean; busy?: string; rows: ConnectionRow[]; message: string }
-export interface ConnectionsPorts { slug: string; locale: Locale; fetch: FetchLike; localStorage: Store }
+export interface ConnectionsPorts extends Omit<SessionPorts, 'replace'> { slug: string }
 
 /** The Site's Remote MCP endpoint URL on this origin, matching RFC 8707 `resource` (`<origin>/<slug>/mcp`). */
 export function siteMcpUrl(origin: string, slug: string): string | undefined {
@@ -26,16 +26,14 @@ export const createConnectionsController = (ports: ConnectionsPorts, update: (st
  */
 class ConnectionsController {
   state: ConnectionsState = { loaded: false, failed: false, rows: [], message: '' };
-  private text: typeof connectionsCopy[Locale];
+  private text: typeof connectionsCopy[Locale]; private session: MemberSession;
 
-  constructor(private ports: ConnectionsPorts, private update: (state: ConnectionsState) => void) { this.text = connectionsCopy[ports.locale]; }
-  private emit(patch: Partial<ConnectionsState>) { this.state = { ...this.state, ...patch }; this.update(this.state); }
-  private request(path: string, method = 'GET') {
-    let token = '';
-    try { token = JSON.parse(this.ports.localStorage.getItem('login.session.' + this.ports.slug) || 'null')?.token || ''; } catch { /* Treated as signed out. */ }
-    if (!token) return Promise.resolve(new Response(null, { status: 401 }));
-    return this.ports.fetch(path, { method, headers: { Authorization: 'Bearer ' + token } });
+  constructor(private ports: ConnectionsPorts, private update: (state: ConnectionsState) => void) {
+    this.text = connectionsCopy[ports.locale];
+    this.session = new MemberSession({ ...ports, replace: () => {} }, ports.slug ? scopeOf(ports.slug) : undefined);
   }
+  private emit(patch: Partial<ConnectionsState>) { this.state = { ...this.state, ...patch }; this.update(this.state); }
+  private request(path: string, method = 'GET') { return this.session.open() ? this.session.request(path, { method }) : Promise.resolve(new Response(null, { status: 401 })); }
 
   async load(): Promise<void> {
     this.emit({ failed: false, message: '' });

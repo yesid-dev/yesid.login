@@ -30,6 +30,7 @@ This is the live sign-in service for [yesid.dev](https://yesid.dev) Client Sites
 | `/oauth/authorize`, `/oauth/token`, `/oauth/register`, `/oauth/revoke` | FR/EN/ES consent screen and OAuth 2.1 endpoints for connected AI apps |
 | `/auth/connections`, `/auth/connections/<id>` | The signed-in Member's connected AI apps on the bound Site; DELETE disconnects one |
 | `/auth/sites` | All eligible Sites before binding and for Account-bound sessions (`@account`); only the bound Site afterwards |
+| `/auth/session` | Who a bound session belongs to and the Sites it reaches: the one request a signed-in page needs to open |
 | `/auth/bind` | POST `{ slug }` or `{ scope: 'account' }` once with a signed bearer; eligible membership required |
 | `/auth/api/*` | Better Auth (code flow, passkey sign-in and registration, session, email change, sign-out) |
 | `/auth/security` | GET the signed-in person's sign-in methods; POST `/auth/security/confirm` opens a 10-minute Confirmation; DELETE `/auth/security/passkeys/<id>` removes a passkey; `/auth/security/two-step` (POST, `/confirm`, `/recovery-codes`, DELETE), `/auth/security/password` (PUT, DELETE), and `/auth/security/phone` (POST, `/confirm`, DELETE, when SMS is on) manage two-step verification, the optional password, and an optional `+1` SMS phone |

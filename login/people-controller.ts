@@ -1,36 +1,33 @@
 import { peopleCopy, type Locale } from './copy.ts';
-import { siteKey } from './controller.ts';
-import type { FetchLike, Store } from './step.ts';
+import { MemberSession, scopeOf, type SessionPorts } from './session.ts';
 
 export type MemberRow = { id: string; email: string; role: 'owner' | 'employee' | 'it'; status: 'pending' | 'active' | 'expired'; lastEdit: string | null };
 export interface PeopleState {
   members: MemberRow[]; email: string; busy: boolean; allowed: boolean; message: string;
   removing?: MemberRow; adding: boolean; shareLink: boolean; loadFailure: string;
 }
-export interface PeoplePorts { slug: string; locale: Locale; fetch: FetchLike; localStorage: Store; replace: (url: string) => void }
+export interface PeoplePorts extends SessionPorts { slug: string }
 
 export const createPeopleController = (ports: PeoplePorts, update: (state: PeopleState) => void) => new PeopleController(ports, update);
 
 class PeopleController {
   state: PeopleState;
-  private token = '';
+  private session: MemberSession;
   private text: typeof peopleCopy[Locale];
 
   constructor(private ports: PeoplePorts, private update: (state: PeopleState) => void) {
     this.text = peopleCopy[ports.locale];
+    this.session = new MemberSession(ports, ports.slug ? scopeOf(ports.slug) : undefined, 'people');
     this.state = { members: [], email: '', busy: true, allowed: false, message: this.text.loading, adding: false, shareLink: false, loadFailure: '' };
   }
 
   private emit(patch: Partial<PeopleState>) { this.state = { ...this.state, ...patch }; this.update(this.state); }
-  private signIn() { this.ports.replace('/?site=' + encodeURIComponent(this.ports.slug) + '&to=people&lang=' + this.ports.locale); }
 
   private async request(method: 'GET' | 'POST' | 'DELETE' = 'GET', id = '') {
     const fallback = method === 'GET' ? this.text.loadFailed : this.text.failed;
-    const response = await this.ports.fetch('/' + this.ports.slug + '/people/members' + (id ? '/' + encodeURIComponent(id) : ''), {
-      method, headers: { Authorization: 'Bearer ' + this.token, 'Content-Type': 'application/json', 'X-Login-Language': this.ports.locale },
-      ...(method === 'POST' ? { body: JSON.stringify({ email: this.state.email }) } : {})
-    }).catch(() => { throw Error(fallback); });
-    if (response.status === 401) { this.signIn(); throw Error(this.text.failed); }
+    const response = await this.session.send('/' + this.ports.slug + '/people/members' + (id ? '/' + encodeURIComponent(id) : ''), { method, ...(method === 'POST' ? { body: { email: this.state.email } } : {}) })
+      .catch(() => { throw Error(fallback); });
+    if (response === 'ended') throw Error(this.text.failed);
     if (!response.ok) throw Error(response.status === 403 ? this.text.forbidden : response.status === 409 ? this.text.full : response.status === 429 ? this.text.rate : fallback);
     return response.json().catch(() => { throw Error(fallback); });
   }
@@ -44,8 +41,7 @@ class PeopleController {
 
   async restore(): Promise<void> {
     try {
-      try { this.token = JSON.parse(this.ports.localStorage.getItem(siteKey(this.ports.slug)) || 'null')?.token || ''; } catch { this.token = ''; }
-      if (!this.token) { this.signIn(); return; }
+      if (!this.session.open()) { this.session.signIn(); return; }
       this.emit({ members: await this.request('GET') as MemberRow[], allowed: true, message: '' });
     } catch (error) {
       this.emit({ message: error instanceof Error && error.message === this.text.forbidden ? this.text.forbidden : this.text.loadFailed });

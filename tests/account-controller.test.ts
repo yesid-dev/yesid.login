@@ -22,34 +22,33 @@ function fixture(options: { slug?: string; locale?: Locale; local?: Record<strin
   return { controller, ports, local: local.map, session: session.map, replacements, get state() { return state; } };
 }
 
-function restoredFetch(overrides: { sessionStatus?: number; accessStatus?: number; sitesStatus?: number; sites?: unknown; otp?: (url: string, body: Record<string, unknown>) => Promise<Response> | Response } = {}) {
+function restoredFetch(overrides: { status?: number; sites?: unknown; otp?: (url: string, body: Record<string, unknown>) => Promise<Response> | Response } = {}) {
   const calls: string[] = [];
   const fn: FetchLike = async (url, init) => {
     calls.push(url);
-    if (url === '/auth/api/get-session') return Response.json({ session: {}, user: { id: 'account-user', email: 'current@example.test' } }, { status: overrides.sessionStatus ?? 200 });
-    if (url === '/account') return Response.json({}, { status: overrides.accessStatus ?? 200 });
-    if (url === '/auth/sites') return Response.json(overrides.sites ?? [{ slug: 'example', label: 'Example' }], { status: overrides.sitesStatus ?? 200 });
+    if (url === '/auth/session') return Response.json({ id: 'account-user', email: 'current@example.test', sites: overrides.sites ?? [{ slug: 'example', label: 'Example' }] }, { status: overrides.status ?? 200 });
     if (url.startsWith('/auth/api/email-otp/') && overrides.otp) return overrides.otp(url, JSON.parse(String(init?.body ?? '{}')));
     return Response.json({ success: true });
   };
   return { calls, fetch: fn };
 }
 
-test('A-1 restores in parallel, enables form, and redirects on invalid slug, missing token or 401/403', async () => {
+test('A-1 restores in one request, enables the form, and redirects on invalid slug, missing token or 401/403', async () => {
   const net = restoredFetch(), f = fixture({ fetch: net.fetch });
   await f.controller.restore();
-  expect(net.calls).toEqual(['/auth/api/get-session', '/account', '/auth/sites']);
+  expect(net.calls).toEqual(['/auth/session']);
   expect(f.state).toMatchObject({ restored: true, currentEmail: 'current@example.test' });
   for (const [opts, target] of [
     [{ slug: 'admin' }, '/'],
     [{ slug: '', local: {} }, '/?account=1&lang=en'],
-    [{ local: {} }, '/?site=example'],
-    [{ fetch: restoredFetch({ accessStatus: 401 }).fetch }, '/?site=example'],
-    [{ fetch: restoredFetch({ accessStatus: 403 }).fetch }, '/?site=example']
+    [{ local: {} }, '/?site=example&to=account&lang=en'],
+    [{ fetch: restoredFetch({ status: 401 }).fetch }, '/?site=example&to=account&lang=en'],
+    [{ fetch: restoredFetch({ status: 403 }).fetch }, '/?site=example&to=account&lang=en'],
+    [{ fetch: restoredFetch({ sites: [{ slug: 'other', label: 'Other' }] }).fetch }, '/?site=example&to=account&lang=en']
   ] as const) {
     const c = fixture(opts); await c.controller.restore(); expect(c.replacements).toEqual([target]);
   }
-  const retryable = fixture({ fetch: restoredFetch({ sessionStatus: 503 }).fetch });
+  const retryable = fixture({ fetch: restoredFetch({ status: 503 }).fetch });
   await retryable.controller.restore();
   expect(retryable.state).toMatchObject({ restored: false, restoreFailed: true, message: accountCopy.en.loadFailed });
 });
@@ -61,9 +60,7 @@ test('standalone /account without ?site= uses login.session.account, lists all s
     local: { 'login.session.account': JSON.stringify({ token: 'acct-token' }) },
     fetch: async (url, init) => {
       calls.push(`${init?.method ?? 'GET'} ${url}`);
-      if (url === '/auth/api/get-session') return Response.json({ session: {}, user: { id: 'account-user', email: 'current@example.test' } });
-      if (url === '/account') return Response.json({});
-      if (url === '/auth/sites') return Response.json([{ slug: 'a', label: 'Alpha', role: 'owner' }, { slug: 'b', label: 'Beta', role: 'employee' }]);
+      if (url === '/auth/session') return Response.json({ id: 'account-user', email: 'current@example.test', sites: [{ slug: 'a', label: 'Alpha', role: 'owner' }, { slug: 'b', label: 'Beta', role: 'employee' }] });
       return Response.json({ success: true });
     }
   });
@@ -138,7 +135,7 @@ test('A-6..A-9 resend, start again, deadline expiry, wrong user discard, blocked
   expect(await f.controller.requestAnother()).toBe('restarted');
   expect(f.state).toMatchObject({ step: 'ask', email: 'new@example.test', message: accountCopy.en.again });
   status = 401; await f.controller.submit('');
-  expect(f.session.has('login.account.example')).toBe(false); expect(f.replacements).toEqual(['/?site=example']);
+  expect(f.session.has('login.account.example')).toBe(false); expect(f.replacements).toEqual(['/?site=example&to=account&lang=en']);
 
   const wrongUser = fixture({ fetch: net.fetch, now: () => now, session: { 'login.account.example': JSON.stringify({ userId: 'other', stage: 'current', newEmail: 'x@example.test', sentAt: now, expiresAt: now + 300_000 }) } });
   await wrongUser.controller.restore(); expect(wrongUser.state.email).toBe(''); expect(wrongUser.session.size).toBe(0);

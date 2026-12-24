@@ -1,8 +1,8 @@
 import { normalizePhone } from '../src/phone.ts';
 import { accountCopy, copy, throttleMessage, type Locale } from './copy.ts';
-import { ACCOUNT_KEY, retryMinutes, siteKey, validTarget } from './controller.ts';
+import { MemberSession, retryMinutes, scopeOf, type SessionPorts } from './session.ts';
 import { addPasskey, type WebAuthnPort } from './passkey.ts';
-import { normalizeCode, type FetchLike, type Store } from './step.ts';
+import { normalizeCode } from './step.ts';
 
 export interface PasskeyRow { id: string; name: string | null; createdAt: string | number | null; backedUp: boolean }
 export type TwoStep = 'off' | 'pending' | 'on';
@@ -25,10 +25,7 @@ export interface SecurityState {
   passwordMessage: string;
   message: string;
 }
-export interface SecurityPorts {
-  slug: string; locale: Locale; theme: () => 'light' | 'dark'; fetch: FetchLike; webAuthn: WebAuthnPort; supported: boolean;
-  localStorage: Store; replace: (url: string) => void; now?: () => number;
-}
+export interface SecurityPorts extends SessionPorts { slug: string; theme: () => 'light' | 'dark'; webAuthn: WebAuthnPort; supported: boolean; now?: () => number }
 
 export const createSecurityController = (ports: SecurityPorts, update: (state: SecurityState) => void) => new SecurityController(ports, update);
 
@@ -39,17 +36,16 @@ export const createSecurityController = (ports: SecurityPorts, update: (state: S
  */
 class SecurityController {
   state: SecurityState = { loaded: false, failed: false, busy: false, adding: false, email: '', passkeys: [], twoStep: 'off', recoveryLeft: 0, password: false, sms: false, phone: null, phoneMessage: '', passwordMessage: '', message: '' };
-  private token = ''; private confirmedUntil = 0;
+  private session: MemberSession; private confirmedUntil = 0;
   private now: () => number; private text: typeof accountCopy[Locale]; private common: typeof copy[Locale];
 
   constructor(private ports: SecurityPorts, private update: (state: SecurityState) => void) {
     this.now = ports.now ?? (() => Date.now());
     this.text = accountCopy[ports.locale]; this.common = copy[ports.locale];
+    this.session = new MemberSession(ports, scopeOf(ports.slug), 'account');
   }
 
   private emit(patch: Partial<SecurityState>) { this.state = { ...this.state, ...patch }; this.update(this.state); }
-  private headers(extra: Record<string, string> = {}) { return { Authorization: 'Bearer ' + this.token, ...extra }; }
-  private signIn() { this.ports.replace(validTarget(this.ports.slug) ? '/?site=' + encodeURIComponent(this.ports.slug) : this.ports.slug === '' ? '/?account=1&lang=' + this.ports.locale : '/'); }
   private ask(pending: Pending) {
     this.confirmedUntil = 0;
     // With two-step on, the mailbox alone cannot confirm, so the app code is asked for straight away.
@@ -57,12 +53,11 @@ class SecurityController {
   }
 
   async load(): Promise<void> {
-    const storageKey = validTarget(this.ports.slug) ? siteKey(this.ports.slug) : this.ports.slug === '' ? ACCOUNT_KEY : '';
-    try { this.token = storageKey ? JSON.parse(this.ports.localStorage.getItem(storageKey) || 'null')?.token || '' : ''; } catch { this.token = ''; }
-    if (!this.token) { this.emit({ failed: true }); return; }
+    // Account's own restore sends the person to sign in when there is no session at all.
+    if (!this.session.open()) { this.emit({ failed: true }); return; }
     try {
-      const response = await this.ports.fetch('/auth/security', { headers: this.headers() });
-      if (response.status === 401) { this.signIn(); return; }
+      const response = await this.session.send('/auth/security');
+      if (response === 'ended') return;
       if (!response.ok) throw Error();
       const data = await response.json() as Record<string, unknown>;
       if (typeof data.email !== 'string' || !Array.isArray(data.passkeys)) throw Error();
@@ -113,19 +108,18 @@ class SecurityController {
 
   /** Sends one change; a 403 means the window closed, so the confirmation is asked for again. */
   private async send(path: string, method: string, body?: unknown): Promise<Response | 'handled'> {
-    let response: Response;
-    try {
-      response = await this.ports.fetch(path, { method, headers: this.headers({ 'X-Login-Language': this.ports.locale, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }), body: body === undefined ? undefined : JSON.stringify(body) });
-    } catch { this.emit({ message: this.text.changeError }); return 'handled'; }
-    if (response.status === 401) { this.signIn(); return 'handled'; }
+    let response: Response | 'ended';
+    try { response = await this.session.send(path, { method, body }); }
+    catch { this.emit({ message: this.text.changeError }); return 'handled'; }
+    if (response === 'ended') return 'handled';
     if (response.status === 429) { this.emit({ message: throttleMessage(this.ports.locale, retryMinutes(response)) }); return 'handled'; }
     return response;
   }
 
   private async perform(pending: Pending): Promise<void> {
     if (pending.kind === 'add') {
-      const outcome = await addPasskey(this.ports.fetch, this.ports.webAuthn, this.token, this.ports.locale);
-      if (outcome === 'signIn') { this.signIn(); return; }
+      const outcome = await addPasskey(this.ports.fetch, this.ports.webAuthn, this.session.authorization(), this.ports.locale);
+      if (outcome === 'signIn') { this.session.signIn(); return; }
       if (outcome === 'confirm') { this.ask(pending); return; }
       if (outcome === 'cancelled') return;
       if (outcome === 'added') { await this.refresh(); this.emit({ message: this.text.passkeyAdded }); return; }
@@ -223,7 +217,7 @@ class SecurityController {
 
   private async refresh() {
     try {
-      const response = await this.ports.fetch('/auth/security', { headers: this.headers() });
+      const response = await this.session.request('/auth/security');
       if (response.ok) this.emit(this.methods(await response.json() as Record<string, unknown>));
     } catch { /* The change stands; the list refreshes on the next load. */ }
   }
@@ -234,11 +228,8 @@ class SecurityController {
     if (this.state.busy || !confirm) return false;
     this.emit({ busy: true, message: '', confirm: { ...confirm, fieldMessage: '' } });
     try {
-      const response = await this.ports.fetch('/auth/api/email-otp/send-verification-otp', {
-        method: 'POST', body: JSON.stringify({ type: 'email-verification' }),
-        headers: this.headers({ 'Content-Type': 'application/json', 'X-Login-Purpose': 'security', 'X-Login-Language': this.ports.locale, 'X-Login-Theme': this.ports.theme() })
-      });
-      if (response.status === 401) { this.signIn(); return false; }
+      const response = await this.session.send('/auth/api/email-otp/send-verification-otp', { method: 'POST', body: { type: 'email-verification' }, headers: { 'X-Login-Purpose': 'security' } });
+      if (response === 'ended') return false;
       if (response.status === 429) { this.emit({ message: throttleMessage(this.ports.locale, retryMinutes(response)) }); return false; }
       if (!response.ok) throw Error();
       this.emit({ confirm: { ...confirm, stage: 'code', fieldMessage: '' }, message: this.text.confirmSent.replace('{email}', this.state.email) });
@@ -256,11 +247,10 @@ class SecurityController {
     const value = normalizeCode(code) ?? (app && code.trim() ? code.trim() : undefined);
     if (!value) { this.emit({ confirm: { ...confirm, codeAttempt, fieldMessage: this.common.format } }); return 'invalid'; }
     this.emit({ busy: true, message: '' });
-    let response: Response;
-    try {
-      response = await this.ports.fetch('/auth/security/confirm', { method: 'POST', body: JSON.stringify({ code: value }), headers: this.headers({ 'Content-Type': 'application/json' }) });
-    } catch { this.emit({ busy: false, message: this.common.checkError }); return 'none'; }
-    if (response.status === 401) { this.emit({ busy: false }); this.signIn(); return 'none'; }
+    let response: Response | 'ended';
+    try { response = await this.session.send('/auth/security/confirm', { method: 'POST', body: { code: value } }); }
+    catch { this.emit({ busy: false, message: this.common.checkError }); return 'none'; }
+    if (response === 'ended') { this.emit({ busy: false }); return 'none'; }
     if (response.status === 429) { this.emit({ busy: false, message: throttleMessage(this.ports.locale, retryMinutes(response)) }); return 'none'; }
     if (response.status === 400) { this.emit({ busy: false, confirm: { ...confirm, codeAttempt, fieldMessage: app ? this.common.secondInvalid : this.common.invalid } }); return 'invalid'; }
     if (!response.ok) { this.emit({ busy: false, message: this.common.checkError }); return 'none'; }

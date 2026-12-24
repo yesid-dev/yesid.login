@@ -176,14 +176,14 @@ test('site binding is one-time, narrows sites and blocks every other-site route'
   const signed = await signIn('member@example.test', lastCode());
   const headers = { Authorization: 'Bearer ' + signed.headers.get('set-auth-token') };
   expect((await post('/auth/bind', { slug: 'missing' }, headers)).status).toBe(403);
-  for (const path of ['/a/config.yml', '/a/api/v3/user', '/a/api/graphql', '/a/people/members', '/account']) expect((await call(path, { headers })).status).toBe(403);
+  for (const path of ['/a/config.yml', '/a/api/v3/user', '/a/api/graphql', '/a/people/members', '/auth/session']) expect((await call(path, { headers })).status).toBe(403);
   for (const path of ['/email-otp/request-email-change', '/email-otp/change-email', '/email-otp/send-verification-otp']) expect((await post('/auth/api' + path, { type: 'email-verification', newEmail: 'new@example.test' }, headers)).status).toBe(403);
   expect((await post('/auth/bind', { slug: 'a' }, headers)).status).toBe(200);
   expect((await post('/auth/bind', { slug: 'a' }, headers)).status).toBe(200);
   expect((await post('/auth/bind', { slug: 'b' }, headers)).status).toBe(403);
   expect((await (await call('/auth/sites', { headers })).json() as { slug: string }[]).map(s => s.slug)).toEqual(['a']);
   for (const [path, method] of [['/b/config.yml', 'GET'], ['/b/api/v3/user', 'GET'], ['/b/api/graphql', 'POST'], ['/b/people/members', 'GET'], ['/b/people/members', 'POST'], ['/b/people/members/member', 'DELETE']]) expect((await call(path, { method, headers })).status).toBe(403);
-  expect((await call('/account', { headers })).status).toBe(200);
+  expect((await call('/auth/session', { headers })).status).toBe(200);
   expect((await post('/auth/api/email-otp/send-verification-otp', { type: 'email-verification' }, headers)).status).toBe(200);
 });
 
@@ -192,7 +192,7 @@ test('unbound sessions expire after ten minutes, including get-session and bind'
   const signed = await signIn('member@example.test', lastCode());
   const headers = { Authorization: 'Bearer ' + signed.headers.get('set-auth-token') };
   db.exec("UPDATE session SET createdAt=datetime('now','-11 minutes')");
-  for (const path of ['/auth/sites', '/auth/api/get-session', '/a/config.yml', '/account']) expect((await call(path, { headers })).status).toBe(401);
+  for (const path of ['/auth/sites', '/auth/api/get-session', '/a/config.yml', '/auth/session']) expect((await call(path, { headers })).status).toBe(401);
   expect((await post('/auth/bind', { slug: 'a' }, headers)).status).toBe(401);
 });
 
@@ -217,9 +217,9 @@ test('a session dies with the membership of its site, even when another site row
   const signed = await signIn('member@example.test', lastCode());
   const headers = { Authorization: 'Bearer ' + signed.headers.get('set-auth-token') };
   expect((await post('/auth/bind', { slug: 'a' }, headers)).status).toBe(200);
-  expect((await call('/account', { headers })).status).toBe(200);
+  expect((await call('/auth/session', { headers })).status).toBe(200);
   db.exec("DELETE FROM membership WHERE site_slug='a' AND user_id='member'");
-  for (const path of ['/auth/api/get-session', '/account', '/auth/sites']) expect((await call(path, { headers })).status).toBe(401);
+  for (const path of ['/auth/api/get-session', '/auth/session', '/auth/sites']) expect((await call(path, { headers })).status).toBe(401);
   expect((await post('/auth/api/email-otp/send-verification-otp', { type: 'email-verification' }, headers)).status).toBe(401);
 });
 
@@ -251,30 +251,30 @@ test('account-scoped binding unlocks person-wide Account only, refuses every sit
   expect((await post('/auth/bind', { scope: 'account' }, headers)).status).toBe(200);
   expect((await post('/auth/bind', { slug: 'a' }, headers)).status).toBe(403);
   expect((await (await call('/auth/sites', { headers })).json() as { slug: string }[]).map(s => s.slug).sort()).toEqual(['a', 'b']);
-  expect((await call('/account', { headers })).status).toBe(200);
+  expect((await call('/auth/session', { headers })).status).toBe(200);
   expect((await call('/auth/security', { headers })).status).toBe(200);
   expect((await post('/auth/api/email-otp/send-verification-otp', { type: 'email-verification' }, headers)).status).toBe(200);
-  for (const path of ['/a/settings', '/b/settings', '/a/config.yml', '/a/api/v3/user', '/a/people/members', '/auth/connections', '/auth/connections/11111111-1111-4111-8111-111111111111']) {
+  for (const path of ['/a/config.yml', '/a/api/v3/user', '/a/people/members', '/auth/connections', '/auth/connections/11111111-1111-4111-8111-111111111111']) {
     expect((await call(path, { headers })).status).toBe(403);
   }
   expect((await post('/oauth/authorize/request', { query: 'client_id=x' }, headers)).status).toBe(403);
   // Removing one site keeps the account session alive while another eligible site remains; removing the last kills it.
   db.exec("DELETE FROM membership WHERE site_slug='a' AND user_id='member'");
-  expect((await call('/account', { headers })).status).toBe(200);
+  expect((await call('/auth/session', { headers })).status).toBe(200);
   expect((await (await call('/auth/sites', { headers })).json() as { slug: string }[]).map(s => s.slug)).toEqual(['b']);
   db.exec("DELETE FROM membership WHERE site_slug='b' AND user_id='member'");
-  for (const path of ['/auth/api/get-session', '/account', '/auth/sites', '/auth/security']) expect((await call(path, { headers })).status).toBe(401);
+  for (const path of ['/auth/api/get-session', '/auth/session', '/auth/sites', '/auth/security']) expect((await call(path, { headers })).status).toBe(401);
 });
 
-test('site settings route accepts every member role on its bound site and refuses foreign sites or account scope', async () => {
+test('a session bound to one site names that site only, for every member role, and never becomes an account session', async () => {
   db.exec("INSERT INTO site(slug,owner,repo,branch,label,installation_id) VALUES ('b','owner','b','main','B','fake'); INSERT INTO membership(site_slug,user_id,role) VALUES ('b','member','employee')");
   await requestCode('member@example.test');
   const signed = await signIn('member@example.test', lastCode());
   const headers = { Authorization: 'Bearer ' + signed.headers.get('set-auth-token') };
-  expect((await call('/b/settings', { headers })).status).toBe(403);
+  expect((await call('/auth/session', { headers })).status).toBe(403);
   expect((await post('/auth/bind', { slug: 'b' }, headers)).status).toBe(200);
-  expect((await call('/b/settings', { headers })).status).toBe(200);
-  expect((await call('/a/settings', { headers })).status).toBe(403);
+  expect(await (await call('/auth/session', { headers })).json()).toEqual({ id: 'member', email: 'member@example.test', sites: [{ slug: 'b', label: 'B', role: 'employee' }] });
+  expect((await call('/auth/session', { method: 'POST', headers })).status).toBe(405);
   expect((await post('/auth/bind', { scope: 'account' }, headers)).status).toBe(403);
   expect((await call('/missing/settings')).status).toBe(404);
 });
@@ -284,9 +284,9 @@ test('retiring a person’s last site invalidates their @account session', async
   const signed = await signIn('member@example.test', lastCode());
   const headers = { Authorization: 'Bearer ' + signed.headers.get('set-auth-token') };
   expect((await post('/auth/bind', { scope: 'account' }, headers)).status).toBe(200);
-  expect((await call('/account', { headers })).status).toBe(200);
+  expect((await call('/auth/session', { headers })).status).toBe(200);
   db.exec("UPDATE site SET retired_at = datetime('now') WHERE slug = 'a'");
-  for (const path of ['/auth/api/get-session', '/account', '/auth/sites', '/auth/security']) {
+  for (const path of ['/auth/api/get-session', '/auth/session', '/auth/sites', '/auth/security']) {
     expect((await call(path, { headers })).status).toBe(401);
   }
 });

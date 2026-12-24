@@ -85,7 +85,7 @@ test('P-1: a passkey goes straight to the Site choice, and a closed prompt chang
 test('adding a passkey reads the server’s refusals', async () => {
   const add = (options: Route, verify: Route = () => Response.json({ success: true })) => addPasskey(server({
     'GET /auth/api/passkey/generate-register-options': options, 'POST /auth/api/passkey/verify-registration': verify
-  }).fetch, webAuthn(), 'token.sig');
+  }).fetch, webAuthn(), { Authorization: 'Bearer token.sig' });
   expect(await add(challenge())).toBe('added');
   expect(await add(() => Response.json({}, { status: 403 }))).toBe('confirm');
   expect(await add(() => Response.json({}, { status: 409 }))).toBe('limit');

@@ -45,13 +45,9 @@ export async function routeRequest(
     const turnstile = turnstileSiteKey(env);
     return page(homeHtml(lang, false, smsEnabled(env), turnstile), 'text/html; charset=utf-8', loginHeaders(Boolean(turnstile)));
   }
-  if (path === '/account') {
-    // The browser must load a public shell to supply its localStorage bearer.
-    // The SMS flag lets the Phone card hold its place before the sign-in methods load.
-    if (!request.headers.has('Authorization')) return page(homeHtml(lang, false, smsEnabled(env)), 'text/html; charset=utf-8', LOGIN_HEADERS);
-    const member = await resolveMember();
-    return !member ? denied('Sign in required', 401) : member.siteSlug ? page(homeHtml(lang, false, smsEnabled(env)), 'text/html; charset=utf-8', LOGIN_HEADERS) : denied('Not allowed', 403);
-  }
+  // The browser loads a public shell, then asks for its session with the bearer it keeps. The SMS flag lets the Phone card
+  // hold its place before the sign-in methods load.
+  if (path === '/account') return page(homeHtml(lang, false, smsEnabled(env)), 'text/html; charset=utf-8', LOGIN_HEADERS);
   if (path === '/admin' || path === '/admin/') return Response.redirect(`${url.origin}/`, 302);
   if (path.startsWith('/editor/') || path.startsWith('/login/') || path === '/favicon.ico') return env.ASSETS.fetch(request);
 
