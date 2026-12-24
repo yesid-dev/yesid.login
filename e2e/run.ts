@@ -2,8 +2,8 @@ import { SHARDS, parseShard } from './shards.ts';
 import { createShardTempDirectory, removeShardTempDirectory, superviseShard } from './launcher.ts';
 import { resolve } from 'node:path';
 
-if (!Bun.which('node')) throw new Error('Put Node 24 LTS on PATH before running the sign-in browser suite.');
-if (Bun.spawnSync(['node', '-p', 'process.versions.node.split(".")[0]']).stdout.toString().trim() !== '24') throw new Error('Build the sign-in app with Node 24 LTS on PATH.');
+if (!Bun.which('node')) throw new Error('Put Node 26 or newer on PATH before running the sign-in browser suite.');
+if (!(Number(Bun.spawnSync(['node', '-p', 'process.versions.node.split(".")[0]']).stdout.toString()) >= 26)) throw new Error('Run the browser suite with Node 26 or newer on PATH.');
 
 // Bundle application imports (including token JSON) for Node's Wrangler/Miniflare APIs.
 const build = await Bun.build({
