@@ -54,9 +54,9 @@ function findAll(nodes: MockNode[], predicate: (node: MockNode) => boolean): Moc
 function textOf(node: MockNode): string {
   return (node.textContent ?? '') + node.children.map(textOf).join('');
 }
-async function boot(options: { token?: string; member?: boolean; expired?: boolean; role?: string; language?: string; label?: string; hash?: string; holdFrame?: boolean; theme?: 'dark' | 'light'; translate?: 'managed'; initialPrefs?: Record<string, unknown>; translateStatus?: number } = { token: 'fake' }) {
+async function boot(options: { token?: string; member?: boolean; expired?: boolean; role?: string; language?: string; label?: string; hash?: string; holdFrame?: boolean; theme?: 'dark' | 'light'; translate?: 'managed'; initialPrefs?: Record<string, unknown>; translateStatus?: number; repository?: (path: string) => Response } = { token: 'fake' }) {
   let stored: string | null = options.token ? JSON.stringify({ backendName: 'github', token: options.token }) : null;
-  const navigations: string[] = [], scripts: MockNode[] = [], calls: { path: string; init?: RequestInit }[] = [];
+  const waits: number[] = [], navigations: string[] = [], scripts: MockNode[] = [], calls: { path: string; init?: RequestInit }[] = [];
   const panels: MockNode[] = [];
   let frame = () => {};
   let timer: () => void = () => {};
@@ -99,13 +99,14 @@ async function boot(options: { token?: string; member?: boolean; expired?: boole
       body,
       createElement: createNode
     },
-    setInterval: (callback: () => void) => { timer = callback; },
+    setInterval: (callback: () => void) => { timer = callback; }, setTimeout: (callback: () => void, wait: number) => { waits.push(wait); callback(); },
     window: { addEventListener: (name: string, callback: (event?: any) => void) => { (listeners[name] ??= []).push(callback); }, fetch: async (path: string, init?: RequestInit) => {
       calls.push({ path, init });
       if (path === '/auth/session') return options.expired ? Response.json({}, { status: 401 })
         : Response.json({ id: 'member', email: 'member@example.test', sites: options.member === false ? [] : [{ slug: 'a', role: options.role, ...(options.label ? { label: options.label } : {}) }] });
       if (path === '/auth/api/sign-out') return Response.json({ success: true });
       if (path === '/a/api/graphql') return Response.json({ data: { repository: { history_0: { target: { history: { nodes: [{ oid: '1', messageHeadline: 'Update…' }] } } } } } });
+      if (path.startsWith('/a/api/v3/') && options.repository) return options.repository(path.slice('/a/api/v3'.length));
       if (path === '/a/api/translate') return Response.json({ candidates: [{ content: { parts: [{ text: '["Hello"]' }] } }] }, { status: options.translateStatus ?? 200 });
       return Response.json({ message: 'Sign in required' }, { status: 401 });
     } }
@@ -114,7 +115,7 @@ async function boot(options: { token?: string; member?: boolean; expired?: boole
   await new Promise(resolve => setTimeout(resolve, 0));
   const finishLoad = () => { scripts.find(node => node.tagName === 'script')?.onload?.(); };
   return {
-    icons, logos, headings, observers, head, body, surface, description, panels, frame: () => frame(), entries, sandbox, navigations, scripts, calls, finishLoad,
+    waits, icons, logos, headings, observers, head, body, surface, description, panels, frame: () => frame(), entries, sandbox, navigations, scripts, calls, finishLoad,
     find: (predicate: (node: MockNode) => boolean) => findAll(scripts, predicate),
     fire: (name: string, event?: any) => listeners[name]?.forEach(callback => callback(event)),
     fireDoc: (name: string, event?: any) => docListeners[name]?.forEach(callback => callback(event)),
@@ -211,6 +212,56 @@ test('History asks only for what the relay answers, and reads an empty commit bo
   const other = await state.sandbox.window.fetch('/a/api/graphql', { method: 'POST', body });
   expect(state.calls.at(-1)?.init?.body).toBe(body);
   expect(await other.text()).toContain('[{"oid":"1","messageHeadline":"Update…"}]');
+});
+
+test('after a lost reply, the last commit and its files come from reads the relay allows', async () => {
+  const ask = (rest = '') => JSON.stringify({ variables: { owner: 'o', repo: 'r', branch: 'main' }, query: ` query($owner: String!, $repo: String!, $branch: String!) { repository(owner: $owner, name: $repo) { ref(qualifiedName: $branch) { target { ... on Commit { oid committedDate message parents(first: 2) { nodes { oid } } file_0: file(path: "src/lib/content/a.json") { oid } removed_0: file(path: "src/lib/content/gone.json") { name }${rest} } } } } } ` });
+  const commit = { sha: 'c2', parents: [{ sha: 'c1' }], commit: { message: 'Update home\n\nEdited-by: member', committer: { date: '2026-01-02T00:00:00Z' }, tree: { sha: 't2' } } };
+  const tree = [{ path: 'src/lib/content/a.json', type: 'blob', sha: 'b1' }, { path: 'src/lib/content', type: 'tree', sha: 't1' }];
+  const start = (listing: unknown) => boot({ token: 'fake', role: 'owner', repository: path => Response.json(path.includes('/commits') ? [commit] : listing) });
+  const post = (state: Awaited<ReturnType<typeof boot>>, body: string) => state.sandbox.window.fetch('/a/api/graphql', { method: 'POST', body });
+
+  const state = await start({ tree, truncated: false }), before = state.calls.length;
+  expect(await (await post(state, ask())).json()).toEqual({ data: { repository: { ref: { target: {
+    oid: 'c2', committedDate: '2026-01-02T00:00:00Z', message: 'Update home', parents: { nodes: [{ oid: 'c1' }] },
+    file_0: { oid: 'b1', name: 'src/lib/content/a.json' }, removed_0: null
+  } } } } });
+  const reads = state.calls.slice(before);
+  expect(reads.map(call => call.path)).toEqual(['/a/api/v3/repos/o/r/commits?sha=main&per_page=1', '/a/api/v3/repos/o/r/git/trees/t2?recursive=1']);
+  expect(reads.every(call => new Headers(call.init?.headers).get('Authorization') === 'Bearer fake')).toBe(true);
+
+  // A question it does not know in full goes to the relay, which decides.
+  await post(state, ask(' tree { oid }'));
+  expect(state.calls.at(-1)?.path).toBe('/a/api/graphql');
+  // A path GitHub allows but a person rarely types, and a file too large for Sveltia to compare.
+  const odd = 'src/lib/content/é "b" \\ {c}.json', unusual = await start({ tree: [{ path: odd, type: 'blob', sha: 'b2' }], truncated: false });
+  const target = (await (await post(unusual, ask(` file_1: file(path: ${JSON.stringify(odd)}) { name }`))).json() as { data: { repository: { ref: { target: Record<string, unknown> } } } }).data.repository.ref.target;
+  expect([target.file_0, target.file_1]).toEqual([null, { oid: 'b2', name: odd }]);
+
+  // Without both facts there is no answer: Sveltia then keeps the text and says the save failed.
+  const answers = (commits: () => Response, files: () => Response) => boot({ token: 'fake', role: 'owner', repository: path => path.includes('/commits') ? commits() : files() });
+  const last = () => Response.json([commit]), list = () => Response.json({ tree, truncated: false });
+  for (const [commits, files, status] of [
+    [() => Response.json({}, { status: 502 }), list, 502], [last, () => Response.json({}, { status: 502 }), 502],
+    [() => Response.json([]), list, 500], [last, () => Response.json({ tree, truncated: true }), 500]
+  ] as const) {
+    const without = await answers(commits, files);
+    expect((await post(without, ask())).status).toBe(status);
+    expect(without.waits).toEqual([]);
+  }
+  for (const [commits, files] of [[() => Response.json({}, { status: 401 }), list], [last, () => Response.json({}, { status: 401 })]] as const) {
+    const ended = await answers(commits, files);
+    await post(ended, ask());
+    expect(ended.navigations).toHaveLength(1);
+  }
+  // A connection that comes back in time still gives the answer, wherever it broke; one that does not is a failed save.
+  let breaks = 0;
+  const back = await answers(() => { if (breaks++ === 0) throw new TypeError('Failed to fetch'); return last(); }, () => breaks++ < 4 ? new Response('{"tree": [') : list());
+  expect((await post(back, ask())).ok).toBe(true);
+  expect(back.waits).toEqual([1000, 2000]);
+  const gone = await answers(() => { throw new TypeError('Failed to fetch'); }, list);
+  await expect(post(gone, ask())).rejects.toThrow('Failed to fetch');
+  expect(gone.waits).toEqual([1000, 2000, 4000, 8000]);
 });
 
 test('only pinned supported locale requests are rewritten without credentials', async () => {

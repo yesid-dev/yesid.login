@@ -107,6 +107,49 @@ async function withEmptyBodies(response: Response): Promise<Response> {
   for (const name of ['content-encoding', 'content-length', 'etag']) headers.delete(name);
   return new Response(text, { status: response.status, headers });
 }
+
+/** What Sveltia asks when a save's reply never arrives: the branch's last commit, and the files the save touched. */
+const LAST_COMMIT = /^\s*query\([^)]*\) \{ repository\(owner: \$owner, name: \$repo\) \{ ref\(qualifiedName: \$branch\) \{ target \{ \.\.\. on Commit \{ oid committedDate message parents\(first: 2\) \{ nodes \{ oid \} \} (.+) \} \} \} \} \}\s*$/;
+const ASKED_FILE = /((?:file|removed)_\d+): file\(path: ("(?:[^"\\]|\\.)*")\) \{ (?:oid|name) \}/g;
+interface AskedCommit { repository: string; branch: string; files: { alias: string; path: string }[] }
+function askedCommit(body: unknown): AskedCommit | undefined {
+  if (typeof body !== 'string' || !body.includes('parents(first: 2)')) return undefined;
+  try {
+    const { query, variables } = JSON.parse(body) as { query: string; variables: Record<'owner' | 'repo' | 'branch', string> };
+    const files = query.match(LAST_COMMIT)?.[1];
+    if (files === undefined || files.replace(ASKED_FILE, '').trim()) return undefined;
+    return { repository: `/repos/${variables.owner}/${variables.repo}`, branch: variables.branch,
+      files: [...files.matchAll(ASKED_FILE)].map(([, alias, path]) => ({ alias: alias!, path: JSON.parse(path!) as string })) };
+  } catch { return undefined; }
+}
+/** The connection that lost the reply is often back within seconds, so a question that got no whole answer is asked again for a while. */
+const WAITS = [1000, 2000, 4000, 8000];
+async function insist(ask: () => Promise<Response>): Promise<Response> {
+  for (const wait of WAITS) {
+    try { return await ask(); } catch { await new Promise(resolve => { setTimeout(resolve, wait); }); }
+  }
+  return ask();
+}
+/**
+ * The relay keeps that question closed, and allows two reads that hold the answer: the last commit and its file list.
+ * With it Sveltia finishes a save that landed, instead of blaming someone else's change. A failed read stays a failure.
+ */
+async function lastCommit({ repository, branch, files }: AskedCommit, read: (path: string) => Promise<Response>): Promise<Response> {
+  const commits = await read(`${repository}/commits?sha=${encodeURIComponent(branch)}&per_page=1`);
+  if (!commits.ok) return commits;
+  const [last] = await commits.json() as { sha: string; parents: { sha: string }[]; commit: { message: string; committer: { date: string }; tree: { sha: string } } }[];
+  if (!last) return new Response('{}', { status: 500 });
+  const listing = await read(`${repository}/git/trees/${last.commit.tree.sha}?recursive=1`);
+  if (!listing.ok) return listing;
+  const { tree, truncated } = await listing.json() as { tree: { path: string; type: string; sha: string }[]; truncated: boolean };
+  if (truncated !== false) return new Response('{}', { status: 500 });
+  const blobs = new Map(tree.filter(entry => entry.type === 'blob').map(entry => [entry.path, entry.sha]));
+  const target = {
+    oid: last.sha, committedDate: last.commit.committer.date, message: last.commit.message.split('\n')[0], parents: { nodes: last.parents.map(parent => ({ oid: parent.sha })) },
+    ...Object.fromEntries(files.map(({ alias, path }) => [alias, blobs.has(path) ? { oid: blobs.get(path), name: path } : null]))
+  };
+  return new Response(JSON.stringify({ data: { repository: { ref: { target } } } }), { headers: { 'Content-Type': 'application/json' } });
+}
 /**
  * A History entry opens an older version of the file, which the relay keeps closed too. It still shows who saved and
  * when, as a disabled button: no click reaches Sveltia, from a pointer, a keyboard or a screen reader. Call once, then
@@ -124,8 +167,8 @@ export function closeRevisions(): () => void {
 interface Answers { slug: string; authorization: string; managedTranslation: boolean; send: typeof fetch; onEnded: () => void }
 /**
  * Answers Sveltia's requests: its locale files and version from this Worker, so nothing asks a third party; its
- * configuration with the session it does not know it needs; managed translation through the Site's own proxy. A 401
- * on any of the Site's requests means the session ended.
+ * configuration with the session it does not know it needs; managed translation through the Site's own proxy; whether
+ * a save landed, from reads the relay allows. A 401 on any of the Site's requests means the session ended.
  */
 export function answerRequests({ slug, authorization, managedTranslation, send, onEnded }: Answers): void {
   const config = `/${slug}/config.yml`, siteApi = `/${slug}/api/`;
@@ -152,9 +195,11 @@ export function answerRequests({ slug, authorization, managedTranslation, send, 
       headers.set('Authorization', authorization);
       options = { ...init, headers };
     }
-    const history = own && url.pathname === `${siteApi}graphql` ? allowedHistory(options?.body) : undefined;
+    const query = own && url.pathname === `${siteApi}graphql` ? options?.body : undefined, history = allowedHistory(query), asked = askedCommit(query);
     if (history) options = { ...options, body: history };
-    const response = await send(input, options);
+    const response = asked
+      ? await insist(() => lastCommit(asked, path => send(`${siteApi}v3${path}`, { headers: { Authorization: authorization } })))
+      : await send(input, options);
     if (own && (url.pathname === config || url.pathname.startsWith(siteApi)) && response.status === 401) onEnded();
     return history && response.ok ? withEmptyBodies(response) : response;
   }) as typeof fetch;

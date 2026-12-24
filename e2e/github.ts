@@ -47,6 +47,8 @@ collections:
         fields: [{ name: title, label: Title, widget: string, i18n: true }]
 `;
 
+/** What GitHub answers when a save starts from a commit that is no longer the last one. */
+class Stale extends Error {}
 const nodes = (list: unknown[]) => ({ nodes: list });
 const author = { name: 'yesid-login[bot]', email: 'bot@example.test', avatarUrl: null, user: null };
 /** Only what GitHub's schema offers and the Editor asks: an unknown field fails the request, as GitHub does. */
@@ -72,7 +74,7 @@ const schema = {
     ref: () => ({ name: 'main', refUpdateRule: null, target: commitFields(commits[0]) })
   }),
   async createCommitOnBranch({ input }: { input: { expectedHeadOid: string; message: { headline: string; body?: string }; fileChanges: { additions?: { path: string; contents: string }[] } } }) {
-    if (input.expectedHeadOid !== commits[0].oid) throw new Error('STALE_DATA');
+    if (input.expectedHeadOid !== commits[0].oid) throw new Stale();
     const text = (contents: string) => new TextDecoder().decode(Uint8Array.from(atob(contents), char => char.charCodeAt(0)));
     const { headline, body } = input.message;
     return { commit: commitFields(await commit(body ? `${headline}\n\n${body}` : headline, new Map(input.fileChanges.additions?.map(file => [file.path, text(file.contents)])))) };
@@ -108,11 +110,14 @@ export async function fakeGithub(request: Request, origin: string): Promise<Resp
   if (request.headers.get('Authorization') !== 'Bearer e2e-saves') return undefined;
   if (url.pathname === root) return Response.json({ full_name: REPOSITORY, private: true, default_branch: 'main', allow_forking: false, owner: { login: 'e2e', type: 'Organization' }, permissions: { pull: true, push: false } });
   if (url.pathname === `${root}/contents/cms/config.yml`) return new Response(configuration(origin));
+  if (url.pathname === `${root}/commits`) return Response.json(commits.slice(0, Number(url.searchParams.get('per_page'))).map((at, index) => ({
+    sha: at.oid, parents: commits.slice(index + 1, index + 2).map(parent => ({ sha: parent.oid })), commit: { message: at.message, committer: { date: at.date }, tree: { sha: at.oid } }
+  })));
   if (url.pathname.startsWith(`${root}/git/trees/`)) return Response.json({ sha: commits[0].oid, truncated: false, tree: await tree() });
   if (url.pathname !== '/graphql') return Response.json({ message: 'Not Found' }, { status: 404 });
   const { query, variables = {} } = await request.json() as { query: string; variables?: Record<string, unknown> };
   const operation = parse(query).definitions[0];
   if (operation.kind !== Kind.OPERATION_DEFINITION) return undefined;
   try { return Response.json({ data: await select(operation.selectionSet, schema, variables) }); }
-  catch (error) { return Response.json({ data: null, errors: [{ type: 'INVALID', message: String(error) }] }); }
+  catch (error) { return Response.json({ data: null, errors: [{ type: error instanceof Stale ? 'STALE_DATA' : 'INVALID', message: String(error) }] }); }
 }
