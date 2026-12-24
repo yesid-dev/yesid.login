@@ -3,8 +3,9 @@ import type { Store } from '../step.ts';
 
 /**
  * Everything Login relies on inside Sveltia CMS that Sveltia does not document: where it keeps its user and settings,
- * which addresses it asks, and that clearing its user means signing out. Recheck this file, and only this file, when
- * the pinned version changes (`tests/boot.test.ts` holds the version to package.json).
+ * which addresses it asks, that clearing its user means signing out, and how it marks its theme, name and logo on the
+ * page. When the pinned version changes, recheck this file and the custom properties in `public/editor/theme.css`
+ * (`tests/boot.test.ts` holds the version to package.json).
  */
 export const SVELTIA_VERSION = '0.261.0';
 const USER = 'sveltia-cms.user';
@@ -72,6 +73,25 @@ export const prepareTranslation = (storage: Store, managed: boolean): void => up
   return { ...settings, apiKeys: others };
 });
 
+/** Sveltia follows the system theme until one is chosen, and marks the choice on the page. */
+export function chooseTheme(theme: 'dark' | 'light'): void { const page = document.documentElement.dataset; page.theme = theme; page.autoTheming = 'false'; }
+export const themeChosen = (): boolean => document.documentElement.dataset.autoTheming === 'false';
+
+const NAME = 'Sveltia CMS', LOGO = 'img.logo';
+/** Puts a title and a logo where Sveltia writes its own: the tab, the sign-in fallback and the error screen. */
+export function nameSveltia(title: string, logo: string): void {
+  if (document.title === NAME || document.title.endsWith(` – ${NAME}`)) document.title = document.title.slice(0, -NAME.length) + title;
+  for (const image of document.querySelectorAll<HTMLImageElement>(LOGO)) {
+    const source = image.getAttribute('src') ?? '';
+    if (!source.startsWith('data:image/svg+xml') && !source.startsWith('/login/favicon-')) continue;
+    if (source !== logo) image.setAttribute('src', logo);
+    if (image.nextElementSibling?.tagName === 'H1' && image.getAttribute('data-yesid-entrance-logo') !== 'true') image.setAttribute('data-yesid-entrance-logo', 'true');
+  }
+  for (const heading of document.querySelectorAll(`${LOGO} ~ h1`)) if (heading.textContent?.trim() === NAME) heading.textContent = title;
+}
+/** Sveltia opens links outside its own address in a new tab, from a mousedown handler on the body. */
+export const keepInTab = (link: HTMLAnchorElement): void => link.addEventListener('mousedown', event => { event.stopPropagation(); });
+
 interface Answers { slug: string; authorization: string; managedTranslation: boolean; send: typeof fetch; onEnded: () => void }
 /**
  * Answers Sveltia's requests: its locale files and version from this Worker, so nothing asks a third party; its
@@ -84,7 +104,8 @@ export function answerRequests({ slug, authorization, managedTranslation, send, 
     const given = input instanceof Request ? input : undefined, url = new URL(given?.url ?? String(input), location.href);
     const locale = url.href.match(LOCALE_FILE)?.[1];
     if (locale) return send(`/editor/locales/${locale}.json`, { signal: init?.signal });
-    if (url.href === `${PACKAGE}/package.json`) return Response.json({ version: SVELTIA_VERSION });
+    // Safari 16 has no static `Response.json`.
+    if (url.href === `${PACKAGE}/package.json`) return new Response(JSON.stringify({ version: SVELTIA_VERSION }), { headers: { 'Content-Type': 'application/json' } });
     if (managedTranslation && url.origin === GEMINI_ORIGIN && GEMINI_PATH.test(url.pathname)) {
       const signal = init?.signal ?? given?.signal;
       const response = await send(`/${slug}/api/translate`, {

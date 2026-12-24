@@ -2,7 +2,7 @@ import { signInAddress } from '../session.ts';
 import type { Locale } from '../copy.ts';
 import type { Store } from '../step.ts';
 import type { EditorWords } from './copy.ts';
-import { ENTRY_HASH, updateSettings } from './sveltia.ts';
+import { chooseTheme, ENTRY_HASH, keepInTab, nameSveltia, themeChosen, updateSettings } from './sveltia.ts';
 
 type Theme = 'dark' | 'light';
 const isTheme = (value: unknown): value is Theme => value === 'dark' || value === 'light';
@@ -23,14 +23,7 @@ function brand(theme: Theme, siteLabel?: string): void {
   for (const icon of document.querySelectorAll<HTMLLinkElement>('link[rel="icon"]')) if (icon.getAttribute('href') !== logo) icon.href = logo;
   const surface = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
   if (surface) surface.content = theme === 'dark' ? '#141414' : '#F3F6FB';
-  if (document.title === 'Sveltia CMS' || document.title.endsWith(' – Sveltia CMS')) document.title = document.title.replace(/Sveltia CMS$/, title);
-  for (const image of document.querySelectorAll<HTMLImageElement>('img.logo')) {
-    const source = image.getAttribute('src') ?? '';
-    if (!source.startsWith('data:image/svg+xml') && !source.startsWith('/login/favicon-')) continue;
-    if (source !== logo) image.setAttribute('src', logo);
-    if (image.nextElementSibling?.tagName === 'H1' && image.getAttribute('data-yesid-entrance-logo') !== 'true') image.setAttribute('data-yesid-entrance-logo', 'true');
-  }
-  for (const heading of document.querySelectorAll('img.logo ~ h1')) if (heading.textContent?.trim() === 'Sveltia CMS') heading.textContent = title;
+  nameSveltia(title, logo);
 }
 
 interface DockOptions { slug: string; lang: Locale; words: EditorWords; siteLabel?: string; managesPeople: boolean; storage: Store }
@@ -51,8 +44,7 @@ export function createDock({ slug, lang, words, siteLabel, managesPeople, storag
     const element = item('a', className, label).element as HTMLAnchorElement;
     element.href = href;
     if (titled) element.title = label;
-    // Sveltia's body mousedown handler forces target="_blank" on links outside its editor pathname; keep Login <-> CMS in the same tab.
-    element.addEventListener('mousedown', event => { event.stopPropagation(); });
+    keepInTab(element);
   }
   function setOpen(next: boolean) {
     const label = next ? words.closeMenu : words.openMenu;
@@ -79,8 +71,7 @@ export function createDock({ slug, lang, words, siteLabel, managesPeople, storag
   themeButton.type = 'button';
   themeButton.onclick = () => {
     const next: Theme = activeTheme(storage) === 'dark' ? 'light' : 'dark';
-    root.dataset.theme = next; root.dataset.autoTheming = 'false';
-    saveTheme(storage, next); refresh();
+    chooseTheme(next); saveTheme(storage, next); refresh();
   };
   link(`/account?site=${encodeURIComponent(slug)}&lang=${lang}`, 'login-account', words.account);
   link(`/${encodeURIComponent(slug)}/settings?lang=${lang}`, 'login-settings', words.siteSettings, true);
@@ -101,7 +92,7 @@ export function createDock({ slug, lang, words, siteLabel, managesPeople, storag
   new MutationObserver(() => {
     const active = root.dataset.theme;
     if (!isTheme(active)) return;
-    if (root.dataset.autoTheming === 'false' && savedTheme(storage) !== active) { try { storage.setItem('theme', active); } catch { /* The page keeps the theme it shows. */ } }
+    if (themeChosen() && savedTheme(storage) !== active) { try { storage.setItem('theme', active); } catch { /* The page keeps the theme it shows. */ } }
     refresh();
   }).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
   // Sveltia adds its own icon and title after it mounts, and redraws its entrance and error screens at will.
